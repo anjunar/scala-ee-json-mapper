@@ -1,0 +1,4 @@
+without an access control:
+  C299 error com.anjunar.scalaee.json.mapper.cdi.JsonMapperExtension: added in AfterDeploymentValidation: java.lang.IllegalStateException: JsonMapper needs an AccessControl bean (docs/ARCHITECTURE.md 6.2, 16.3): declare one, for example @Produces @ApplicationScoped def access: AccessControl = AccessControl.permitAll
+with two:
+  C299 error com.anjunar.scalaee.json.mapper.cdi.JsonMapperExtension: added in AfterDeploymentValidation: java.lang.IllegalStateException: JsonMapper needs one AccessControl bean (16.3), found 2: producer property com.anjunar.scalaee.json.mapper.cdi.tests.OpenAccess.access, producer property com.anjunar.scalaee.json.mapper.cdi.tests.SecondAccess.access

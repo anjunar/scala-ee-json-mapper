@@ -1,0 +1,10 @@
+the request of ann: {"id":7,"nickName":"ada","emailAddress":"ada@example.org"}
+the request of bob: {"id":7,"nickName":"ada"}
+outside a request: ContextNotActiveException: No request context (@RequestScoped) is active on thread main
+ok   the request's resolver gives its object
+read in the request that holds member 7: {"id":1,"name":"core","members":[{"id":7,"nickName":"ada2"}]}
+read in another request: JsonMappingException: [{"path":["members",0],"code":"reference-refused","message":"the reference was refused","parameters":{"reason":"not in this request's session"}}]
+a final request-scoped class with a cache:
+  its client proxy is a CachingAccess: false
+  the request of ann: {"id":7,"nickName":"ada","emailAddress":"ada@example.org"}
+  the request of bob: {"id":7,"nickName":"ada"}

@@ -1,0 +1,8 @@
+Forbidden-API scan (docs/ARCHITECTURE.md 21.3, 4.2) of the cdi module's class files (JVM row)
+exempt for these class files: com/anjunar/
+forbidden in addition: com/anjunar/scalaee/reflection/internal/, com/anjunar/scalaee/property/internal/, com/anjunar/scalaee/validation/internal/, com/anjunar/scalaee/cdi/runtime/, com/anjunar/scalaee/validation/cdi/, com/anjunar/scalaee/json/mapper/internal/
+forbidden: com/anjunar/ except com/anjunar/scalaee/reflection/, com/anjunar/scalaee/property/, com/anjunar/scalaee/cdi/, com/anjunar/scalaee/json/
+directory: classes; 3 class files, 176 references checked, 12 invokedynamic constants
+  package com/anjunar/scalaee/json/mapper/cdi: 3 class files
+packages referenced outside the own package: com/anjunar/scalaee/cdi/inject, com/anjunar/scalaee/cdi/spi, com/anjunar/scalaee/json/mapper, com/anjunar/scalaee/json/mapper/spi, com/anjunar/scalaee/property/resolution, com/anjunar/scalaee/reflection, java/io, java/lang, java/lang/invoke, scala, scala/annotation, scala/collection, scala/collection/immutable, scala/math, scala/runtime, scala/runtime/function
+result: PASS (0 violations)

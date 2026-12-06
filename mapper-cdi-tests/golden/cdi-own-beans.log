@@ -1,0 +1,7 @@
+ok   an own mapper: one bean, and no access control asked for
+ok   the application's mapper is used
+its configuration, Long as text: {"id":"7","nickName":"ada","emailAddress":"ada@example.org"}
+ok   an own validator: one bean
+ok   the application's validator is used
+ok   Validation's factory takes the mapper's names
+ok   no mapper unwrapper without Validation's

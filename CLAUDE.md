@@ -7,12 +7,14 @@ classes described by Scala EE Reflection to JSON, reads documents into existing 
 properties, validates with Scala EE Validation and asks an access-control SPI (the Property Policy) per property. It
 runs on the JVM, in a GraalVM native image and on Scala.js.
 
-State (2026-12-06): architecture draft 0.7. J0, the proof of concept, is done (`docs/j0/report.md`, code in `j0/`,
+State (2026-12-06): architecture draft 0.8. J0, the proof of concept, is done (`docs/j0/report.md`, code in `j0/`,
 throwaway, its own build). J1, `scala-ee-json`, J2, the mapper's bindings, views, `write` and schemas, J3, `read`,
-`prepare`, `apply`, the resolver's rounds and `Patch`, and J4, validation per object (`mapper-validation/`) and the
-`java.time` codecs (`mapper-time/`), are implemented and verified (`docs/j1/report.md` to `docs/j4/report.md`); B-J2 is
-met. Next: J5 (the CDI module, the policy's bridge; needs the Property Policy). Open owner questions: Q-J1 to Q-J3
-(20.3), Q-J14, the validator's bundle cost (F-J3 of the J0 report). Decided by the owner: mapper annotations on private
+`prepare`, `apply`, the resolver's rounds and `Patch`, J4, validation per object (`mapper-validation/`) and the
+`java.time` codecs (`mapper-time/`), and J5a, the CDI modules (`mapper-cdi/`, `mapper-validation-cdi/`), are
+implemented and verified (`docs/j1/report.md` to `docs/j5/report.md`); B-J2 is met. Next, by the owner's answer to
+Q-J3: the Property Policy's architecture on paper (with his `ManagedProperty`, 11.3 rows 11 to 13), then the policy,
+then J5b, the bridge. Open owner questions: Q-J1, Q-J2 (20.3), Q-J14, the validator's bundle cost (F-J3 of the J0
+report), the SPI descriptors' 3.9 kB gzip (F-J5-2). Decided by the owner: Q-J3, the order above; mapper annotations on private
 members stay unsupported, public members only (F-J2-4, 6.10); a set has no order, a set holder keeps its order (Q-J15,
 9.5); one object per class and identity in a call, places that contradict each other are `identity-conflict` (Q-J16,
 9.4 rule 9); every object a document writes into or creates is validated by a call of its own, without cascading
@@ -25,10 +27,16 @@ Everything starts from `docs/ARCHITECTURE.md`. Cite its sections, records (ADR-J
 
 * `scala-ee-json` depends on the Scala library only. The mapper uses only public API of its siblings; no
   `java.lang.reflect`, no `jakarta.`, no `javax.`, no JPA (4.2). `forbiddenApiCheck` checks the JSON layer and the
-  class files of the mapper, `mapper-validation` and `mapper-time`. The core never names a type of Validation (4.1):
-  what Validation gives goes through `ObjectValidator`, and the validation module adapts it.
+  class files of the mapper, `mapper-validation`, `mapper-time`, `mapper-cdi` and `mapper-validation-cdi`. The core
+  never names a type of Validation (4.1): what Validation gives goes through `ObjectValidator`, and the validation
+  module adapts it. Neither CDI module may reach CDI's runtime or `scala-ee-validation-cdi`.
+* Every `@reflect` in the core costs bytes in every linked program, the browser's included: measure `fullLinkJS` of the
+  conformance program before adding one (`docs/j5/evidence/bundle-sizes.txt`). The mapper bean is `@Singleton` so that
+  `JsonMapper` stays undescribed (F-J5-1).
 * The validation module and the conformance program build against Validation 1.0.0-SNAPSHOT (core and `-property`) in
-  `~/.ivy2/local`, published from Validation's master with the owner's consent; refreshing it needs him again.
+  `~/.ivy2/local`, published from Validation's master with the owner's consent; refreshing it needs him again. The CDI
+  modules build against Scala EE CDI 1.0.0-SNAPSHOT, and the CDI program also against `scala-ee-validation-cdi`
+  (published from Validation's `393c8d5` with his consent, 2026-12-06).
 * No `lazy val` in library code, the mapper included (the scan forbids `LazyVals`); what is found on first use goes into
   a `ConcurrentHashMap`. The tree is immutable and shared between threads.
 * The mapper may reference `com/anjunar/scalaee/property/internal/Context`'s batch entry points only, which the inlined
@@ -42,6 +50,8 @@ Everything starts from `docs/ARCHITECTURE.md`. Cite its sections, records (ADR-J
   classes that must fail at startup in `model/bad/`. Run sbt only from PowerShell, never through `powershell.exe` from
   Git Bash (the server socket fails there).
 * The same tree gives the same text on every platform; number text goes through `Numbers`, never `Double.toString`.
+* The CDI program (`mapper-cdi-tests/`, `cdiConformanceCheck`) runs deployments in CDI's test kit; its classes are all
+  described (default scope), as CDI's suites are.
 * Conformance programs are `main` programs whose logs, ASCII only, are compared with golden files on HotSpot, in a native
   image and on Node.js (fastLinkJS, fullLinkJS). `SCALA_EE_UPDATE_GOLDEN=1` writes missing golden files; review them by
   hand. The sbt server reads environment variables when it starts: `sbt shutdown` first.

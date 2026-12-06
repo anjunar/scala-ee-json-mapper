@@ -1,0 +1,18 @@
+E-J8, report section 3.5: what Reflection's descriptors of the core's traits cost in a linked Scala.js program
+
+Setup: Windows 11, Scala 3.9.0, Scala.js 1.23, the mapper's conformance program (mapper-tests), fullLinkJS, 2026-12-06.
+The three builds differ only in @reflect on traits of the core (mapper/...), set aside with `git stash` and restored.
+Command: sbt "scalaEeJsonMapperTestsJS/fullLinkJS"; then the size of
+  target/out/sjs1/scala-3.9.0/scala-ee-json-mapper-tests/scala-ee-json-mapper-tests-opt/main.js
+and `gzip -9 -c main.js | wc -c`.
+
+The core describes                                   raw bytes   gzip -9 bytes   gzip difference
+no trait (J4, f663eed)                               6,281,234   804,039         -
+AccessControl, EntityResolver (J5a, as committed)    6,309,127   807,916         +3,877   (raw +27,893)
+JsonMapper (which reaches the two SPI traits)        6,391,615   817,666         +13,627  (raw +110,381)
+
+Reflection's generator on the core (JVM row) with @reflect on the two SPI traits: classes=16; the generated
+descriptors include AccessControl, EntityResolver and what their signatures reach: ObjectAccess, ObjectState,
+ReferenceRequest, Resolution (besides the annotation classes and JsonCodec, described before).
+
+Findings: F-J5-1 (the mapper bean is @Singleton, JsonMapper stays undescribed), F-J5-2 (the two SPI traits described).

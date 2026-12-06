@@ -1,11 +1,15 @@
 package com.anjunar.scalaee.json.mapper.spi
 
 import com.anjunar.scalaee.property.resolution.{LogicalProperty, PropertyModel}
+import com.anjunar.scalaee.reflection.annotation.reflect
 
 /** Whether the current caller may read or write a property of an object (docs/ARCHITECTURE.md 11.1). The mapper
   * evaluates no rule; an access control is bound to a caller by whoever supplies it.
+  *
+  * Described by Reflection (`@reflect`), so that a producer can make one request-scoped behind a client proxy (16.3,
+  * A-J9).
   */
-trait AccessControl:
+@reflect trait AccessControl:
   /** The access to the root object of one call. */
   def root(target: AnyRef, model: PropertyModel[?], state: ObjectState): ObjectAccess
 

@@ -1,0 +1,11 @@
+ok   the mapper validates with the factory bean
+a document: /nick_name constraint @NotBlank; /e_mail constraint @Email; /home_page constraint @Size
+  {"path":["nick_name"],"code":"constraint","message":"must not be blank","template":"{scalaee.validation.NotBlank.message}","constraint":"com.anjunar.scalaee.validation.constraints.NotBlank","parameters":{}}
+  {"path":["e_mail"],"code":"constraint","message":"must be a well-formed email address","template":"{scalaee.validation.Email.message}","constraint":"com.anjunar.scalaee.validation.constraints.Email","parameters":{"flags":"[]","regexp":".*"}}
+  {"path":["home_page"],"code":"constraint","message":"size must be between 0 and 10","template":"{scalaee.validation.Size.message}","constraint":"com.anjunar.scalaee.validation.constraints.Size","parameters":{"max":10,"min":0}}
+Validation's validator bean names what the client sends: nick_name @NotBlank; e_mail @NotBlank; home_page @Size
+schema, Create: {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"id":{"type":"integer"},"nick_name":{"type":"string","minLength":1},"e_mail":{"type":"string","minLength":1,"format":"email"},"home_page":{"type":"string","maxLength":10}},"required":["nick_name","e_mail"]}
+ok   a valid document has no problem
+the factory first, the mapper made at the first name:
+  Validation's validator bean: nick_name @NotBlank; e_mail @NotBlank; home_page @Size
+  then the mapper: /nick_name constraint @NotBlank

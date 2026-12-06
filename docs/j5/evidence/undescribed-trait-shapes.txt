@@ -1,0 +1,33 @@
+E-J8, findings F-J5-1 and F-J5-2: proxy shapes of traits that no module describes
+
+Setup: Windows 11, Scala 3.9.0, 2026-12-06. mapper-cdi registers reflectionProxyShapes for JsonMapper, AccessControl
+and EntityResolver; the mapper bean was @ApplicationScoped (draft 0.7's proposal).
+
+1. @reflect on none of the three traits. Reflection's generator in mapper-cdi
+   (target/out/jvm/scala-3.9.0/scala-ee-json-mapper-cdi/reflect-diagnostics):
+
+warning R131 reflectionProxyShapes: entry [com.anjunar.scalaee.json.mapper.JsonMapper]: not registered: com.anjunar.scalaee.json.mapper.JsonMapper is not proxyable: it has no descriptor: no module on the classpath describes it, so no generated proxy can dispatch its members (11.3) (11.4)
+warning R131 reflectionProxyShapes: entry [com.anjunar.scalaee.json.mapper.spi.AccessControl]: not registered: com.anjunar.scalaee.json.mapper.spi.AccessControl is not proxyable: it has no descriptor: no module on the classpath describes it, so no generated proxy can dispatch its members (11.3) (11.4)
+warning R131 reflectionProxyShapes: entry [com.anjunar.scalaee.json.mapper.spi.EntityResolver]: not registered: com.anjunar.scalaee.json.mapper.spi.EntityResolver is not proxyable: it has no descriptor: no module on the classpath describes it, so no generated proxy can dispatch its members (11.3) (11.4)
+
+   The CDI program (sbt "scalaEeJsonMapperCdiTests/run"), first scenario:
+
+FAIL exception com.anjunar.scalaee.cdi.spi.DeploymentException: deployment problems:
+  C205 error com.anjunar.scalaee.json.mapper.cdi.tests.MemberService(mapper): the @ApplicationScoped bean com.anjunar.scalaee.json.mapper.cdi.JsonMapperExtension.synthetic[0] is injected through its client proxy, which cannot be a JsonMapper: no module registered a proxy shape for its bean types JsonMapper, Any; declare the combination with cdiProxyShapes; inject a trait it implements, make it @Singleton, or keep its construction inert and its public members defs (S §3.10, 7.2)
+
+   and the other scenarios with UnproxyableResolutionException ("cannot be referenced as JsonMapper: no module
+   registered a proxy shape for its bean types JsonMapper, Any"; for the application's own @ApplicationScoped producer:
+   "its result type JsonMapper is not described by Scala EE Reflection (S §3.10)").
+
+2. @reflect on JsonMapper only: proxies were generated for all three shapes (Proxy$0 JsonMapper, Proxy$1
+   AccessControl, Proxy$2 EntityResolver in mapper-cdi's Proxies.scala): describing JsonMapper described the two SPI
+   traits its signatures reach. Every scenario passed on the JVM.
+
+3. As committed: the mapper bean @Singleton, @reflect on AccessControl and EntityResolver, their shapes registered;
+   JsonMapper undescribed. An application's @ApplicationScoped producer of JsonMapper gets Reflection's warning
+   R136 at build time ("requests the proxy shape of its result type ... JsonMapper is not proxyable: it has no
+   descriptor") and the refusal above at run time; the program's own producer is therefore @Singleton.
+
+4. Which proxy a request-scoped access control class gets (cdi-request-scope, the log line "its client proxy is a
+   CachingAccess"): `true` for `class CachingAccess` (a subclass proxy generated in the application's module, although
+   its construction allocates a map), `false` for `final class CachingAccess` (the trait proxy of AccessControl).

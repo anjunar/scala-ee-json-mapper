@@ -1,0 +1,3 @@
+naming strategy and customizer: {"id":"7","nick_name":"ada","email_address":"ada@example.org"}
+unwrapper: {"id":"7","nick_name":"ada","email_address":"ada@example.org"}
+ok   the engine's resolver is the bean

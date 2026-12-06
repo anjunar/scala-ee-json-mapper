@@ -34,3 +34,14 @@
   `ZonedDateTime`, `LocalDateTime`, `LocalDate`, `LocalTime`, `OffsetTime`, `Duration`, `Period`, `YearMonth`, `Year`
   and `MonthDay`, as ISO 8601 strings with schema formats and patterns; on Scala.js through `scala-java-time`. A
   `LocalDateTime` and a `LocalTime` keep their seconds, which `json-mapper` 1.2.0 cut off.
+* `scala-ee-json-mapper-cdi` (phase J5a, `docs/j5/report.md`): `JsonMapperExtension` adds a `@Singleton` `JsonMapper`
+  bean unless the application declares one, built from the `AccessControl` bean, which is required (a missing or
+  ambiguous one is a deployment problem), and the `EntityResolver`, `NamingStrategy`, `Unwrapper`, `PropertyResolver`
+  and `ObjectValidator` beans that resolve; `JsonMapperCustomizer` beans adjust the builder last. Client proxies for a
+  request-scoped `AccessControl` or `EntityResolver` made by a producer.
+* `scala-ee-json-mapper-validation-cdi` (phase J5a): `MapperValidationExtension` adds an `ObjectValidator` on the
+  `ValidatorFactory` bean, a `PropertyNameProvider` with the mapper's JSON names and the mapper's `Unwrapper` adapted
+  from Validation's, each unless the application declares one. It does not depend on `scala-ee-validation-cdi`.
+* `scala-ee-json-mapper` (phase J5a): `AccessControl` and `EntityResolver` are described by Reflection (`@reflect`),
+  for their client proxies.
+* `scala-ee-json-mapper-validation` (phase J5a): `objectValidator(factory)`.

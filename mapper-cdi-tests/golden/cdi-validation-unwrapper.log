@@ -1,0 +1,5 @@
+ok   the mapper's unwrapper is adapted from Validation's
+the mapper behind a proxy: {"id":7,"nickName":"ada","emailAddress":"ada@example.org"}
+Validation behind a proxy: nickName @NotBlank; e_mail @NotBlank
+ok   with the application's own mapper unwrapper none is adapted
+ok   and the application's is used

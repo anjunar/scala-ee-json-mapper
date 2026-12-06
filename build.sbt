@@ -162,6 +162,65 @@ lazy val mapperTests = projectMatrix
     )
   )
 
+// The CDI modules (phase J5; 4.1, 16.3): Scala EE CDI 1.0.0-SNAPSHOT from the local Ivy repository until the family is
+// published together (4.4). -cdi makes the mapper a bean built from beans; -validation-cdi adds the validator from
+// Validation's factory and the JSON names for it, without depending on scala-ee-validation-cdi.
+lazy val cdiV = "1.0.0-SNAPSHOT"
+
+lazy val mapperCdi = projectMatrix
+  .in(file("mapper-cdi"))
+  .withId("scalaEeJsonMapperCdi")
+  .dependsOn(mapper)
+  .enablePlugins(ScalaEeReflectionPlugin)
+  .settings(
+    name            := "scala-ee-json-mapper-cdi",
+    reflectionScope := ReflectionScope.Annotated,
+    libraryDependencies += "com.anjunar" %% "scala-ee-cdi-api" % cdiV,
+    // Client proxies for traits are generated at build time only, and for a registered shape of a described trait (CDI
+    // 7.2, Refl. 11.4): an access control or resolver that a producer makes request-scoped (A-J9). The mapper bean is
+    // @Singleton and needs none (16.3).
+    reflectionProxyShapes ++= Seq(
+      Seq("com.anjunar.scalaee.json.mapper.spi.AccessControl"),
+      Seq("com.anjunar.scalaee.json.mapper.spi.EntityResolver")
+    )
+  )
+  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jsPlatform(scalaVersions = Seq(scalaV))
+
+lazy val mapperValidationCdi = projectMatrix
+  .in(file("mapper-validation-cdi"))
+  .withId("scalaEeJsonMapperValidationCdi")
+  .dependsOn(mapperCdi, mapperValidation)
+  .enablePlugins(ScalaEeReflectionPlugin)
+  .settings(
+    name            := "scala-ee-json-mapper-validation-cdi",
+    reflectionScope := ReflectionScope.Annotated,
+    libraryDependencies += "com.anjunar" %% "scala-ee-cdi-api" % cdiV
+  )
+  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jsPlatform(scalaVersions = Seq(scalaV))
+
+// The CDI modules' conformance program (21.3, A-J9): deployments in CDI's test kit, with scala-ee-validation-cdi (published
+// to ~/.ivy2/local from Validation's master with the owner's OK, 2026-12-06); golden logs in mapper-cdi-tests/golden/.
+// Every class is described (CDI 4.8: test suites run under ReflectionScope.All). Not published.
+lazy val mapperCdiTests = projectMatrix
+  .in(file("mapper-cdi-tests"))
+  .withId("scalaEeJsonMapperCdiTests")
+  .dependsOn(mapperCdi, mapperValidationCdi)
+  .enablePlugins(ScalaEeReflectionPlugin)
+  .settings(
+    name           := "scala-ee-json-mapper-cdi-tests",
+    publish / skip := true,
+    libraryDependencies ++= Seq(
+      "com.anjunar" %% "scala-ee-cdi-runtime"    % cdiV,
+      "com.anjunar" %% "scala-ee-cdi-testkit"    % cdiV,
+      "com.anjunar" %% "scala-ee-validation-cdi" % validationV
+    ),
+    Compile / mainClass := Some("com.anjunar.scalaee.json.mapper.cdi.tests.Main")
+  )
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = Seq(run / fork := true))
+  .jsPlatform(scalaVersions = Seq(scalaV), settings = Seq(scalaJSUseMainModuleInitializer := true))
+
 // The budgets of 18.2 on HotSpot (B-J1, B-J3, B-J6): write against json-mapper 1.2.0, allocation per property, preload.
 // JVM only, not published.
 lazy val mapperBench = project
@@ -183,11 +242,12 @@ lazy val mapperBench = project
 
 lazy val conformanceCheck  = taskKey[Unit]("21.3: the JSON layer's conformance program on the JVM, on Node.js (fastLinkJS, fullLinkJS) and as a native image, compared with json-tests/golden/.")
 lazy val mapperConformanceCheck = taskKey[Unit]("21.2, 21.3: the mapper's conformance program (J2 on) on the JVM, on Node.js (fastLinkJS, fullLinkJS) and as a native image, compared with mapper-tests/golden/.")
+lazy val cdiConformanceCheck = taskKey[Unit]("16.3, 21.3, A-J9: the CDI modules' conformance program on the JVM, on Node.js (fastLinkJS, fullLinkJS) and as a native image, compared with mapper-cdi-tests/golden/.")
 lazy val forbiddenApiCheck = taskKey[Unit]("21.3, 4.1, 4.2: the JSON layer's class files, sources and dependencies.")
 
 lazy val root = project
   .in(file("."))
-  .aggregate((json.projectRefs ++ jsonTests.projectRefs ++ mapper.projectRefs ++ mapperValidation.projectRefs ++ mapperTime.projectRefs ++ mapperTests.projectRefs :+ (mapperBench: ProjectReference))*)
+  .aggregate((json.projectRefs ++ jsonTests.projectRefs ++ mapper.projectRefs ++ mapperValidation.projectRefs ++ mapperTime.projectRefs ++ mapperTests.projectRefs ++ mapperCdi.projectRefs ++ mapperValidationCdi.projectRefs ++ mapperCdiTests.projectRefs :+ (mapperBench: ProjectReference))*)
   .settings(
     name           := "scala-ee-json-mapper-root",
     publish / skip := true,
@@ -224,6 +284,24 @@ lazy val root = project
         (ThisBuild / baseDirectory).value / "target" / "j2" / "conformance",
         streams.value.log,
         "Mapper conformance check (docs/ARCHITECTURE.md 21.2, 21.3): one program, its log per scenario compared with the golden files"
+      )
+    },
+    cdiConformanceCheck := Def.uncached {
+      val conv    = fileConverter.value
+      val jvmCp   = (mapperCdiTests.jvm(scalaV) / Runtime / fullClasspath).value.map(e => conv.toPath(e.data).toFile)
+      val _       = (mapperCdiTests.js(scalaV) / Compile / fastLinkJS).value
+      val fastDir = (mapperCdiTests.js(scalaV) / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
+      val _       = (mapperCdiTests.js(scalaV) / Compile / fullLinkJS).value
+      val fullDir = (mapperCdiTests.js(scalaV) / Compile / fullLinkJS / scalaJSLinkerOutputDirectory).value
+      Conformance.run(
+        jvmCp,
+        "com.anjunar.scalaee.json.mapper.cdi.tests.Main",
+        Seq("js-fastLinkJS" -> fastDir / "main.js", "js-fullLinkJS" -> fullDir / "main.js"),
+        sys.env.get("SCALA_EE_SKIP_NATIVE_IMAGE").isEmpty,
+        (ThisBuild / baseDirectory).value / "mapper-cdi-tests" / "golden",
+        (ThisBuild / baseDirectory).value / "target" / "j5" / "conformance",
+        streams.value.log,
+        "CDI conformance check (docs/ARCHITECTURE.md 16.3, 21.3, A-J9): one program, its log per scenario compared with the golden files"
       )
     },
     forbiddenApiCheck := Def.uncached {
@@ -286,6 +364,36 @@ lazy val root = project
         extra = Seq("com/anjunar/scalaee/json/mapper/internal/" -> "the mapper's internals"),
         restricted = Seq(("com/anjunar/", Seq("com/anjunar/scalaee/json/", "com/anjunar/scalaee/reflection/"), "only the mapper's public API (4.2)"))
       )
+      // The CDI modules (J5; 4.1, 4.2, 16.3): CDI's API besides the mapper's and its siblings'; neither of them may
+      // reach CDI's runtime, the core's internals or Validation's CDI module.
+      val ______  = (mapperCdi.jvm(scalaV) / Compile / compile).value
+      val _______ = (mapperValidationCdi.jvm(scalaV) / Compile / compile).value
+      val cdiClasses           = (mapperCdi.jvm(scalaV) / Compile / classDirectory).value
+      val validationCdiClasses = (mapperValidationCdi.jvm(scalaV) / Compile / classDirectory).value
+      for ((classes, own, report, apis) <- Seq(
+             (cdiClasses, "com/anjunar/scalaee/json/mapper/cdi/", "forbidden-api-scan-cdi.txt",
+               Seq("com/anjunar/scalaee/reflection/", "com/anjunar/scalaee/property/", "com/anjunar/scalaee/cdi/", "com/anjunar/scalaee/json/")),
+             (validationCdiClasses, "com/anjunar/scalaee/json/mapper/validation/cdi/", "forbidden-api-scan-validation-cdi.txt",
+               Seq("com/anjunar/scalaee/reflection/", "com/anjunar/scalaee/property/", "com/anjunar/scalaee/cdi/", "com/anjunar/scalaee/validation/", "com/anjunar/scalaee/json/"))
+           )) {
+        ForbiddenApiScan.run(
+          classes,
+          (ThisBuild / baseDirectory).value / "target" / "j5" / report,
+          log,
+          subject = s"the ${own.stripPrefix("com/anjunar/scalaee/json/mapper/").stripSuffix("/").replace('/', '-')} module's class files (JVM row)",
+          own = own,
+          exempt = Set("com/anjunar/"),
+          extra = Seq(
+            "com/anjunar/scalaee/reflection/internal/"     -> "Reflection's internals",
+            "com/anjunar/scalaee/property/internal/"       -> "Property's internals",
+            "com/anjunar/scalaee/validation/internal/"     -> "Validation's internals",
+            "com/anjunar/scalaee/cdi/runtime/"             -> "CDI's runtime",
+            "com/anjunar/scalaee/validation/cdi/"          -> "Validation's CDI module",
+            "com/anjunar/scalaee/json/mapper/internal/"    -> "the mapper's internals"
+          ),
+          restricted = Seq(("com/anjunar/", apis, "only the siblings' public API (4.2)"))
+        )
+      }
       SourceScan.run(
         Seq((ThisBuild / baseDirectory).value / "json" / "src" / "main"),
         (json.jvm(scalaV) / Compile / dependencyClasspath).value.map(e => fc.toPath(e.data).toFile),

@@ -1,0 +1,7 @@
+ok   the mapper bean resolves
+write: {"id":7,"nickName":"ada","emailAddress":"ada@example.org"}
+through a bean that injects it: {"id":7,"nickName":"ada","emailAddress":"ada@example.org"}
+read: {"id":8,"nickName":"bob","emailAddress":""}
+ok   one mapper in the container, injected without a proxy (@Singleton)
+ok   one mapper in the container: its bindings are shared
+ok   without -validation-cdi the mapper validates nothing

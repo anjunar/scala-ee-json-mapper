@@ -55,6 +55,11 @@ extension (p: Problem)
     case v: Violation => Some(v)
     case _            => None
 
+/** The mapper's validator on `factory` (10.1, 13.1): what `validation(factory)` installs, for a builder that is given its
+  * validator separately, as `scala-ee-json-mapper-validation-cdi` does with the factory bean.
+  */
+def objectValidator(factory: ValidatorFactory): ObjectValidator = new FactoryValidator(factory)
+
 /** Validation's unwrapper as the mapper's (15.3), so that one object serves both. */
 def unwrapperFor(u: ValidationUnwrapper): MapperUnwrapper = new MapperUnwrapper:
   def unwrap(value: AnyRef): AnyRef = u.unwrap(value)

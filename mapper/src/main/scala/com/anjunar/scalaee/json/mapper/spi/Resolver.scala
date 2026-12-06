@@ -2,12 +2,16 @@ package com.anjunar.scalaee.json.mapper.spi
 
 import com.anjunar.scalaee.property.resolution.LogicalProperty
 import com.anjunar.scalaee.reflection.ClassDescriptor
+import com.anjunar.scalaee.reflection.annotation.reflect
 
 /** What an identity in a document refers to (docs/ARCHITECTURE.md 9.4, ADR-J05): the successor of the old mapper's
   * `EntityLoader` and the application's authorisation boundary. Every object of an identified class that carries its
   * identity in a document is put to it, also one the target already holds; the root of a call is not.
+  *
+  * Described by Reflection (`@reflect`), so that a producer can make one request-scoped behind a client proxy (16.3,
+  * A-J9).
   */
-trait EntityResolver:
+@reflect trait EntityResolver:
   /** One answer per request, in the same order. Called once per round of phase 1: identities below an answer are the
     * next round's. Exceptions propagate unchanged; an answer that breaks the contract (another class, another identity,
     * a missing answer) is an `IllegalStateException`.
