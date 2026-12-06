@@ -1,0 +1,39 @@
+package com.anjunar.scalaee.json.mapper.spi
+
+import com.anjunar.scalaee.property.resolution.{LogicalProperty, PropertyModel}
+
+/** Whether the current caller may read or write a property of an object (docs/ARCHITECTURE.md 11.1). The mapper
+  * evaluates no rule; an access control is bound to a caller by whoever supplies it.
+  */
+trait AccessControl:
+  /** The access to the root object of one call. */
+  def root(target: AnyRef, model: PropertyModel[?], state: ObjectState): ObjectAccess
+
+/** The answers for one object (11.1): asked once per property that binding and view let through. */
+trait ObjectAccess:
+  def mayRead(property: LogicalProperty[?]): Boolean
+  def mayWrite(property: LogicalProperty[?]): Boolean
+
+  /** The access to an object reached through `property` of this one: a nested object, an element, a map's value. For a
+    * new object `value` is `null`: it is asked before the constructor runs.
+    */
+  def nested(property: LogicalProperty[?], value: AnyRef | Null, model: PropertyModel[?], state: ObjectState): ObjectAccess
+
+/** The one fact about an object only the mapper has (11.1). */
+enum ObjectState:
+  /** It existed before this call. */
+  case Existing
+
+  /** Created in this call, or declared new by the caller. */
+  case New
+
+object AccessControl:
+  /** Every read and every write; one shared object, no allocation. */
+  val permitAll: AccessControl = new AccessControl:
+    def root(target: AnyRef, model: PropertyModel[?], state: ObjectState): ObjectAccess = PermitAll
+    override def toString: String = "AccessControl.permitAll"
+
+  private object PermitAll extends ObjectAccess:
+    def mayRead(property: LogicalProperty[?]): Boolean  = true
+    def mayWrite(property: LogicalProperty[?]): Boolean = true
+    def nested(property: LogicalProperty[?], value: AnyRef | Null, model: PropertyModel[?], state: ObjectState): ObjectAccess = this

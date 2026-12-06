@@ -1,0 +1,16 @@
+list: View(BlogPost.title, BlogPost.author.nickName, BlogPost.tags[*].label)
+full: View(BlogPost.title, BlogPost.author.nickName, BlogPost.tags[*].label, BlogPost.content, BlogPost.version)
+View.all: {"id":"00000000-0000-0000-0000-0000000007d4","title":"Hello","content":"first post here","author":{"id":"00000000-0000-0000-0000-0000000007d1","nickName":"ada","email":"ada@example.org","posts":[{"id":"00000000-0000-0000-0000-0000000007d4"},{"id":"00000000-0000-0000-0000-0000000007d5","title":"Again","content":"second","author":{"id":"00000000-0000-0000-0000-0000000007d1"},"tags":[],"links":[],"words":1,"slug":"post","version":0}],"version":0},"tags":[{"id":"00000000-0000-0000-0000-0000000007d2","label":"scala","version":0},{"id":"00000000-0000-0000-0000-0000000007d3","label":"json","version":0}],"links":[{"rel":"self","href":"/posts/1"}],"words":3,"slug":"post","version":0}
+list: {"id":"00000000-0000-0000-0000-0000000007d4","title":"Hello","author":{"id":"00000000-0000-0000-0000-0000000007d1","nickName":"ada"},"tags":[{"id":"00000000-0000-0000-0000-0000000007d2","label":"scala"},{"id":"00000000-0000-0000-0000-0000000007d3","label":"json"}],"links":[{"rel":"self","href":"/posts/1"}]}
+full: {"id":"00000000-0000-0000-0000-0000000007d4","title":"Hello","content":"first post here","author":{"id":"00000000-0000-0000-0000-0000000007d1","nickName":"ada"},"tags":[{"id":"00000000-0000-0000-0000-0000000007d2","label":"scala"},{"id":"00000000-0000-0000-0000-0000000007d3","label":"json"}],"links":[{"rel":"self","href":"/posts/1"}],"version":0}
+none: {"id":"00000000-0000-0000-0000-0000000007d4","links":[{"rel":"self","href":"/posts/1"}]}
+rule 3, a path that ends at author: {"id":"00000000-0000-0000-0000-0000000007d4","author":{"id":"00000000-0000-0000-0000-0000000007d1","nickName":"ada","email":"ada@example.org","posts":[{"id":"00000000-0000-0000-0000-0000000007d4"},{"id":"00000000-0000-0000-0000-0000000007d5","title":"Again","content":"second","author":{"id":"00000000-0000-0000-0000-0000000007d1"},"tags":[],"links":[],"words":1,"slug":"post","version":0}],"version":0},"links":[{"rel":"self","href":"/posts/1"}]}
+rule 8.4, only the author's identity: {"id":"00000000-0000-0000-0000-0000000007d4","author":{"id":"00000000-0000-0000-0000-0000000007d1"},"links":[{"rel":"self","href":"/posts/1"}]}
+View.of from names: {"id":"00000000-0000-0000-0000-0000000007d4","title":"Hello","links":[{"rel":"self","href":"/posts/1"}]}
+full.at(author): View(Option[User].nickName)
+ok   equal views are equal
+ok   ++ with View.all is View.all
+Board, a path through the declared type only: {"members":[{"@type":"User","id":"00000000-0000-0000-0000-0000000007d1","version":0},{"@type":"Admin","id":"00000000-0000-0000-0000-0000000007d6","version":0}]}
+narrow to the same type: View(Board.members, narrow[Board]View(Board.members))
+Entity view narrowed to Admin, an Admin: {"@type":"Admin","id":"00000000-0000-0000-0000-0000000007d6","permissions":["all"],"version":0}
+the same view, a User: {"@type":"User","id":"00000000-0000-0000-0000-0000000007d1","version":0}

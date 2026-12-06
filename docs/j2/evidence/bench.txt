@@ -1,0 +1,18 @@
+java 25.0.4.1, Java HotSpot(TM) 64-Bit Server VM; page of 50 posts
+json-mapper 1.2.0 writes 26610 chars, the new mapper 22976
+the same document but for @type: true; one post the same: true
+holders write the same: true; the hand-built tree is the same: true
+task                                              us/op     bytes/op
+json-mapper 1.2.0, page (String)                   81,8       258312
+new write, page, constructor vars (tree)           26,7       114944
+new write, page, constructor vars (String)         52,0       203904
+new write, page, holders (String)                  55,0       206336
+new write, page, a list view (String)              21,0        74384
+json-mapper 1.2.0, one post (String)                1,8         5672
+new write, one post (String)                        1,2         4368
+tree built by hand, exact sizes                    11,4       117768
+tree built by hand, VectorBuilders                 13,2       144776
+B-J1: page 0,64 times json-mapper 1.2.0's time (holders 0,67), one post 0,69
+B-J3: the walk allocates 114944 bytes per page, the tree built by hand at exact sizes 117768: -3,3 bytes per property beyond the tree (852 properties; below zero: the walk allocates less)
+B-J3: a VectorBuilder per object and array, as J0 and the first J2 draft had it, costs 27008 bytes per page more
+B-J6: preload of Page, HeldPage and what they reach: cold 71,7 ms, warm 0,449 ms per new mapper

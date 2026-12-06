@@ -1,0 +1,50 @@
+com.anjunar.scalaee.json.mapper.MapperSuite:
+  + a mapper names its access control
+  + JsonMapper.permitAll writes
+  + 8.3: the type key first, then the identity, then own members before inherited ones
+  + 6.7: the type key only at polymorphic positions
+  + 6.7: @JsonTypeName is the type name
+  + 6.4: forms of the logical types
+  + 6.4: Long as a string on request
+  + 6.4: NaN is the problem not-finite, at its path
+  + 7.2 rule 3: a path that ends at a property selects everything below it
+  + 7.2 rule 4: a path through a collection selects in every element
+  + 7.2 rule 6: identity and @JsonAlways belong to every object
+  + 7.2 rule 7: narrow adds a subtype's selections
+  + 7.3: views are values
+  + 7.3: View.at gives the selection below a path
+  + 8.2: inclusion modes
+  + 8.5: a cycle through identified objects becomes a reference
+  + 8.5: a cycle through embedded objects is the problem cycle
+  + 11: the access control hides what it does not permit
+  + 6.3: naming strategies
+  + 6.10: startup errors are BindingExceptions
+  + 6.10: preload builds what is reachable
+  + 13.1: schema required and direction
+  + 13.1: a recursive class refers to the root
+  + 14.3: the JSON form of problems
+com.anjunar.scalaee.json.mapper.MapperSuite:
+  + a mapper names its access control
+  + JsonMapper.permitAll writes
+  + 8.3: the type key first, then the identity, then own members before inherited ones
+  + 6.7: the type key only at polymorphic positions
+  + 6.7: @JsonTypeName is the type name
+  + 6.4: forms of the logical types
+  + 6.4: Long as a string on request
+  + 6.4: NaN is the problem not-finite, at its path
+  + 7.2 rule 3: a path that ends at a property selects everything below it
+  + 7.2 rule 4: a path through a collection selects in every element
+  + 7.2 rule 6: identity and @JsonAlways belong to every object
+  + 7.2 rule 7: narrow adds a subtype's selections
+  + 7.3: views are values
+  + 7.3: View.at gives the selection below a path
+  + 8.2: inclusion modes
+  + 8.5: a cycle through identified objects becomes a reference
+  + 8.5: a cycle through embedded objects is the problem cycle
+  + 11: the access control hides what it does not permit
+  + 6.3: naming strategies
+  + 6.10: startup errors are BindingExceptions
+  + 6.10: preload builds what is reachable
+  + 13.1: schema required and direction
+  + 13.1: a recursive class refers to the root
+  + 14.3: the JSON form of problems

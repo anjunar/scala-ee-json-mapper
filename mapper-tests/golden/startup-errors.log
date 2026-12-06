@@ -1,0 +1,20 @@
+a type without a form: BindingException: NoForm.pair: no JSON form for Tuple2[Int, String]: not described by Reflection and no codec (6.4, 6.10)
+two properties with one JSON name: BindingException: SameName: a and x have the same JSON name "x" (6.3)
+a property named like the type key: BindingException: TypeKeyName.kind: the JSON name "@type" is the type key (6.3)
+two identities: BindingException: TwoIds: two identities, a and b (6.8)
+a boolean identity: BindingException: BooleanId.flag: an identity's JSON form must be a string or a number, not Boolean (6.8)
+an object identity: BindingException: ObjectId.at: an identity's JSON form must be a string or a number, not Point (6.8)
+an alias clash: BindingException: Clash: the type name "same" is used by ClashA and ClashB (6.7)
+@JsonInline on a list: BindingException: InlineList.xs: @JsonInline needs a map with String keys, not List[String] (6.9)
+@JsonInline on a map with Int keys: BindingException: InlineIntKeys.m: @JsonInline needs a map with String keys, not Map[Int, String] (6.9)
+a polymorphic position without a concrete class: BindingException: Lonely: a position of this type has no concrete described class (6.7)
+@JsonAlways on a lazy val that is not opted in: BindingException: LazyNotOptedIn.cached carries @JsonAlways but is not bound: a lazy val is bound only with @JsonProperty (6.10)
+@JsonAlways on a member ignored both ways: BindingException: IgnoredBothWays.x carries @JsonAlways but is not bound: @JsonIgnore excludes it from output and input (6.10)
+@JsonId on a private member, which Reflection does not describe (a limit, docs/j2/report.md): no error
+map keys without a string form: BindingException: PointKeys.m: the keys of a map must have a string form (String, an enum, UUID, an integer), not Point (6.4)
+@JsonWith on a list holder: BindingException: CodecOnList.names: @JsonWith on a list holder; give the element type a codec on the builder
+an identity below the declared type of a polymorphic position: BindingException: Animal: Dog declares the identity chip, which Animal does not; at a polymorphic position the identity must be the declared type's (6.8, rule 6)
+a view with a path that does not resolve: BindingException: the view path Person.nope cannot be resolved: [scala-ee-property] Person.nope, step 1 (nope): Person has no logical property nope (23.3)
+an identity on the builder that is no member: IllegalArgumentException: an identity is a member of the class itself, not Customer.home.city (6.8)
+a class Reflection does not describe: BindingException: Undescribed is not described by Scala EE Reflection
+the error is the same at first use: BindingException: Animal: Dog declares the identity chip, which Animal does not; at a polymorphic position the identity must be the declared type's (6.8, rule 6)

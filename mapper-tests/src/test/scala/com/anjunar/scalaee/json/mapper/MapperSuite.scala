@@ -1,0 +1,171 @@
+package com.anjunar.scalaee.json.mapper
+
+import com.anjunar.scalaee.json.Json
+import com.anjunar.scalaee.json.mapper.conformance.model.*
+import com.anjunar.scalaee.json.mapper.conformance.model.bad.*
+import com.anjunar.scalaee.json.mapper.internal.{BindingImpl, Form, ViewNode}
+import com.anjunar.scalaee.json.mapper.spi.{AccessControl, NamingStrategy}
+import com.anjunar.scalaee.property.path.{each, PathStep, PropertyPath}
+import com.anjunar.scalaee.reflection.{Reflection, TypeToken}
+
+/** Unit tests of phase J2 (docs/ARCHITECTURE.md 21.2) beside the conformance program: the pieces one by one. */
+class MapperSuite extends munit.FunSuite:
+
+  private val mapper = JsonMapper.builder.access(AccessControl.permitAll).build()
+
+  private def obj(j: Json): Json.Obj = j.asInstanceOf[Json.Obj]
+  private def keys(j: Json): Vector[String] = obj(j).fields.map(_._1)
+
+  test("a mapper names its access control") {
+    intercept[IllegalStateException](JsonMapper.builder.build())
+  }
+
+  test("JsonMapper.permitAll writes") {
+    assertEquals(JsonMapper.permitAll.write(Point(1, 2)).render, """{"x":1,"y":2}""")
+  }
+
+  test("8.3: the type key first, then the identity, then own members before inherited ones") {
+    val p = Photo()
+    assertEquals(keys(mapper.write[Media](p)), Vector("@type", "id", "camera", "width", "title"))
+  }
+
+  test("6.7: the type key only at polymorphic positions") {
+    val g = Gallery(); val p = Photo(); g.photos.setAll(Seq(p)); g.items.setAll(Seq(p))
+    val w = obj(mapper.write(g))
+    assert(!keys(w("photos").asInstanceOf[Json.Arr].elements.head).contains("@type"))
+    assert(keys(w("items").asInstanceOf[Json.Arr].elements.head).contains("@type"))
+  }
+
+  test("6.7: @JsonTypeName is the type name") {
+    assertEquals(mapper.bindingOf[Video].typeName, "clip")
+  }
+
+  test("6.4: forms of the logical types") {
+    val b = mapper.bindingOf[Forms].asInstanceOf[BindingImpl]
+    assertEquals(b.propertyImpl("i64").nn.valueForm, Form.I64)
+    assertEquals(b.propertyImpl("uuid").nn.valueForm, Form.Uuid)
+    assert(b.propertyImpl("role").nn.valueForm.isInstanceOf[Form.Enum])
+    assert(b.propertyImpl("shout").nn.valueForm.isInstanceOf[Form.Codec])
+  }
+
+  test("6.4: Long as a string on request") {
+    val m = JsonMapper.builder.access(AccessControl.permitAll).longAsString(true).build()
+    assertEquals(obj(m.write(Person(big = 9007199254740993L)))("big"), Json.Str("9007199254740993"))
+  }
+
+  test("6.4: NaN is the problem not-finite, at its path") {
+    val e = intercept[JsonMappingException](mapper.write(Point(Double.NaN, 0)))
+    assertEquals(e.problems.all.map(p => (p.path, p.code)), Vector((Vector[Any]("x"), "not-finite")))
+  }
+
+  test("7.2 rule 3: a path that ends at a property selects everything below it") {
+    val n = ViewNode.compile(View[BlogPost](_.author), mapper.properties)
+    assert(n.selects("author"))
+    assert(n.below("author").all)
+    assert(!n.selects("title"))
+  }
+
+  test("7.2 rule 4: a path through a collection selects in every element") {
+    val n = ViewNode.compile(View[BlogPost](_.tags.each.label), mapper.properties)
+    assert(n.below("tags").selects("label"))
+    assert(!n.below("tags").selects("version"))
+  }
+
+  test("7.2 rule 6: identity and @JsonAlways belong to every object") {
+    val p = BlogPost(); p.title.set("t")
+    assertEquals(keys(mapper.write(p, View.none[BlogPost])), Vector("id", "links"))
+  }
+
+  test("7.2 rule 7: narrow adds a subtype's selections") {
+    val a = Admin(); a.permissions.setAll(Seq("x"))
+    val v = View[Entity](_.version).narrow[Admin](View[Admin](_.permissions))
+    assert(keys(mapper.write[Entity](a, v)).contains("permissions"))
+    assert(!keys(mapper.write[Entity](a, View[Entity](_.version))).contains("permissions"))
+  }
+
+  test("7.3: views are values") {
+    assertEquals(View[BlogPost](_.title) ++ View[BlogPost](_.content), View[BlogPost](_.content, _.title))
+    assertNotEquals(View[BlogPost](_.title), View[BlogPost](_.content))
+    assertEquals(View.all[BlogPost] ++ View[BlogPost](_.title), View.all[BlogPost])
+  }
+
+  test("7.3: View.at gives the selection below a path") {
+    val v = View[BlogPost](_.author.get.get.nickName, _.title)
+    assertEquals(v.at(PropertyPath[BlogPost](_.author.get)).paths.map(_.steps.collect { case PathStep.Member(n) => n }), Vector(Vector("nickName")))
+    assertEquals(View[BlogPost](_.author).at(PropertyPath[BlogPost](_.author.get)).isAll, true)
+  }
+
+  test("8.2: inclusion modes") {
+    val p = Person()
+    assert(keys(mapper.write(p, View.all[Person], WriteOptions.default.withInclusion(Inclusion.All))).contains("e_mail"))
+    assert(!keys(mapper.write(p, View.all[Person], WriteOptions.default.withInclusion(Inclusion.NonNull))).contains("e_mail"))
+    assert(!keys(mapper.write(p, View.all[Person], WriteOptions.default.withInclusion(Inclusion.NonEmpty))).contains("nicknames"))
+    val req = WriteOptions(Some(Inclusion.NonEmpty), View[Person](_.nicknames))
+    assert(keys(mapper.write(p, View.all[Person], req)).contains("nicknames"))
+  }
+
+  test("8.5: a cycle through identified objects becomes a reference") {
+    val u = User(); val p = BlogPost(); p.author.set(Some(u)); u.posts.setAll(Seq(p))
+    val w      = obj(mapper.write(u))
+    val inner  = obj(obj(w("posts").asInstanceOf[Json.Arr].elements.head)("author"))
+    assertEquals(inner.fields.map(_._1), Vector("id"))
+  }
+
+  test("8.5: a cycle through embedded objects is the problem cycle") {
+    val a = Node("a"); a.next = Some(a)
+    val e = intercept[JsonMappingException](mapper.write(a))
+    assertEquals(e.problems.all.map(_.code), Vector("cycle"))
+  }
+
+  test("11: the access control hides what it does not permit") {
+    val hideEmail = new AccessControl:
+      def root(target: AnyRef, model: com.anjunar.scalaee.property.resolution.PropertyModel[?], state: spi.ObjectState): spi.ObjectAccess =
+        new spi.ObjectAccess:
+          def mayRead(p: com.anjunar.scalaee.property.resolution.LogicalProperty[?])  = p.name != "email"
+          def mayWrite(p: com.anjunar.scalaee.property.resolution.LogicalProperty[?]) = false
+          def nested(p: com.anjunar.scalaee.property.resolution.LogicalProperty[?], v: AnyRef | Null, m: com.anjunar.scalaee.property.resolution.PropertyModel[?], s: spi.ObjectState) = this
+    val c = Customer()
+    assert(!keys(mapper.withAccess(hideEmail).write(c)).contains("email"))
+    assert(keys(mapper.write(c)).contains("email"))
+  }
+
+  test("6.3: naming strategies") {
+    assertEquals(NamingStrategy.snakeCase.name(Reflection.of[Account], "accountNumber"), "account_number")
+    assertEquals(keys(JsonMapper.builder.access(AccessControl.permitAll).naming(NamingStrategy.snakeCase).build().write(Account())),
+      Vector("account_number", "created_at", "$links"))
+  }
+
+  test("6.10: startup errors are BindingExceptions") {
+    def fails[T](using TypeToken[T]) =
+      intercept[BindingException](JsonMapper.builder.access(AccessControl.permitAll).build().preload(Reflection.of[T]))
+    fails[NoForm]; fails[SameName]; fails[TypeKeyName]; fails[TwoIds]; fails[BooleanId]; fails[ObjectId]; fails[HoldsClash]
+    fails[InlineList]; fails[InlineIntKeys]; fails[HoldsLonely]; fails[LazyNotOptedIn]; fails[IgnoredBothWays]; fails[PointKeys]
+    fails[CodecOnList]; fails[Zoo]
+  }
+
+  test("6.10: preload builds what is reachable") {
+    val m = JsonMapper.builder.access(AccessControl.permitAll).build()
+    m.preload(Reflection.of[Gallery])
+    assertEquals(m.bindingOf[Photo].typeName, "Photo")
+  }
+
+  test("13.1: schema required and direction") {
+    val out = obj(mapper.schema[Person])
+    assertEquals(out("required"), Json.Arr(Vector(Json.Str("id"))))
+    assert(!obj(out("properties")).contains("takenOnly"))
+    val create = obj(mapper.schema[Person](View.all[Person], SchemaFor.Create))
+    assert(obj(create("properties")).contains("takenOnly"))
+    assert(!obj(create("properties")).contains("shownOnly"))
+  }
+
+  test("13.1: a recursive class refers to the root") {
+    assert(mapper.schema[Node].render.contains("\"$ref\":\"#\""))
+  }
+
+  test("14.3: the JSON form of problems") {
+    val p = new Problem(Vector("lines", 2, "quantity"), "type-mismatch", "expected a number", Map("expected" -> "number"))
+    assertEquals(
+      p.toJson.render,
+      """{"path":["lines",2,"quantity"],"code":"type-mismatch","message":"expected a number","parameters":{"expected":"number"}}"""
+    )
+  }

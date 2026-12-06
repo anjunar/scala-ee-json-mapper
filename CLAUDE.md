@@ -7,9 +7,10 @@ classes described by Scala EE Reflection to JSON, reads documents into existing 
 properties, validates with Scala EE Validation and asks an access-control SPI (the Property Policy) per property. It
 runs on the JVM, in a GraalVM native image and on Scala.js.
 
-State (2026-12-06): architecture draft 0.3. J0, the proof of concept, is done (`docs/j0/report.md`, code in `j0/`,
-throwaway, its own build). J1, `scala-ee-json`, is implemented and verified (`docs/j1/report.md`). Next: J2 (bindings,
-views, `write`). Open owner questions: Q-J1 to Q-J3 (20.3), the validator's bundle cost (F-J3 of the J0 report).
+State (2026-12-06): architecture draft 0.4. J0, the proof of concept, is done (`docs/j0/report.md`, code in `j0/`,
+throwaway, its own build). J1, `scala-ee-json`, and J2, the mapper's bindings, views, `write` and schemas, are
+implemented and verified (`docs/j1/report.md`, `docs/j2/report.md`). Next: J3 (`read`, `prepare`, `apply`). Open owner
+questions: Q-J1 to Q-J3 (20.3), Q-J14, the validator's bundle cost (F-J3 of the J0 report), F-J2-4 of the J2 report.
 
 Everything starts from `docs/ARCHITECTURE.md`. Cite its sections, records (ADR-Jnn), questions (Q-Jn), assumptions
 (A-Jn), risks (R-Jn), budgets (B-Jn), requests (XR-Jn to siblings, RR-Jn to Reflection) and evidence (E-Jn) by id.
@@ -17,8 +18,13 @@ Everything starts from `docs/ARCHITECTURE.md`. Cite its sections, records (ADR-J
 ## Rules
 
 * `scala-ee-json` depends on the Scala library only. The mapper uses only public API of its siblings; no
-  `java.lang.reflect`, no `jakarta.`, no `javax.`, no JPA (4.2). `forbiddenApiCheck` checks the JSON layer.
-* No `lazy val` in shared library code (the scan forbids `LazyVals`); the tree is immutable and shared between threads.
+  `java.lang.reflect`, no `jakarta.`, no `javax.`, no JPA (4.2). `forbiddenApiCheck` checks the JSON layer and the
+  mapper's class files.
+* No `lazy val` in library code, the mapper included (the scan forbids `LazyVals`); what is found on first use goes into
+  a `ConcurrentHashMap`. The tree is immutable and shared between threads.
+* The mapper's models for tests live in `mapper-tests/…/conformance/model/` (described through `reflectionInclude`);
+  classes that must fail at startup in `model/bad/`. Run sbt only from PowerShell, never through `powershell.exe` from
+  Git Bash (the server socket fails there).
 * The same tree gives the same text on every platform; number text goes through `Numbers`, never `Double.toString`.
 * Conformance programs are `main` programs whose logs, ASCII only, are compared with golden files on HotSpot, in a native
   image and on Node.js (fastLinkJS, fullLinkJS). `SCALA_EE_UPDATE_GOLDEN=1` writes missing golden files; review them by
@@ -39,5 +45,6 @@ GraalVM 25.3.4.1 (JDK 25), Scala 3.9.0 and 3.10.1, sbt 2.1.2, Node.js 26.4.0. Ru
 
 ## Repository and commits
 
-The directory is not a git repository yet. Do not create repositories, commit or push unless the owner asks for it in
-so many words. Nothing is published before the family's joint release; the owner signs and uploads.
+A local git repository since 2026-12-06 (branch `master`, first commit `e7b2ada` with J1, then J2; at the owner's
+request), no remote.
+Commit only when the owner asks; never push, tag or add a remote without his word. Nothing is published before the family's joint release; the owner signs and uploads.

@@ -83,17 +83,75 @@ lazy val jsonTests = projectMatrix
   .jvmPlatform(scalaVersions = Seq(scalaV), settings = Seq(run / fork := true))
   .jsPlatform(scalaVersions = Seq(scalaV), settings = Seq(scalaJSUseMainModuleInitializer := true))
 
+// The mapper (phase J2 on): Scala EE Reflection 1.0.0 and Property 1.0.0-SNAPSHOT from the local Ivy repository until
+// the family is on Maven Central (4.4). Reflection's plugin describes only the classes that carry @reflect here: the
+// mapper's annotation classes (6.9), so that a member's annotation is read as a typed instance.
+lazy val reflectionV = "1.0.0"
+lazy val propertyV   = "1.0.0-SNAPSHOT"
+
+lazy val mapper = projectMatrix
+  .in(file("mapper"))
+  .withId("scalaEeJsonMapper")
+  .dependsOn(json)
+  .enablePlugins(ScalaEeReflectionPlugin)
+  .settings(
+    name            := "scala-ee-json-mapper",
+    reflectionScope := ReflectionScope.Annotated,
+    libraryDependencies ++= Seq(
+      "com.anjunar" %% "scala-ee-reflection-api"      % reflectionV,
+      "com.anjunar" %% "scala-ee-property"            % propertyV,
+      "com.anjunar" %% "scala-ee-property-path"       % propertyV,
+      "com.anjunar" %% "scala-ee-property-resolution" % propertyV
+    )
+  )
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = testSettings)
+  .jsPlatform(scalaVersions = Seq(scalaV), settings = testSettings)
+
+// The mapper's conformance program (21.3): models described by Reflection's plugin, as an application's are; scenarios
+// for bindings, forms, views, write, access, schemas and every startup error of 6.10; golden logs in
+// mapper-tests/golden/. Not published.
+lazy val mapperTests = projectMatrix
+  .in(file("mapper-tests"))
+  .withId("scalaEeJsonMapperTests")
+  .dependsOn(mapper)
+  .enablePlugins(ScalaEeReflectionPlugin)
+  .settings(
+    name                := "scala-ee-json-mapper-tests",
+    publish / skip      := true,
+    reflectionInclude   := Seq("com.anjunar.scalaee.json.mapper.conformance.model.**"),
+    Compile / mainClass := Some("com.anjunar.scalaee.json.mapper.conformance.Main")
+  )
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = testSettings ++ Seq(run / fork := true))
+  .jsPlatform(scalaVersions = Seq(scalaV), settings = testSettings ++ Seq(scalaJSUseMainModuleInitializer := true))
+
+// The budgets of 18.2 on HotSpot (B-J1, B-J3, B-J6): write against json-mapper 1.2.0, allocation per property, preload.
+// JVM only, not published.
+lazy val mapperBench = project
+  .in(file("mapper-bench"))
+  .dependsOn(mapper.jvm(scalaV))
+  .enablePlugins(ScalaEeReflectionPlugin)
+  .settings(
+    name                := "scala-ee-json-mapper-bench",
+    publish / skip      := true,
+    reflectionInclude   := Seq("com.anjunar.scalaee.json.mapper.bench.model.**"),
+    libraryDependencies += "com.anjunar" %% "json-mapper-core" % "1.2.0",
+    Compile / mainClass := Some("com.anjunar.scalaee.json.mapper.bench.Bench"),
+    run / fork          := true,
+    run / javaOptions ++= Seq("-Xmx2g", "-Dstdout.encoding=UTF-8")
+  )
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Checks
 
 lazy val conformanceCheck  = taskKey[Unit]("21.3: the JSON layer's conformance program on the JVM, on Node.js (fastLinkJS, fullLinkJS) and as a native image, compared with json-tests/golden/.")
+lazy val mapperConformanceCheck = taskKey[Unit]("21.2, 21.3: the mapper's conformance program (J2 on) on the JVM, on Node.js (fastLinkJS, fullLinkJS) and as a native image, compared with mapper-tests/golden/.")
 lazy val forbiddenApiCheck = taskKey[Unit]("21.3, 4.1, 4.2: the JSON layer's class files, sources and dependencies.")
 
 lazy val root = project
   .in(file("."))
-  .aggregate((json.projectRefs ++ jsonTests.projectRefs)*)
+  .aggregate((json.projectRefs ++ jsonTests.projectRefs ++ mapper.projectRefs ++ mapperTests.projectRefs :+ (mapperBench: ProjectReference))*)
   .settings(
-    name           := "scala-ee-json-mapper",
+    name           := "scala-ee-json-mapper-root",
     publish / skip := true,
     conformanceCheck := Def.uncached {
       val conv    = fileConverter.value
@@ -112,6 +170,24 @@ lazy val root = project
         streams.value.log
       )
     },
+    mapperConformanceCheck := Def.uncached {
+      val conv    = fileConverter.value
+      val jvmCp   = (mapperTests.jvm(scalaV) / Runtime / fullClasspath).value.map(e => conv.toPath(e.data).toFile)
+      val _       = (mapperTests.js(scalaV) / Compile / fastLinkJS).value
+      val fastDir = (mapperTests.js(scalaV) / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
+      val _       = (mapperTests.js(scalaV) / Compile / fullLinkJS).value
+      val fullDir = (mapperTests.js(scalaV) / Compile / fullLinkJS / scalaJSLinkerOutputDirectory).value
+      Conformance.run(
+        jvmCp,
+        "com.anjunar.scalaee.json.mapper.conformance.Main",
+        Seq("js-fastLinkJS" -> fastDir / "main.js", "js-fullLinkJS" -> fullDir / "main.js"),
+        sys.env.get("SCALA_EE_SKIP_NATIVE_IMAGE").isEmpty,
+        (ThisBuild / baseDirectory).value / "mapper-tests" / "golden",
+        (ThisBuild / baseDirectory).value / "target" / "j2" / "conformance",
+        streams.value.log,
+        "Mapper conformance check (docs/ARCHITECTURE.md 21.2, 21.3): one program, its log per scenario compared with the golden files"
+      )
+    },
     forbiddenApiCheck := Def.uncached {
       val _    = (json.jvm(scalaV) / Compile / compile).value
       val __   = (jsonTests.jvm(scalaV) / Compile / compile).value
@@ -122,6 +198,21 @@ lazy val root = project
       ForbiddenApiScan.run((jsonTests.jvm(scalaV) / Compile / classDirectory).value, out / "forbidden-api-scan-selftest.txt", log,
         selfTest = true, subject = "the conformance program's class files", own = "com/anjunar/scalaee/json/")
       ForbiddenApiScan.run((json.jvm(scalaV) / Compile / classDirectory).value, out / "forbidden-api-scan.txt", log)
+      // The mapper (J2 on, 4.2): the siblings' public API only; no lazy val, no java.lang.reflect, no Jakarta.
+      val ___ = (mapper.jvm(scalaV) / Compile / compile).value
+      ForbiddenApiScan.run(
+        (mapper.jvm(scalaV) / Compile / classDirectory).value,
+        (ThisBuild / baseDirectory).value / "target" / "j2" / "forbidden-api-scan-mapper.txt",
+        log,
+        subject = "the mapper's class files (JVM row)",
+        exempt = Set("com/anjunar/"),
+        extra = Seq(
+          "com/anjunar/scalaee/reflection/internal/" -> "Reflection's internals",
+          "com/anjunar/scalaee/reflection/spi/"      -> "Reflection's SPI",
+          "com/anjunar/scalaee/property/internal/"   -> "Property's internals"
+        ),
+        restricted = Seq(("com/anjunar/", Seq("com/anjunar/scalaee/reflection/", "com/anjunar/scalaee/property/"), "only the siblings' public API (4.2)"))
+      )
       SourceScan.run(
         Seq((ThisBuild / baseDirectory).value / "json" / "src" / "main"),
         (json.jvm(scalaV) / Compile / dependencyClasspath).value.map(e => fc.toPath(e.data).toFile),

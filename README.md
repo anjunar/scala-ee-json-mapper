@@ -14,11 +14,12 @@ doc match
   case _           => None
 ```
 
-**Status.** Phase J1 is done: `scala-ee-json`, the tree, the strict reader (RFC 8259 with limits for depth, number
-length and duplicate keys), the writer and, on Scala.js, the seam to JavaScript values. Its conformance program prints
-the same log on HotSpot, in a native image and on Node.js (`docs/j1/report.md`). The mapper itself is designed in
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and was tried in the proof of concept J0 (`docs/j0/report.md`, `j0/`);
-it is built from phase J2 on. Nothing is published yet: the Scala EE family goes to Maven Central together, once every
+**Status.** Phases J1 and J2 are done. J1: `scala-ee-json`, the tree, the strict reader (RFC 8259 with limits for
+depth, number length and duplicate keys), the writer and, on Scala.js, the seam to JavaScript values
+(`docs/j1/report.md`). J2: the mapper's bindings, annotations, codecs, views, `write` and JSON Schema without
+constraints (`docs/j2/report.md`). Both conformance programs print the same log on HotSpot, in a native image and on
+Node.js. Reading documents into objects follows in J3; the design is [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
+tried first in the proof of concept J0 (`docs/j0/report.md`, `j0/`). Nothing is published yet: the Scala EE family goes to Maven Central together, once every
 member is at 1.0.
 
 ## Modules
@@ -26,7 +27,8 @@ member is at 1.0.
 | Artifact | Platforms | Depends on |
 |---|---|---|
 | `scala-ee-json` | JVM, Scala.js | the Scala library only |
-| `scala-ee-json-mapper` and its integration modules | JVM, Scala.js | from J2 on (ARCHITECTURE 4.1) |
+| `scala-ee-json-mapper` | JVM, Scala.js | `scala-ee-json`, Scala EE Reflection, Scala EE Property |
+| its integration modules | JVM, Scala.js | from J4 on (ARCHITECTURE 4.1) |
 
 ## Building
 
@@ -35,8 +37,10 @@ image row), Node.js for Scala.js.
 
 ```text
 sbt test                  # unit tests, JVM and Node.js
-sbt forbiddenApiCheck     # class files, sources and dependencies of scala-ee-json
-sbt conformanceCheck      # the conformance program on HotSpot, Node.js and as a native image
+sbt forbiddenApiCheck     # class files, sources and dependencies of scala-ee-json; the mapper's class files
+sbt conformanceCheck      # the JSON layer's conformance program on HotSpot, Node.js and as a native image
+sbt mapperConformanceCheck  # the mapper's conformance program, likewise
+sbt mapperBench/run       # B-J1, B-J3, B-J6 against json-mapper 1.2.0
 ```
 
 ## Licence

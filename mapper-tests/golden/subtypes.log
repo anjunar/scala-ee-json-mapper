@@ -1,0 +1,5 @@
+Gallery.items: list of Media; candidates (sorted) Image, Photo, Video; polymorphic true
+Gallery.cover: Option[Media]; candidates (sorted) Image, Photo, Video; polymorphic true
+Gallery.shapes: list of Shape; candidates (sorted) Circle, NoShape, Rect; polymorphic true
+Gallery.payments: list of Payment; candidates (sorted) Card, Transfer; polymorphic true
+Gallery.photos: list of Photo; candidates (sorted) Photo; polymorphic false

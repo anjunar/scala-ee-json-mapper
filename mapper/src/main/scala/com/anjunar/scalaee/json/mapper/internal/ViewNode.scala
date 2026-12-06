@@ -1,0 +1,93 @@
+package com.anjunar.scalaee.json.mapper.internal
+
+import com.anjunar.scalaee.json.mapper.{BindingException, View}
+import com.anjunar.scalaee.property.path.PathStep
+import com.anjunar.scalaee.property.resolution.PropertyResolver
+import com.anjunar.scalaee.reflection.ClassDescriptor
+
+/** A node of a compiled view (docs/ARCHITECTURE.md 7.1, 7.2): everything, or the selected member names with the node
+  * below each. Holders, `Option` and the steps into elements, keys and values are transparent. A lookup allocates
+  * nothing. The root node also carries the view's narrowings (rule 7), merged into it for an object of the subtype.
+  */
+private[mapper] final class ViewNode private (
+    val all: Boolean,
+    private val children: java.util.HashMap[String, ViewNode],
+    private val narrowings: Vector[(ClassDescriptor[?], ViewNode)]
+):
+  def selects(member: String): Boolean = all || children.containsKey(member)
+
+  def below(member: String): ViewNode =
+    if all then ViewNode.All
+    else
+      val c = children.get(member)
+      if c == null then ViewNode.Nothing else c
+
+  private val perClass = new java.util.concurrent.ConcurrentHashMap[String, ViewNode]()
+
+  /** This node for an object of class `d`: merged with every narrowing to `d` or one of its base classes (rule 7). */
+  def forClass(d: ClassDescriptor[?]): ViewNode =
+    if narrowings.isEmpty || all then this
+    else
+      val cached = perClass.get(d.id.toString)
+      if cached != null then cached
+      else
+        val merged = narrowings.foldLeft(new ViewNode(false, children, Vector.empty)) { case (acc, (s, n)) =>
+          if d.isSubclassOf(s) then ViewNode.union(acc, n) else acc
+        }
+        perClass.putIfAbsent(d.id.toString, merged)
+        merged
+
+  override def toString: String =
+    if all then "*"
+    else
+      val keys = new java.util.ArrayList[String](children.keySet)
+      java.util.Collections.sort(keys)
+      val parts = (0 until keys.size).map(i => s"${keys.get(i)}: ${children.get(keys.get(i))}")
+      val n     = narrowings.map((d, v) => s"narrow[${d.name}]: $v")
+      (parts ++ n).mkString("{", ", ", "}")
+
+private[mapper] object ViewNode:
+  val All: ViewNode     = new ViewNode(true, new java.util.HashMap(), Vector.empty)
+  val Nothing: ViewNode = new ViewNode(false, new java.util.HashMap(), Vector.empty)
+
+  def union(a: ViewNode, b: ViewNode): ViewNode =
+    if a.all || b.all then All
+    else
+      val m = new java.util.HashMap[String, ViewNode](a.children)
+      b.children.forEach((k, v) => m.merge(k, v, (x, y) => union(x, y)))
+      new ViewNode(false, m, a.narrowings ++ b.narrowings)
+
+  /** Resolves every path against the model (a path that does not resolve is a `BindingException`, R-P14) and builds the
+    * tree by rule 3 of 7.2: a path that ends at a property selects everything below it, one that continues selects only
+    * what the paths select there.
+    */
+  def compile(view: View[?], resolver: PropertyResolver): ViewNode =
+    if view.isAll then All
+    else
+      view.paths.foreach { p =>
+        try resolver.resolve(p)
+        catch
+          case e: BindingException => throw e
+          case e: RuntimeException => throw BindingException(s"the view path ${p.render} cannot be resolved: ${e.getMessage}", e)
+      }
+      val base = of(view.paths.map(_.steps))
+      if view.narrowings.isEmpty then base
+      else new ViewNode(base.all, base.children, view.narrowings.map((d, v) => d -> compile(v, resolver)))
+
+  private def of(paths: Seq[Seq[PathStep]]): ViewNode =
+    final class Draft:
+      var all      = false
+      val children = scala.collection.mutable.LinkedHashMap.empty[String, Draft]
+      def freeze: ViewNode =
+        if all then All
+        else
+          val m = new java.util.HashMap[String, ViewNode]()
+          children.foreach((k, v) => m.put(k, v.freeze))
+          new ViewNode(false, m, Vector.empty)
+    val root = Draft()
+    for steps <- paths do
+      val members = steps.collect { case PathStep.Member(name) => name }
+      var node    = root
+      for name <- members do node = node.children.getOrElseUpdate(name, Draft())
+      if members.nonEmpty then node.all = true
+    root.freeze

@@ -1,0 +1,378 @@
+package com.anjunar.scalaee.json.mapper.internal
+
+import java.util.concurrent.ConcurrentHashMap
+
+import com.anjunar.scalaee.json.mapper.{Binding, BindingException, BindingMode, BoundProperty}
+import com.anjunar.scalaee.json.mapper.annotation.*
+import com.anjunar.scalaee.json.mapper.spi.{JsonCodec, NamingStrategy}
+import com.anjunar.scalaee.property.{ReadOnlyListProperty, ReadOnlyMapProperty, ReadOnlySetProperty}
+import com.anjunar.scalaee.property.resolution.{LogicalProperty, PropertyModel, PropertyResolver}
+import com.anjunar.scalaee.reflection.{AnnotatedElement, ClassDescriptor, ClassKind, EnumDescriptor, Parameter, PropertyKind, Reflection, Type, TypeToken, Visibility}
+
+/** A bound logical property (6.2). `form` is the value's form; for a list or set the element's, for a map the value's
+  * (`keyForm` the key's).
+  */
+private[mapper] final class BoundPropertyImpl(
+    val logical: LogicalProperty[Any],
+    val name: String,
+    val kind: Int,
+    val valueForm: Form,
+    val keyForm: Form.Leaf | Null,
+    val output: Boolean,
+    val input: Boolean,
+    val writable: Boolean,
+    val ctorParam: Option[Parameter],
+    val isIdentity: Boolean,
+    val always: Boolean,
+    val inline: Boolean
+) extends BoundProperty:
+  import BoundPropertyImpl.*
+  def memberName: String = logical.name
+
+  /** Taken from a document that updates an existing object. */
+  def inputOnUpdate: Boolean = input && writable
+
+  /** Taken from a document that creates the object. */
+  def inputOnCreate: Boolean = input && (writable || ctorParam.isDefined)
+
+  def form: String = kind match
+    case ListK => s"list of $valueForm"
+    case SetK  => s"set of $valueForm"
+    case MapK  => s"map of ${keyForm.nn} to $valueForm"
+    case _     => valueForm.label
+
+  /** The logical value of a scalar or a plain member (a holder's value, never the holder). */
+  def read(target: Any): Any = logical match
+    case s: LogicalProperty.Scalar[Any] => s.get(target)
+    case p: LogicalProperty.Plain[Any]  => p.get(target)
+    case _                              => throw IllegalStateException(s"$name is a collection")
+
+  /** The elements of a list or set holder; empty for an absent holder. */
+  def elements(target: Any): Iterator[Any] = logical match
+    case l: LogicalProperty.ListOf[Any] =>
+      val h: ReadOnlyListProperty[Any] | Null = l.instance(target)
+      if h == null then Iterator.empty else h.iterator
+    case s: LogicalProperty.SetOf[Any] =>
+      val h: ReadOnlySetProperty[Any] | Null = s.instance(target)
+      if h == null then Iterator.empty else h.iterator
+    case _ => Iterator.empty
+
+  /** The entries of a map holder. */
+  def entries(target: Any): Iterator[(Any, Any)] = logical match
+    case m: LogicalProperty.MapOf[Any] =>
+      val h: ReadOnlyMapProperty[Any, Any] | Null = m.instance(target)
+      if h == null then Iterator.empty else h.iterator
+    case _ => Iterator.empty
+
+  override def toString: String = s"$name: $form" + (if isIdentity then " (identity)" else "")
+
+  /** The described positions inside this property's form: checked (6.10) whenever the property is written, also when
+    * it is empty, so that a mistake does not wait for the first element.
+    */
+  private val positions: Array[Form.Obj] =
+    def objs(f: Form): Vector[Form.Obj] = f match
+      case o: Form.Obj  => Vector(o)
+      case o: Form.Opt  => objs(o.inner)
+      case c: Form.Coll => objs(c.element)
+      case m: Form.MapF => objs(m.value)
+      case _            => Vector.empty
+    objs(valueForm).toArray
+
+  def checkPositions(): Unit =
+    var i = 0
+    while i < positions.length do
+      positions(i).check()
+      i += 1
+
+private[mapper] object BoundPropertyImpl:
+  final val Scalar = 0
+  final val ListK  = 1
+  final val SetK   = 2
+  final val MapK   = 3
+  final val Plain  = 4
+
+/** The binding of one class and applied type (6.1). */
+private[mapper] final class BindingImpl(
+    val descriptor: ClassDescriptor[Any],
+    val model: PropertyModel[Any],
+    val bound: Vector[BoundPropertyImpl],
+    val typeName: String
+) extends Binding[Any]:
+  val identityImpl: BoundPropertyImpl | Null = bound.find(_.isIdentity).orNull
+
+  /** Output order (8.3): the identity, then the rest in Reflection's order. */
+  val ordered: Array[BoundPropertyImpl] = (bound.filter(_.isIdentity) ++ bound.filterNot(_.isIdentity)).toArray
+  private val byName                    = bound.iterator.map(p => p.name -> p).toMap
+
+  def identity: Option[BoundProperty]                 = Option(identityImpl)
+  def properties: Seq[BoundProperty]                  = bound
+  def property(name: String): Option[BoundProperty]   = byName.get(name)
+  def propertyImpl(name: String): BoundPropertyImpl | Null = byName.getOrElse(name, null)
+
+  /** Whether the class belongs to a hierarchy of described classes: it has a described base class or described subtypes
+    * (6.7, the option that writes the type key everywhere).
+    */
+  val inHierarchy: Boolean =
+    descriptor.baseTypes.iterator.drop(1).exists(t => t.classSymbol.flatMap(Reflection.registry.bySymbol).exists(d => d.kind != ClassKind.Object && d.fullName != "java.lang.Object" && d.fullName != "scala.Any" && d.fullName != "scala.AnyRef" && d.fullName != "scala.Product" && d.fullName != "java.io.Serializable" && d.fullName != "scala.Equals")) ||
+      descriptor.sealedChildren.nonEmpty
+
+  /** A value of this class cannot be merged into, only rebuilt (6.6): every property bound for input is a constructor
+    * parameter, and none is writable.
+    */
+  val immutableValue: Boolean =
+    descriptor.kind != ClassKind.Object && bound.exists(_.input) && bound.forall(p => !p.input || p.ctorParam.isDefined && !p.writable)
+
+  /** Can a document create an object of this class (6.6)? */
+  val creatable: Boolean = Bindings.isConcrete(descriptor) && (descriptor.kind == ClassKind.Object || descriptor.primaryConstructor.isDefined)
+
+  /** The properties creating needs (13.1): constructor parameters without a default that are not optional. */
+  val requiredOnCreate: Vector[BoundPropertyImpl] =
+    if descriptor.kind == ClassKind.Object then Vector.empty
+    else
+      bound.filter { p =>
+        p.ctorParam.exists(c => !c.hasDefault) && (p.kind == BoundPropertyImpl.Scalar || p.kind == BoundPropertyImpl.Plain) &&
+        !p.valueForm.isInstanceOf[Form.Opt] && !p.valueForm.isInstanceOf[Form.Coll] && !p.valueForm.isInstanceOf[Form.MapF]
+      }
+
+  def describe: String =
+    val ctor = descriptor.primaryConstructor match
+      case Some(c) if descriptor.kind != ClassKind.Object => s"constructor(${c.parameters.map(p => p.name + (if p.hasDefault then "?" else "")).mkString(", ")})"
+      case _ if descriptor.kind == ClassKind.Object       => "object"
+      case _                                              => "no constructor"
+    val header = s"${descriptor.name} as \"$typeName\", ${if creatable then ctor else "not creatable"}"
+    (header +: ordered.toVector.map { p =>
+      val flags = Seq(
+        if p.output then "out" else "",
+        if p.inputOnUpdate then "in" else if p.inputOnCreate then "in-on-create" else "",
+        if p.ctorParam.isDefined then "ctor" else "",
+        if p.always then "always" else "",
+        if p.inline then "inline" else ""
+      ).filter(_.nonEmpty).mkString(",")
+      s"  $p [$flags]"
+    }).mkString("\n")
+
+  override def toString: String = s"Binding(${descriptor.name})"
+
+/** The configuration bindings are built with (15.2): what the builder says about classes and types. */
+private[mapper] final class BindingConfig(
+    val resolver: PropertyResolver,
+    val mode: BindingMode,
+    val naming: NamingStrategy,
+    val codecs: Map[Type, JsonCodec[Any]],
+    val identities: Vector[(ClassDescriptor[?], String)],
+    val typeKey: String,
+    val longAsString: Boolean
+)
+
+/** The bindings and forms of one mapper, built on first use and cached per type (6.10, 18.1). */
+private[mapper] final class Bindings(val config: BindingConfig):
+  private val byType = new ConcurrentHashMap[Type, BindingImpl]()
+  private val forms  = new ConcurrentHashMap[Type, Form]()
+
+  def resolver: PropertyResolver = config.resolver
+
+  def binding(tpe: Type): BindingImpl =
+    val cached = byType.get(tpe)
+    if cached != null then cached
+    else
+      val b     = build(tpe)
+      val prior = byType.putIfAbsent(tpe, b)
+      if prior != null then prior else b
+
+  def bindingOf(d: ClassDescriptor[?]): BindingImpl = binding(Type.Class(d.id))
+
+  /** Builds the binding of `tpe` and everything reachable from it, every polymorphic position checked (6.10). */
+  def preload(tpe: Type): Int =
+    val seen  = scala.collection.mutable.HashSet.empty[Type]
+    val stack = scala.collection.mutable.Stack.empty[Type]
+    def visit(f: Form): Unit = f match
+      case o: Form.Obj =>
+        for c <- o.candidateBindings do
+          val ct = if c.descriptor.id == o.declaredClass.id then o.declared else Type.Class(c.descriptor.id)
+          if !seen.contains(ct) then stack.push(ct)
+      case o: Form.Opt  => visit(o.inner)
+      case c: Form.Coll => visit(c.element)
+      case m: Form.MapF => visit(m.value)
+      case _            => ()
+    visit(form(tpe, s"the root ${tpe.show}"))
+    while stack.nonEmpty do
+      val t = stack.pop()
+      if seen.add(t) then binding(t).bound.foreach(p => visit(p.valueForm))
+    seen.size
+
+  private def build(tpe: Type): BindingImpl =
+    val sym = tpe.classSymbol.getOrElse(throw BindingException(s"${tpe.show} names no class"))
+    val d = Reflection.registry
+      .bySymbol(sym)
+      .getOrElse(throw BindingException(s"${tpe.show} is not described by Scala EE Reflection"))
+      .asInstanceOf[ClassDescriptor[Any]]
+    val model =
+      try
+        tpe match
+          case Type.Applied(_, _) => config.resolver.resolve(using new TypeToken[Any](tpe))
+          case _                  => config.resolver.resolve(d)
+      catch case e: RuntimeException => throw BindingException(s"${tpe.show}: its properties cannot be resolved: ${e.getMessage}", e)
+    val props = model.properties.flatMap(p => bind(d, p.asInstanceOf[LogicalProperty[Any]])).toVector
+    // 6.10: a member that is no logical property at all (not public, say) but carries a mapper annotation.
+    val logical = model.properties.iterator.map(_.name).toSet
+    (d.properties.iterator.map(m => m.name -> (m: AnnotatedElement)) ++ d.fields.iterator.map(f => f.name -> (f: AnnotatedElement)))
+      .filter((n, _) => !logical.contains(n))
+      .foreach { (n, m) =>
+        markerOf(m).foreach(a => throw BindingException(s"${d.name}.$n carries $a but is not bound: it is no public logical property (6.2, 6.10)"))
+      }
+    props.groupBy(_.name).foreach { (n, ps) =>
+      if ps.size > 1 then throw BindingException(s"${d.name}: ${ps.map(_.memberName).mkString(" and ")} have the same JSON name \"$n\" (6.3)")
+    }
+    props.find(_.name == config.typeKey).foreach { p =>
+      throw BindingException(s"${d.name}.${p.memberName}: the JSON name \"${p.name}\" is the type key (6.3)")
+    }
+    val ids = props.filter(_.isIdentity)
+    if ids.size > 1 then throw BindingException(s"${d.name}: two identities, ${ids.map(_.memberName).mkString(" and ")} (6.8)")
+    val typeName = d.annotation[JsonTypeName].map(_.name).getOrElse(d.name)
+    new BindingImpl(d, model.asInstanceOf[PropertyModel[Any]], props, typeName)
+
+  private def hasMapperAnnotation(p: LogicalProperty[Any]): Option[String] = markerOf(p.member)
+
+  private def markerOf(m: AnnotatedElement): Option[String] =
+    if m.isAnnotated[JsonId] then Some("@JsonId")
+    else if m.isAnnotated[JsonProperty] then Some("@JsonProperty")
+    else if m.isAnnotated[JsonAlways] then Some("@JsonAlways")
+    else if m.isAnnotated[JsonWith] then Some("@JsonWith")
+    else if m.isAnnotated[JsonInline] then Some("@JsonInline")
+    else None
+
+  private def bind(owner: ClassDescriptor[?], p: LogicalProperty[Any]): Option[BoundPropertyImpl] =
+    val m       = p.member
+    def where   = s"${owner.name}.${p.name}"
+    val named   = m.annotation[JsonProperty]
+    val ignore  = m.annotation[JsonIgnore]
+    val marker  = hasMapperAnnotation(p)
+    val code    = m.kind == PropertyKind.LazyVal || m.kind == PropertyKind.Def
+    val exclusion: Option[String] =
+      if p.visibility != Visibility.Public then Some("it is not public")
+      else if !p.isReadable then Some("Reflection cannot read it")
+      else if code && named.isEmpty then Some(s"a ${if m.kind == PropertyKind.Def then "def" else "lazy val"} is bound only with @JsonProperty")
+      else if config.mode == BindingMode.Annotated && marker.isEmpty then Some("the mapper binds annotated members only")
+      else if ignore.exists(i => i.output && i.input) then Some("@JsonIgnore excludes it from output and input")
+      else None
+    exclusion match
+      case Some(reason) =>
+        // 6.10: an annotation on a member that is not bound is a mistake, not a silent no-op.
+        marker.filter(_ => !(config.mode == BindingMode.Annotated && reason.startsWith("the mapper"))).foreach { a =>
+          throw BindingException(s"$where carries $a but is not bound: $reason (6.10)")
+        }
+        None
+      case None =>
+        val codec = m.annotation[JsonWith].map(w => new Form.Codec(w.codec.asInstanceOf[JsonCodec[Any]], where))
+        def formOf(t: Type): Form = codec.getOrElse(form(t, where))
+        val shape: (Int, Form, Form.Leaf | Null) = p match
+          case s: LogicalProperty.Scalar[Any] => (BoundPropertyImpl.Scalar, formOf(s.valueType), null)
+          case l: LogicalProperty.ListOf[Any] => (BoundPropertyImpl.ListK, if codec.isDefined then throw BindingException(s"$where: @JsonWith on a list holder; give the element type a codec on the builder") else form(l.elementType, where), null)
+          case s: LogicalProperty.SetOf[Any]  => (BoundPropertyImpl.SetK, if codec.isDefined then throw BindingException(s"$where: @JsonWith on a set holder; give the element type a codec on the builder") else form(s.elementType, where), null)
+          case mp: LogicalProperty.MapOf[Any] =>
+            if codec.isDefined then throw BindingException(s"$where: @JsonWith on a map holder; give the value type a codec on the builder")
+            (BoundPropertyImpl.MapK, form(mp.valueType, where), keyLeaf(form(mp.keyType, where), mp.keyType, where))
+          case pl: LogicalProperty.Plain[Any] => (BoundPropertyImpl.Plain, formOf(pl.valueType), null)
+        val (kind, valueForm, keyForm) = shape
+        val inline = m.isAnnotated[JsonInline]
+        if inline then
+          val stringKeys = kind match
+            case BoundPropertyImpl.MapK => keyForm == Form.Str
+            case _ =>
+              valueForm match
+                case mf: Form.MapF => mf.key == Form.Str
+                case _             => false
+          if !stringKeys then throw BindingException(s"$where: @JsonInline needs a map with String keys, not ${valueForm.label} (6.9)")
+        val isIdentity = m.isAnnotated[JsonId] || config.identities.exists((d, member) => member == p.name && (owner.id == d.id || owner.isSubclassOf(d)))
+        if isIdentity && !identityForm(kind, valueForm) then
+          throw BindingException(s"$where: an identity's JSON form must be a string or a number, not ${valueForm.label} (6.8)")
+        Some(
+          new BoundPropertyImpl(
+            p,
+            named.map(_.name).filter(_.nonEmpty).getOrElse(config.naming.name(owner, p.name)),
+            kind,
+            valueForm,
+            keyForm,
+            output = !ignore.exists(_.output),
+            input = !ignore.exists(_.input) && !code,
+            writable = p.isWritable,
+            ctorParam = m.constructorParameter,
+            isIdentity = isIdentity,
+            always = m.isAnnotated[JsonAlways],
+            inline = inline
+          )
+        )
+
+  private def identityForm(kind: Int, f: Form): Boolean =
+    (kind == BoundPropertyImpl.Scalar || kind == BoundPropertyImpl.Plain) && (f match
+      case Form.Bool | Form.AnyJson | Form.Bytes => false
+      case _: Form.Leaf                          => true
+      case o: Form.Opt                           => identityForm(kind, o.inner)
+      case _                                     => false
+    )
+
+  private def keyLeaf(f: Form, t: Type, where: String): Form.Leaf =
+    if Form.isKeyForm(f) then f.asInstanceOf[Form.Leaf]
+    else throw BindingException(s"$where: the keys of a map must have a string form (String, an enum, UUID, an integer), not ${t.show} (6.4)")
+
+  /** The JSON form of a logical type (6.4); a `BindingException` for a type without one (6.10). */
+  def form(tpe: Type, where: String): Form =
+    val cached = forms.get(tpe)
+    if cached != null then cached
+    else
+      val f     = makeForm(tpe, where)
+      val prior = forms.putIfAbsent(tpe, f)
+      if prior != null then prior else f
+
+  private def makeForm(tpe: Type, where: String): Form =
+    config.codecs.get(tpe) match
+      case Some(c) => new Form.Codec(c, tpe.show)
+      case None =>
+        tpe match
+          case Type.Annotated(u, _) => form(u, where)
+          case Type.Class(sym) =>
+            sym.fullName match
+              case "java.lang.String" | "scala.Predef.String" => Form.Str
+              case "scala.Boolean"                             => Form.Bool
+              case "scala.Byte"                                => Form.I8
+              case "scala.Short"                               => Form.I16
+              case "scala.Int"                                 => Form.I32
+              case "scala.Long"                                => if config.longAsString then Form.I64AsString else Form.I64
+              case "scala.Float"                               => Form.F32
+              case "scala.Double"                              => Form.F64
+              case "scala.Char"                                => Form.Chr
+              case "scala.math.BigDecimal"                     => Form.BigD
+              case "scala.math.BigInt"                         => Form.BigI
+              case "java.util.UUID"                            => Form.Uuid
+              case "com.anjunar.scalaee.json.Json"             => Form.AnyJson
+              case _ =>
+                Reflection.registry.bySymbol(sym) match
+                  case Some(e: EnumDescriptor[?]) if e.cases.forall(_.value.isDefined) => new Form.Enum(e.asInstanceOf[EnumDescriptor[Any]])
+                  case Some(_)                                                        => new Form.Obj(tpe, this)
+                  case None => throw BindingException(s"$where: no JSON form for ${tpe.show}: not described by Reflection and no codec (6.4, 6.10)")
+          case Type.Applied(Type.Class(sym), args) =>
+            def arg(i: Int) = form(args(i), where)
+            sym.fullName match
+              case "scala.Option"                                                      => new Form.Opt(arg(0))
+              case "scala.Array" if args.headOption.flatMap(_.classSymbol).exists(_.fullName == "scala.Byte") => Form.Bytes
+              case "scala.collection.immutable.List"                                   => new Form.Coll(Form.CollKind.List, arg(0))
+              case "scala.collection.immutable.Vector"                                 => new Form.Coll(Form.CollKind.Vector, arg(0))
+              case "scala.collection.immutable.Seq" | "scala.collection.Seq"           => new Form.Coll(Form.CollKind.Seq, arg(0))
+              case "scala.collection.immutable.IndexedSeq" | "scala.collection.IndexedSeq" => new Form.Coll(Form.CollKind.IndexedSeq, arg(0))
+              case "scala.collection.immutable.Iterable" | "scala.collection.Iterable" => new Form.Coll(Form.CollKind.Iterable, arg(0))
+              case "scala.collection.immutable.Set" | "scala.collection.Set"           => new Form.Coll(Form.CollKind.Set, arg(0))
+              case "scala.collection.immutable.Map" | "scala.collection.Map" =>
+                new Form.MapF(keyLeaf(arg(0), args(0), where), arg(1))
+              case _ =>
+                Reflection.registry.bySymbol(sym) match
+                  case Some(_) => new Form.Obj(tpe, this)
+                  case None    => throw BindingException(s"$where: no JSON form for ${tpe.show}: not described by Reflection and no codec (6.4, 6.10)")
+          case other => throw BindingException(s"$where: no JSON form for ${other.show}; a tuple, union, intersection or opaque type needs a codec (6.4, 6.10)")
+
+private[mapper] object Bindings:
+  def isConcrete(d: ClassDescriptor[?]): Boolean =
+    (d.kind == ClassKind.Class || d.kind == ClassKind.JavaClass || d.kind == ClassKind.Object || d.kind == ClassKind.EnumCase) &&
+      !d.modifiers.isAbstract
+
+  def sealedDescendants(d: ClassDescriptor[?]): Vector[ClassDescriptor[?]] =
+    d.sealedChildren.toVector.flatMap(c => c +: (if c.modifiers.isSealed then sealedDescendants(c) else Vector.empty))

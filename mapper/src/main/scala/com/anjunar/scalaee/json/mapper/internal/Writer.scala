@@ -1,0 +1,235 @@
+package com.anjunar.scalaee.json.mapper.internal
+
+import scala.collection.immutable.VectorBuilder
+
+import com.anjunar.scalaee.json.Json
+import com.anjunar.scalaee.json.mapper.{Inclusion, JsonMappingException, Problem, Problems}
+import com.anjunar.scalaee.json.mapper.spi.{AccessControl, ObjectAccess, ObjectState, Unwrapper}
+
+/** What one `write` is configured with. */
+private[mapper] final class WriteConfig(
+    val typeKey: String,
+    val typeKeyEverywhere: Boolean,
+    val inclusion: Inclusion,
+    val unwrapper: Unwrapper | Null,
+    val access: AccessControl
+)
+
+/** The walk of docs/ARCHITECTURE.md 8.1: the object graph beside the binding of each object's run-time class, the
+  * view's node for the position and the access control's answer for the object. One instance per call; problems are
+  * collected and thrown together (14.4).
+  */
+private[mapper] final class Writer(config: WriteConfig, required: ViewNode):
+  import BoundPropertyImpl.*
+
+  private val onPath   = new java.util.ArrayList[AnyRef]()
+  private val path     = new java.util.ArrayList[Any]()
+  private val problems = new VectorBuilder[Problem]
+  private var failed   = false
+
+  /** The fields of an object or the elements of an array while they are written: one growing array per depth of the
+    * walk, reused, so that each `Json.Obj` and `Json.Arr` gets a vector of its exact size and the walk allocates no
+    * builder per object (18.1, B-J3).
+    */
+  private final class Frame:
+    var items = new Array[AnyRef](16)
+    var size  = 0
+    def +=(x: AnyRef): Unit =
+      if size == items.length then items = java.util.Arrays.copyOf(items, size * 2)
+      items(size) = x
+      size += 1
+
+  private val frames = new java.util.ArrayList[Frame]()
+  private var depth  = 0
+
+  private def open(): Frame =
+    if depth == frames.size then frames.add(new Frame)
+    val f = frames.get(depth)
+    f.size = 0
+    depth += 1
+    f
+
+  private def close[T](f: Frame): Vector[T] =
+    depth -= 1
+    val n = f.size
+    if n == 0 then Vector.empty
+    else
+      val exact = java.util.Arrays.copyOf(f.items, n)
+      java.util.Arrays.fill(f.items, 0, n, null)
+      Vector.from(scala.collection.immutable.ArraySeq.unsafeWrapArray(exact)).asInstanceOf[Vector[T]]
+
+  private def problem(code: String, message: String, parameters: Map[String, Any] = Map.empty): Json =
+    failed = true
+    problems += new Problem(Vector.from(path.toArray), code, message, parameters)
+    Json.Null
+
+  def result(json: Json): Json =
+    if failed then throw JsonMappingException(new Problems(problems.result()))
+    json
+
+  def root(rootValue: Any, form: Form, node: ViewNode): Json =
+    form match
+      case o: Form.Obj =>
+        if rootValue == null then Json.Null
+        else
+          val obj = unwrap(rootValue.asInstanceOf[AnyRef])
+          val b   = o.bindingFor(obj)
+          if b == null then notDescribed(obj)
+          else writeObject(obj, b, o, node, required, config.access.root(obj, b.model, ObjectState.Existing))
+      case other => value(rootValue, other, node, required, null, null)
+
+  private def unwrap(o: AnyRef): AnyRef =
+    val u = config.unwrapper
+    if u == null then o else u.unwrap(o)
+
+  private def notDescribed(o: AnyRef): Json =
+    problem("not-described", s"${o.getClass.getName} is not described by Scala EE Reflection, or not a class this position admits", Map("class" -> o.getClass.getName))
+
+  private def onPathContains(o: AnyRef): Boolean =
+    var i = 0
+    while i < onPath.size do
+      if onPath.get(i) eq o then return true
+      i += 1
+    false
+
+  private def writesTypeKey(b: BindingImpl, at: Form.Obj): Boolean =
+    at.polymorphic || config.typeKeyEverywhere && b.inHierarchy
+
+  private def writeObject(o: AnyRef, b: BindingImpl, at: Form.Obj, viewNode: ViewNode, requiredNode: ViewNode, access: ObjectAccess): Json =
+    val node = viewNode.forClass(b.descriptor)
+    val id   = b.identityImpl
+    if onPathContains(o) then
+      // 8.5: met again on its own path.
+      if id == null then problem("cycle", s"a cycle through ${b.descriptor.name}, which has no identity", Map("class" -> b.descriptor.name))
+      else
+        val f = open()
+        if writesTypeKey(b, at) then f += config.typeKey -> Json.Str(b.typeName)
+        if access.mayRead(id.logical) then
+          path.add(id.name)
+          f += id.name -> property(o, id, ViewNode.All, ViewNode.Nothing, access)
+          path.remove(path.size - 1)
+        new Json.Obj(close(f))
+    else
+      onPath.add(o)
+      val fields = open()
+      if writesTypeKey(b, at) then fields += config.typeKey -> Json.Str(b.typeName)
+      val props = b.ordered
+      var i     = 0
+      while i < props.length do
+        val p = props(i)
+        if p.output && (p.isIdentity || p.always || node.selects(p.memberName)) && access.mayRead(p.logical) then
+          path.add(p.name)
+          p.checkPositions()
+          val below = if p.always then ViewNode.All else node.below(p.memberName)
+          val req   = requiredNode.below(p.memberName)
+          if p.inline then inlineEntries(o, p, below, req, access, fields)
+          else
+            val v = property(o, p, below, req, access)
+            if p.isIdentity || requiredNode.selects(p.memberName) || included(v) then fields += p.name -> v
+          path.remove(path.size - 1)
+        i += 1
+      onPath.remove(onPath.size - 1)
+      new Json.Obj(close(fields))
+
+  /** 8.2: what the inclusion mode leaves out. */
+  private def included(v: Json): Boolean = config.inclusion match
+    case Inclusion.All     => true
+    case Inclusion.NonNull => v != Json.Null
+    case Inclusion.NonEmpty =>
+      v match
+        case Json.Null      => false
+        case Json.Str(s)    => s.nonEmpty
+        case Json.Bool(b)   => b
+        case Json.Arr(xs)   => xs.nonEmpty
+        case o: Json.Obj    => o.size > 0
+        case _              => true
+
+  /** 6.9: the entries of an inlined map, as fields of the owner. */
+  private def inlineEntries(o: AnyRef, p: BoundPropertyImpl, node: ViewNode, req: ViewNode, access: ObjectAccess, into: Frame): Unit =
+    val it: Iterator[(Any, Any)] =
+      if p.kind == MapK then p.entries(o)
+      else
+        val m = p.read(o)
+        if m == null then Iterator.empty else m.asInstanceOf[Iterable[(Any, Any)]].iterator
+    val valueForm = p.valueForm match
+      case mf: Form.MapF if p.kind != MapK => mf.value
+      case f                               => f
+    path.remove(path.size - 1)
+    while it.hasNext do
+      val (k, x) = it.next()
+      val key    = k.asInstanceOf[String]
+      path.add(key)
+      val v = value(x, valueForm, node, req, access, p)
+      if included(v) then into += key -> v
+      path.remove(path.size - 1)
+    path.add(p.name)
+
+  private def property(o: AnyRef, p: BoundPropertyImpl, node: ViewNode, req: ViewNode, access: ObjectAccess): Json =
+    p.kind match
+      case MapK =>
+        val f  = open()
+        val it = p.entries(o)
+        while it.hasNext do
+          val (k, v) = it.next()
+          val key    = Form.keyText(k, p.keyForm.nn)
+          path.add(key)
+          f += key -> value(v, p.valueForm, node, req, access, p)
+          path.remove(path.size - 1)
+        new Json.Obj(close(f))
+      case ListK | SetK =>
+        val a  = open()
+        val it = p.elements(o)
+        var i  = 0
+        while it.hasNext do
+          path.add(i)
+          a += value(it.next(), p.valueForm, node, req, access, p)
+          path.remove(path.size - 1)
+          i += 1
+        Json.Arr(close(a))
+      case _ => value(p.read(o), p.valueForm, node, req, access, p)
+
+  private def value(v: Any, form: Form, node: ViewNode, req: ViewNode, access: ObjectAccess | Null, p: BoundPropertyImpl | Null): Json =
+    if v == null then Json.Null
+    else
+      form match
+        case l: Form.Leaf =>
+          try l.encode(v)
+          catch
+            case e: IllegalArgumentException =>
+              l match
+                case _: Form.Codec => problem("invalid-value", s"the codec refused the value: ${e.getMessage}")
+                case _             => problem("not-finite", s"$v has no JSON form", Map("value" -> v.toString))
+        case o: Form.Opt =>
+          v match
+            case None    => Json.Null
+            case Some(x) => value(x, o.inner, node, req, access, p)
+            case other   => value(other, o.inner, node, req, access, p)
+        case o: Form.Obj =>
+          val obj = unwrap(v.asInstanceOf[AnyRef])
+          val b   = o.bindingFor(obj)
+          if b == null then notDescribed(obj)
+          else
+            val nested =
+              if access == null then config.access.root(obj, b.model, ObjectState.Existing)
+              else access.nested(p.nn.logical, obj, b.model, ObjectState.Existing)
+            writeObject(obj, b, o, node, req, nested)
+        case c: Form.Coll =>
+          val a  = open()
+          val it = v.asInstanceOf[Iterable[Any]].iterator
+          var i  = 0
+          while it.hasNext do
+            path.add(i)
+            a += value(it.next(), c.element, node, req, access, p)
+            path.remove(path.size - 1)
+            i += 1
+          Json.Arr(close(a))
+        case m: Form.MapF =>
+          val f  = open()
+          val it = v.asInstanceOf[Iterable[(Any, Any)]].iterator
+          while it.hasNext do
+            val (k, x) = it.next()
+            val key    = Form.keyText(k, m.key)
+            path.add(key)
+            f += key -> value(x, m.value, node, req, access, p)
+            path.remove(path.size - 1)
+          new Json.Obj(close(f))

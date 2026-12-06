@@ -1,0 +1,4 @@
+hidden email and content: {"id":"00000000-0000-0000-0000-0000000007d4","title":"Hello","author":{"id":"00000000-0000-0000-0000-0000000007d1","nickName":"ada"},"links":[{"rel":"self","href":"/posts/1"}]}
+asked: root 1, nested 2, mayRead 10
+ok   withAccess shares the bindings
+a builder without access: IllegalStateException: a mapper names its access control; AccessControl.permitAll has to be written out (6.2)

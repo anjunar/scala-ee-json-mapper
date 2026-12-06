@@ -1,0 +1,3 @@
+not described at the root: BindingException: the root Undescribed: no JSON form for Undescribed: not described by Reflection and no codec (6.4, 6.10)
+a proxy without an unwrapper: JsonMappingException: [{"path":[],"code":"not-described","message":"com.anjunar.scalaee.json.mapper.conformance.Proxy is not described by Scala EE Reflection, or not a class this position admits","parameters":{"class":"com.anjunar.scalaee.json.mapper.conformance.Proxy"}}]
+all problems of a call, collected: JsonMappingException: [{"path":["items",0,"x"],"code":"not-finite","message":"NaN has no JSON form","parameters":{"value":"NaN"}},{"path":["items",1,"y"],"code":"not-finite","message":"Infinity has no JSON form","parameters":{"value":"Infinity"}}]

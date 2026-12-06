@@ -1,0 +1,16 @@
+identity names: {"accountNumber":"DE1","createdAt":0,"$links":[{"rel":"self","href":"/a"}]}
+snake case: {"account_number":"DE1","created_at":0,"$links":[{"rel":"self","href":"/a"}]}
+annotated only: {"ident":1,"shown":"a"}
+Legacy as "Legacy", constructor(ident?, shown?, hidden?)
+  ident: Long (identity) [out,in,ctor]
+  shown: String [out,in,ctor]
+Long as a string: {"id":"00000000-0000-0000-0000-0000000007d6","name":"","age":0,"e_mail":null,"nicknames":[],"location":{"x":0,"y":0},"big":"9007199254740993","shownOnly":"out"}
+type key kind, everywhere: {"id":"00000000-0000-0000-0000-0000000007d7","items":[{"kind":"Photo","id":"00000000-0000-0000-0000-0000000007d8","camera":"","width":0,"title":"p"}],"photos":[{"kind":"Photo","id":"00000000-0000-0000-0000-0000000007d8","camera":"","width":0,"title":"p"}]}
+and for a class outside a hierarchy: {"x":1,"y":2}
+identity on the builder: {"key":"k1","body":"text","parent":{"key":"k2","body":"","parent":{"key":"k1"}}}
+Document as "Document", constructor()
+  key: String (identity) [out,in]
+  body: String [out,in]
+  parent: Option[Document] [out,in]
+without it the cycle cannot be written: JsonMappingException: [{"path":["parent","parent"],"code":"cycle","message":"a cycle through Document, which has no identity","parameters":{"class":"Document"}}]
+an unwrapper: {"x":3,"y":4}

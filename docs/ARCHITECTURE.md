@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft 0.3: phase J1 is done: `scala-ee-json` is implemented and verified on all targets (`docs/j1/report.md`, E-J4), which settles the shapes of 5.1 and revises 5.1 to 5.4 in details. Draft 0.2: draft 0.1 revised with the results of the proof of concept J0 (21.1), which the owner started on 2026-12-06; its report is `docs/j0/report.md` (E-J3). J0 is throwaway code; the mapper itself is not implemented yet, and nothing in this document is decided by the owner beyond his request (marked **[R]**) and what the sibling documents have already fixed (marked **[D]** with the citation). Everything this document adds is a proposal **[P]** until the owner accepts it. Three decisions that shape the design are the owner's and open: bidirectional relations (Q-J1), the successor of the entity graph (Q-J2) and the order of work with the Property Policy (Q-J3). The document does not settle them: each is written as a question with its options, a recommendation and what depends on it (20.3), and the sections that depend on one say so. Draft 0.1 ran no experiment of its own and rested on readings of source, on the survey of 2026-12-05 (`docs/MATERIAL.md`, E-J1), on text counts (E-J2) and on the siblings' evidence, cited by their ids. Draft 0.2 adds J0's measurements: seven of the nine assumptions that name J0 are verified, A-J6 is refuted and A-J11 partly verified (20.2), and J0's findings F-J1 to F-J14 changed the sections listed in Appendix C. |
+| Status | Draft 0.4: phase J2 is done: bindings, views, `write` and schemas without constraints are implemented and verified on all targets (`docs/j2/report.md`, E-J5); 6.9, 6.10, 7.2, 13.1, 15.1, 15.2 and 18.1 are revised in details. Draft 0.3: phase J1 is done: `scala-ee-json` is implemented and verified on all targets (`docs/j1/report.md`, E-J4), which settles the shapes of 5.1 and revises 5.1 to 5.4 in details. Draft 0.2: draft 0.1 revised with the results of the proof of concept J0 (21.1), which the owner started on 2026-12-06; its report is `docs/j0/report.md` (E-J3). J0 is throwaway code; the mapper itself is not implemented yet, and nothing in this document is decided by the owner beyond his request (marked **[R]**) and what the sibling documents have already fixed (marked **[D]** with the citation). Everything this document adds is a proposal **[P]** until the owner accepts it. Three decisions that shape the design are the owner's and open: bidirectional relations (Q-J1), the successor of the entity graph (Q-J2) and the order of work with the Property Policy (Q-J3). The document does not settle them: each is written as a question with its options, a recommendation and what depends on it (20.3), and the sections that depend on one say so. Draft 0.1 ran no experiment of its own and rested on readings of source, on the survey of 2026-12-05 (`docs/MATERIAL.md`, E-J1), on text counts (E-J2) and on the siblings' evidence, cited by their ids. Draft 0.2 adds J0's measurements: seven of the nine assumptions that name J0 are verified, A-J6 is refuted and A-J11 partly verified (20.2), and J0's findings F-J1 to F-J14 changed the sections listed in Appendix C. |
 | Project | Scala EE JSON Mapper, a member of the Scala EE family; directory and build name `scala-ee-json-mapper`, organisation `com.anjunar`; root packages `com.anjunar.scalaee.json` (the JSON layer) and `com.anjunar.scalaee.json.mapper` (the mapper), artifacts `scala-ee-json` and `scala-ee-json-mapper-*` (proposed, Q-J13) |
 | Date | 2026-12-06 |
 | Responds to | The owner's request of 2026-12-05 (cited as "request"): *"So wir brauchen als nächstes den scala-ee-json-mapper. Wir haben extra für SQL und die Property Policy scala-ee-property erweitert. Also über die Properties soll die Property Policy laufen. Bis jetzt […] haben wir ein extra Meta-Model in anjunar Stack und wir haben den Hibernate Entity Graph, der den json-mapper steuert. […] Was wir im neuen scala-ee-json-mapper nicht mehr brauchen ist die JPA Abhängigkeit zum setzen von Bidirektionalen Relationen im Entity Graph. Das wird das Property Framework übernehmen die Arbeit. […] Den Konzeptionell brauchen wir genau so etwas nochmal. Das ganze soll natürlich einmal im Backend laufen, da brauchen wir die Policy und einmal im Frontend laufen, da brauchen wir die Policy nicht (bin mir aber nicht sicher). Der Mapper macht auch die Validierung mit scala-ee-validation dann. Wenn noch etwas fehlt müssen wir das Validation Framework erweitern, wie auch alle anderen Frameworks, falls was hochkommen sollte."* |
@@ -595,7 +595,7 @@ Rules:
 | `@JsonProperty(name: String = "")` | a member | Gives the JSON name; opts a `lazy val` or `def` in |
 | `@JsonIgnore(output: Boolean = true, input: Boolean = true)` | a member | Excludes it from output, from input, or from both |
 | `@JsonId` | a member | The identity (6.8) |
-| `@JsonAlways` | a member | No view filters it: the successor of `@JsonbGraphProperty(transitive = true)` and of the hard-wired `links` |
+| `@JsonAlways` | a member | No view filters it, nor anything below it: the successor of `@JsonbGraphProperty(transitive = true)` and of the hard-wired `links` |
 | `@JsonWith(codec)` | a member | The form of this property, a `JsonCodec` (6.5) |
 | `@JsonInline` | a member that is a map with string keys | Its entries are fields of the owner's object; unknown keys of the object go into it on input |
 | `@JsonTypeName(name)` | a class | Its alias under the type key (6.7) |
@@ -604,7 +604,7 @@ Everything an annotation says can also be said on the builder, for classes one c
 
 ### 6.10 Errors at startup
 
-**[P]** A binding that cannot be built is a `BindingException` that names the class, the member and the reason: a type without a form or codec, two properties with one JSON name, two identities, an alias clash, `@JsonInline` on something that is not a map, a polymorphic position without a concrete subtype, an annotation on a member that is not bound. Bindings are built on first use; `mapper.preload(classes*)` builds them at startup, as `ValidatorFactory.preload` does, so that a mistake fails the start and not the first request. The same holds for views (7.3).
+**[P]** A binding that cannot be built is a `BindingException` that names the class, the member and the reason: a type without a form or codec, two properties with one JSON name, two identities, an alias clash, `@JsonInline` on something that is not a map, a polymorphic position without a concrete subtype, an annotation on a public member that is not bound. A private member is not seen: Reflection describes private members only for classes that derive `PrivateAccess`, so its annotation cannot be checked (F-J2-4 of `docs/j2/report.md`). The positions of a property are checked whenever it is written, also when its collection is empty (F-J2-2). Bindings are built on first use; `mapper.preload(classes*)` builds them at startup, as `ValidatorFactory.preload` does, so that a mistake fails the start and not the first request. The same holds for views (7.3).
 
 ---
 
@@ -626,7 +626,7 @@ A view **selects**. It never permits: inside any view the access control still d
 4. A path through a collection or a map (`_.tags.each.label`) selects in every element or value; a canonical path has no index.
 5. `Option` and holders are transparent, as in the paths themselves.
 6. The identity, the type key and the properties marked `@JsonAlways` belong to every object that is written (6.8, 6.9).
-7. **Subtypes.** A path is typed by the declared type and cannot narrow to a subtype (Prop. 23.9 **[U]**). A view therefore takes selections for a subtype explicitly, `view.narrow[Admin](View[Admin](_.permissions))`; without one, a subtype's own properties are selected only where rule 3 selects everything.
+7. **Subtypes.** A path is typed by the declared type and cannot narrow to a subtype (Prop. 23.9 **[U]**). A view therefore takes selections for a subtype explicitly, `view.narrow[Admin](View[Admin](_.permissions))`; without one, a subtype's own properties are selected only where rule 3 selects everything. In J2 a narrowing applies at the view's root; one at a nested polymorphic position needs a path to say where, and is designed with input in J3.
 8. **On input** a view is a whitelist with the same rules. It applies to new and to existing objects alike. The old mapper let the graph limit stored entities only; that exception existed because its graphs were written for fetching (Q-J7).
 9. A view does not rename, order or compute, and it carries no access rule.
 
@@ -1169,7 +1169,7 @@ enum SchemaFor:
 
 * **Constraints** come from `factory.constraintsOf[T]` **[D]** (Val. 9.5), mapped by the table that section proposes **(doc)**; the mapping is the mapper's to own and to implement. A constraint the table does not name contributes nothing.
 * **`required`.** For `Create`: the properties creating needs (6.6) and those the constraints require (`@NotNull`, `@NotBlank`, `@NotEmpty`). For `Update`: none, since a missing key means unchanged. For `Output`: the identity and, at polymorphic positions, the type key; what a caller may read is not known to a schema. An export option names further paths as required, the successor of `Projection.requiring`; a call to `write` that is given the same option writes those properties whatever its inclusion mode (8.2).
-* **Recursion and reuse.** A class that occurs more than once, or in itself, is defined once per selection under `$defs` and referenced with `$ref`.
+* **Recursion and reuse.** A class that occurs more than once, or in itself, is defined once per selection under `$defs` and referenced with `$ref`. **[V]** (E-J5) The root is written inline and every described class below it under `$defs`, named by its type name (`_2`, `_3` for further selections of one class); a position that meets the root's own selection refers to `#`. A polymorphic position is `anyOf` of `allOf[$ref, {type key: const}]`. For `Update`, the constructor properties of an immutable value are accepted, since such a value is rebuilt (6.6).
 * **Direction.** `Create` and `Update` leave out what is not bound for input (read-only holders, computed values, `@JsonIgnore(input = true)`); `Output` leaves out what is not bound for output.
 * **Deterministic.** Properties are in the binding's order, so that a schema can be compared with a golden file.
 
@@ -1273,7 +1273,7 @@ All of this section is **[P]**. Signatures show the shape; details are settled i
 
 ### 15.1 The mapper
 
-A mapper is immutable and thread-safe: it is built once and shared (ADR-J12). It is a described trait, as `Validator` is, so that CDI can put it behind a client proxy (Val. 9.4).
+A mapper is immutable and thread-safe: it is built once and shared (ADR-J12). It is a described trait, as `Validator` is, so that CDI can put it behind a client proxy (Val. 9.4); in J2 it is a plain trait, and `@reflect` is added with the CDI module in J5. **[V]** (E-J5) Since a default `View.all[T]` would need the `TypeToken` of a later parameter list, the calls are overloads (`write(value)`, `write(value, view)`, `write(value, view, options)`) rather than default arguments as shown below; the forms that take a `Type` accept a `null` view for all.
 
 ```scala
 package com.anjunar.scalaee.json.mapper
@@ -1347,7 +1347,7 @@ val mapper = builder.validation(factory).build()
 
 | Option | On | Default | Section |
 |---|---|---|---|
-| `binding` | builder | `Binding.All` (Q-J14) | 6.2 |
+| `binding` | builder | `BindingMode.All` (Q-J14; the enum is `BindingMode`, since `Binding` is the metadata of 6.1) | 6.2 |
 | `naming` | builder | member names | 6.3 |
 | `typeKey`; the type key on every object of a hierarchy | builder | `"@type"`; off | 6.7 |
 | `Long` as a string | builder | off | 6.4 |
@@ -1578,7 +1578,7 @@ What the shared code must not rely on, and what the mapper does instead **[P]**:
 | A schema | the type, the view, the use | the tree |
 
 * No cache holds an application object, and none grows with data: all grow with the number of classes, applied types and views a program names (Prop. 23.3 on caches).
-* A walk allocates the document it builds, or the plan it records, and nothing per property for binding, view and `permitAll` (B-J3). J0 measured it **[V]** (E-J3, F-J10): what its walk allocated beyond a tree built by hand was the tree's `VectorBuilder`s; the product builds each object's fields and each array at their exact size, which binding and view know.
+* A walk allocates the document it builds, or the plan it records, and nothing per property for binding, view and `permitAll` (B-J3). J0 measured it **[V]** (E-J3, F-J10): what its walk allocated beyond a tree built by hand was the tree's `VectorBuilder`s; the product builds each object's fields and each array at their exact size, which binding and view know. **[V]** (E-J5) The J2 writer fills one reusable frame per depth of the walk and allocates less than the same tree built by hand; `write` of the page of 50 posts takes 0.52 to 0.64 times the old mapper's time.
 * Reading goes through the engine's logical properties and Reflection's dispatchers. That is one indirection more than the old mapper's reflective field access. J0's first numbers: `write` of a page of 50 posts takes 0.6 times the old mapper's time with about the same allocation, and the dispatchers cost some 8 µs per page over a tree built by hand **[V]** (E-J3; A-J1, R-J8). Read and merge are measured in J3.
 * A number's lexeme is converted once, to the type the binding asks for.
 * Phase 1 keeps, per changed object, its planned writes; the plan is proportional to the document, not to the target.
@@ -1866,6 +1866,8 @@ All of this section is **[P]**.
 
 **J1 is done** **[V]** (E-J4): the conformance program of 11 scenarios prints the same 338 lines on HotSpot, in a native image and on Node.js after `fastLinkJS` and `fullLinkJS`, on Scala 3.9.0 (and on HotSpot and Node.js on 3.10.1); the scan finds the Scala library only.
 
+**J2 is done** **[V]** (E-J5): the mapper's conformance program of 14 scenarios prints the same 290 lines on HotSpot, in a native image and on Node.js after `fastLinkJS` and `fullLinkJS`, on Scala 3.9.0 (and on HotSpot and Node.js on 3.10.1); sixteen kinds of startup error fail as `BindingException`s, one more cannot be seen (F-J2-4); B-J1 0.52 to 0.64, B-J3 met, B-J6 72 ms cold and under 1 ms warm for seven classes.
+
 Phases J1 to J4 need neither the policy nor the ORM. The browser can use the mapper after J4, with what J6 adds for it; the backend after J5.
 
 ### 21.3 Tests and conformance
@@ -1890,7 +1892,9 @@ Phases J1 to J4 need neither the policy nor the ORM. The browser can use the map
 
 | E-J4 | code, run | Phase J1 of 2026-12-06: `scala-ee-json` built as a product; the conformance summaries on four targets (Scala 3.9.0) and two (3.10.1), the forbidden-API, source and dependency scans, the test run; the report lists the seven defects of J0's JSON layer it fixed (D1 to D7) | `docs/j1/report.md`, `docs/j1/evidence/` |
 
-Draft 0.1 ran no experiment; draft 0.2 adds E-J3, draft 0.3 E-J4. The siblings' evidence it relies on, by id: E-P2 (platform semantics, hash order), E-P39 and E-P40 (the JSON pilot), E-P63 (the cost of paths), E-P64 (the policy pilot and the final verification of phase 6); E-V2 (objects as annotation arguments), E-V12 (what does not link on Scala.js), E-V20 (the property order), E-V21 (`validateChanges`); E-O8 (the ORM's survey of the application).
+| E-J5 | code, run | Phase J2 of 2026-12-06: the mapper's bindings, views, `write` and schemas; the conformance summaries on four targets (Scala 3.9.0) and three (3.10.1), the unit tests, the scan of the mapper's class files, the benchmark (B-J1, B-J3, B-J6); the report lists six findings and ten decisions | `docs/j2/report.md`, `docs/j2/evidence/` |
+
+Draft 0.1 ran no experiment; draft 0.2 adds E-J3, draft 0.3 E-J4, draft 0.4 E-J5. The siblings' evidence it relies on, by id: E-P2 (platform semantics, hash order), E-P39 and E-P40 (the JSON pilot), E-P63 (the cost of paths), E-P64 (the policy pilot and the final verification of phase 6); E-V2 (objects as annotation arguments), E-V12 (what does not link on Scala.js), E-V20 (the property order), E-V21 (`validateChanges`); E-O8 (the ORM's survey of the application).
 
 ## Appendix B — Sources
 
@@ -1915,4 +1919,5 @@ Read on 2026-12-05 and 2026-12-06, all in the owner's working directory; none wa
 |---|---|---|
 | 0.1 | 2026-12-06 | First draft, written from the survey `docs/MATERIAL.md` at the owner's request. Nothing is decided: fourteen questions are open, three of them the owner's decisions on which the design turns (Q-J1 to Q-J3). No experiment was run. |
 | 0.2 | 2026-12-06 | The results of the proof of concept J0 (E-J3), run at the owner's "wir können loslegen". Status, the executive summary and 2.5. 4.1 and 4.2: Validation moves to `scala-ee-json-mapper-validation`, since A-J6 is refuted (F-J3). 5.3 and 17: a number formatter per platform (F-J1). 5.4: the shared reader is recommended (F-J2). 6.8: rule 6, identity at polymorphic positions (F-J11). 9.2: refinement 1 for properties that hold objects (F-J8). 9.3: created objects that nothing places (F-J7). 10.3 and 16.2: no engine change, XR-J1 narrowed (F-J5). 11.1: `nested` receives `null` for a new object (F-J6). 12.3: the difference walks the bindings, and its cost (F-J9). 15.2 and 15.3: the builder's validation step comes from the validation module, through a new `ObjectValidator` SPI; the core has its own unwrapper trait. 16.2: the validation module. 18.1 and 18.2: first numbers (F-J10). 20.2: each J0 assumption marked. 20.4: XR-J6, XR-J7, RR-J2, RR-J3. 21.1: the result. Appendix A: E-J3. The owner's three questions are still open. |
+| 0.4 | 2026-12-06 | Phase J2, at the owner's "Ja mache das mal alles" (E-J5). Status. 6.9: `@JsonAlways` below the property. 6.10: private members are not seen; positions checked when empty. 7.2: narrowings at the root. 13.1: how `$defs`, polymorphic positions and `Update` are written. 15.1: a plain trait in J2, overloads. 15.2: `BindingMode`. 18.1: exact sizes measured. 21.2: J2 done. Appendix A: E-J5. |
 | 0.3 | 2026-12-06 | Phase J1, at the owner's "dann mal weiter" (E-J4). Status. 5.1: the shapes settled, the index built with the object, equality of numbers from the lexeme. 5.2: white space, byte order mark, duplicates where accepted, the stack. 5.3: lone surrogates refused. 5.4: what `fromJs` refuses, `__proto__` in `toJs`. 21.2: J1 done. Appendix A: E-J4. |

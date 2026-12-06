@@ -1,0 +1,12 @@
+Customer: {"id":"00000000-0000-0000-0000-0000000003e9","name":"Ada","email":"ada@example.org","role":"Editor","vip":true,"home":{"street":"Main St 1","city":"Berlin","zip":"10115"},"tags":["a","b"],"roles":["Admin","Guest"],"scores":{"math":3,"art":1},"balance":{"amount":12.50,"currency":"EUR"},"ratio":0.6666666666666666,"version":7,"label":"Ada <ada@example.org>"}
+Person: {"id":"00000000-0000-0000-0000-0000000003ea","name":"Grace","age":85,"e_mail":"grace@example.org","nicknames":["amazing"],"location":{"x":1.5,"y":-2},"big":9007199254740993,"shownOnly":"out"}
+Money: {"amount":1000,"currency":"USD"}
+Shape at the root: {"@type":"Circle","center":{"x":0,"y":0},"radius":1}
+Circle at the root: {"center":{"x":0,"y":0},"radius":1}
+Gallery: {"id":"00000000-0000-0000-0000-0000000003eb","items":[{"@type":"Image","id":"00000000-0000-0000-0000-0000000003ec","width":640,"title":"sea"},{"@type":"Photo","id":"00000000-0000-0000-0000-0000000003ed","camera":"X100","width":0,"title":"cat"},{"@type":"clip","id":"00000000-0000-0000-0000-0000000003ee","seconds":90,"title":"intro"}],"cover":{"@type":"clip","id":"00000000-0000-0000-0000-0000000003ee","seconds":90,"title":"intro"},"shapes":[{"@type":"Circle","center":{"x":0,"y":0},"radius":1},{"@type":"Rect","corner":{"x":1,"y":1},"width":2,"height":3},{"@type":"NoShape"}],"payments":[{"@type":"Card","id":"00000000-0000-0000-0000-0000000003ef","number":"4111","amount":{"amount":9.99,"currency":"EUR"}},{"@type":"Transfer","id":"00000000-0000-0000-0000-0000000003f0","iban":"DE00","amount":{"amount":0,"currency":"EUR"}}],"photos":[{"id":"00000000-0000-0000-0000-0000000003ed","camera":"X100","width":0,"title":"cat"}]}
+Data[Customer]: {"data":{"id":"00000000-0000-0000-0000-0000000003f1","name":"Ada","email":"ada@example.org","role":"Editor","vip":true,"home":{"street":"Main St 1","city":"Berlin","zip":"10115"},"tags":["a","b"],"roles":["Admin","Guest"],"scores":{"math":3,"art":1},"balance":{"amount":12.50,"currency":"EUR"},"ratio":0.6666666666666666,"version":7,"label":"Ada <ada@example.org>"},"links":[{"rel":"self","href":"/customers/1"}]}
+Page[Person]: {"items":[{"id":"00000000-0000-0000-0000-0000000003f2","name":"Ken","age":0,"e_mail":null,"nicknames":[],"location":{"x":0,"y":0},"big":0,"shownOnly":"out"}],"total":1}
+Option at the root: {"x":1,"y":2} null
+List at the root: ["Admin","Guest"]
+null at the root: null
+Labelled, two maps inlined: {"name":"tagged","color":"red","size":"L","weight":3}

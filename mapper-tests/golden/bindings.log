@@ -1,0 +1,135 @@
+Customer as "Customer", constructor()
+  id: UUID (identity) [out,in]
+  name: String [out,in]
+  email: String [out,in]
+  role: enum Role [out,in]
+  vip: Boolean [out,in]
+  home: Address [out,in]
+  tags: list of String [out,in]
+  roles: set of enum Role [out,in]
+  scores: map of String to Int [out,in]
+  balance: Money [out,in]
+  ratio: Double [out,in]
+  version: Long [out,in]
+  label: String [out]
+Address as "Address", constructor()
+  street: String [out,in]
+  city: String [out,in]
+  zip: Option[String] [out,in]
+Person as "Person", constructor(id?, name?, age?, email?, nicknames?, location?, big?, secret?, shownOnly?, takenOnly?)
+  id: UUID (identity) [out,in,ctor]
+  name: String [out,in,ctor]
+  age: Int [out,in,ctor]
+  e_mail: Option[String] [out,in,ctor]
+  nicknames: List[String] [out,in,ctor]
+  location: Point [out,in,ctor]
+  big: Long [out,in,ctor]
+  shownOnly: String [out,ctor]
+  takenOnly: String [in,ctor]
+Money as "Money", constructor(amount, currency?)
+  amount: BigDecimal [out,in-on-create,ctor]
+  currency: String [out,in-on-create,ctor]
+Point as "Point", constructor(x, y)
+  x: Double [out,in-on-create,ctor]
+  y: Double [out,in-on-create,ctor]
+Forms as "Forms", constructor(s?, b?, i8?, i16?, i32?, i64?, f32?, f64?, bigD?, bigI?, c?, uuid?, role?, maybe?, some?, nested?, raw?, bytes?, list?, vector?, seq?, indexed?, iterable?, set?, byName?, byRole?, byId?, byNumber?, temperature?, shout?)
+  s: String [out,in,ctor]
+  b: Boolean [out,in,ctor]
+  i8: Byte [out,in,ctor]
+  i16: Short [out,in,ctor]
+  i32: Int [out,in,ctor]
+  i64: Long [out,in,ctor]
+  f32: Float [out,in,ctor]
+  f64: Double [out,in,ctor]
+  bigD: BigDecimal [out,in,ctor]
+  bigI: BigInt [out,in,ctor]
+  c: Char [out,in,ctor]
+  uuid: UUID [out,in,ctor]
+  role: enum Role [out,in,ctor]
+  maybe: Option[Int] [out,in,ctor]
+  some: Option[String] [out,in,ctor]
+  nested: Option[Option[Int]] [out,in,ctor]
+  raw: Json [out,in,ctor]
+  bytes: Array[Byte] [out,in,ctor]
+  list: List[Int] [out,in,ctor]
+  vector: Vector[String] [out,in,ctor]
+  seq: Seq[Point] [out,in,ctor]
+  indexed: IndexedSeq[Boolean] [out,in,ctor]
+  iterable: Iterable[Long] [out,in,ctor]
+  set: Set[enum Role] [out,in,ctor]
+  byName: Map[String, Int] [out,in,ctor]
+  byRole: Map[enum Role, String] [out,in,ctor]
+  byId: Map[UUID, Int] [out,in,ctor]
+  byNumber: Map[Int, String] [out,in,ctor]
+  temperature: Temperature [out,in,ctor]
+  shout: codec ShoutCodec for Forms.shout [out,in,ctor]
+Circle as "Circle", constructor(center, radius)
+  center: Point [out,in-on-create,ctor]
+  radius: Double [out,in-on-create,ctor]
+Card as "Card", constructor()
+  id: UUID (identity) [out,in]
+  number: String [out,in]
+  amount: Money [out,in]
+Image as "Image", constructor()
+  id: UUID (identity) [out,in]
+  width: Int [out,in]
+  title: String [out,in]
+Photo as "Photo", constructor()
+  id: UUID (identity) [out,in]
+  camera: String [out,in]
+  width: Int [out,in]
+  title: String [out,in]
+Video as "clip", constructor()
+  id: UUID (identity) [out,in]
+  seconds: Long [out,in]
+  title: String [out,in]
+Gallery as "Gallery", constructor()
+  id: UUID (identity) [out,in]
+  items: list of Media [out,in]
+  cover: Option[Media] [out,in]
+  shapes: list of Shape [out,in]
+  payments: list of Payment [out,in]
+  photos: list of Photo [out,in]
+Data as "Data", constructor(data, links?)
+  data: Customer [out,in-on-create,ctor]
+  links: Vector[Link] [out,in-on-create,ctor]
+Page as "Page", constructor(items?, total?)
+  items: Vector[Person] [out,in,ctor]
+  total: Long [out,in,ctor]
+User as "User", constructor()
+  id: UUID (identity) [out,in]
+  nickName: String [out,in]
+  email: String [out,in]
+  posts: list of BlogPost [out,in]
+  version: Long [out,in]
+BlogPost as "BlogPost", constructor()
+  id: UUID (identity) [out,in]
+  title: String [out,in]
+  content: String [out,in]
+  author: Option[User] [out,in]
+  tags: list of Tag [out,in]
+  links: Vector[Link] [out,in,always]
+  words: Int [out]
+  slug: String [out]
+  version: Long [out,in]
+Labelled as "Labelled", constructor(name?, extra?, more?)
+  name: String [out,in,ctor]
+  extra: Map[String, String] [out,in,ctor,inline]
+  more: map of String to Int [out,in,ctor,inline]
+Node as "Node", constructor(name?, next?)
+  name: String [out,in,ctor]
+  next: Option[Node] [out,in,ctor]
+ok   A-J7: @JsonProperty on a constructor var gives the JSON name e_mail
+ok   A-J7: @JsonId on a constructor var marks the identity
+ok   A-J7: @JsonIgnore on a constructor var excludes the member
+ok   @JsonIgnore(output = false): bound for output only
+ok   @JsonIgnore(input = false): bound for input only
+ok   Data[Customer].data has the form of Customer
+ok   Page[Person].items is a Vector of Person
+ok   a def with @JsonProperty is bound under its name
+ok   a lazy val with @JsonProperty is bound
+ok   a def without @JsonProperty is not bound
+ok   the inherited identity of Entity is BlogPost's
+ok   a computed holder is read-only
+ok   bindings are cached: one object per type
+ok   the applied types have bindings of their own

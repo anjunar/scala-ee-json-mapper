@@ -1,0 +1,260 @@
+package com.anjunar.scalaee.json.mapper.internal
+
+import java.util.UUID
+
+import com.anjunar.scalaee.json.{Json, Numbers}
+import com.anjunar.scalaee.json.mapper.BindingException
+import com.anjunar.scalaee.json.mapper.spi.JsonCodec
+import com.anjunar.scalaee.reflection.{ClassDescriptor, EnumDescriptor, Reflection, Type, TypeToken}
+
+/** The JSON form of a value (docs/ARCHITECTURE.md 6.4), decided once per logical type and cached by the mapper's
+  * bindings.
+  */
+private[mapper] sealed trait Form:
+  /** What `Binding.describe` and the schema say of it. */
+  def label: String
+  override def toString: String = label
+
+private[mapper] object Form:
+
+  /** A value with a fixed JSON form; `encode` may throw `IllegalArgumentException` (`NaN`). */
+  sealed abstract class Leaf(val label: String) extends Form:
+    def encode(v: Any): Json
+
+    /** `Left((code, message))` or the value. Used from J3 on; here for the codecs' symmetry and the tests. */
+    def decode(j: Json): Either[(String, String), Any]
+
+  def found(j: Json): String = j match
+    case Json.Null    => "null"
+    case _: Json.Bool => "a boolean"
+    case _: Json.Num  => "a number"
+    case _: Json.Str  => "a string"
+    case _: Json.Arr  => "an array"
+    case _: Json.Obj  => "an object"
+
+  private def mismatch(expected: String, j: Json) = Left(("type-mismatch", s"expected $expected, found ${found(j)}"))
+
+  object Str extends Leaf("String"):
+    def encode(v: Any): Json = Json.Str(v.asInstanceOf[String])
+    def decode(j: Json) = j match
+      case Json.Str(s) => Right(s)
+      case _           => mismatch("a string", j)
+
+  object Bool extends Leaf("Boolean"):
+    def encode(v: Any): Json = if v.asInstanceOf[Boolean] then Json.True else Json.False
+    def decode(j: Json) = j match
+      case Json.Bool(b) => Right(b)
+      case _            => mismatch("a boolean", j)
+
+  /** Byte, Short, Int, Long: an integer lexeme in range; `Long` also from a string of digits, and as a string when the
+    * mapper writes `Long` so (6.4).
+    */
+  final class Integral(label: String, val min: Long, val max: Long, fromString: Boolean, val asString: Boolean, box: Long => Any)
+      extends Leaf(label):
+    def encode(v: Any): Json =
+      val s = v.toString
+      if asString then Json.Str(s) else Json.Num(s)
+    def decode(j: Json) = j match
+      case n: Json.Num                    => integer(n.lexeme)
+      case Json.Str(s) if fromString      => if Numbers.isValidLexeme(s) then integer(s) else mismatch(s"an integer ($label)", j)
+      case _                              => mismatch(s"an integer ($label)", j)
+    private def integer(lexeme: String): Either[(String, String), Any] =
+      if !Numbers.isIntegerLexeme(lexeme) then Left(("type-mismatch", s"expected an integer ($label), found $lexeme"))
+      else
+        try
+          val v = java.lang.Long.parseLong(lexeme)
+          if v < min || v > max then Left(("type-mismatch", s"$lexeme is out of the range of $label")) else Right(box(v))
+        catch case _: NumberFormatException => Left(("type-mismatch", s"$lexeme is out of the range of $label"))
+
+  val I8  = new Integral("Byte", Byte.MinValue, Byte.MaxValue, false, false, _.toByte)
+  val I16 = new Integral("Short", Short.MinValue, Short.MaxValue, false, false, _.toShort)
+  val I32 = new Integral("Int", Int.MinValue, Int.MaxValue, false, false, _.toInt)
+  val I64 = new Integral("Long", Long.MinValue, Long.MaxValue, true, false, identity)
+  val I64AsString = new Integral("Long", Long.MinValue, Long.MaxValue, true, true, identity)
+
+  object F64 extends Leaf("Double"):
+    def encode(v: Any): Json = Json.Num(v.asInstanceOf[Double])
+    def decode(j: Json) = j match
+      case n: Json.Num => Right(n.toDouble)
+      case _           => mismatch("a number", j)
+
+  object F32 extends Leaf("Float"):
+    def encode(v: Any): Json = Json.Num(v.asInstanceOf[Float])
+    def decode(j: Json) = j match
+      case n: Json.Num => Right(java.lang.Float.parseFloat(n.lexeme))
+      case _           => mismatch("a number", j)
+
+  /** Plain notation, as the old mapper writes it. */
+  object BigD extends Leaf("BigDecimal"):
+    def encode(v: Any): Json = Json.Num(v.asInstanceOf[BigDecimal].bigDecimal.toPlainString)
+    def decode(j: Json) = j match
+      case n: Json.Num => Right(BigDecimal(new java.math.BigDecimal(n.lexeme)))
+      case Json.Str(s) if Numbers.isValidLexeme(s) => Right(BigDecimal(new java.math.BigDecimal(s)))
+      case _ => mismatch("a decimal number", j)
+
+  object BigI extends Leaf("BigInt"):
+    def encode(v: Any): Json = Json.Num(v.toString)
+    def decode(j: Json) = j match
+      case n: Json.Num if n.isIntegerLexeme => Right(BigInt(n.lexeme))
+      case Json.Str(s) if Numbers.isValidLexeme(s) && Numbers.isIntegerLexeme(s) => Right(BigInt(s))
+      case _ => mismatch("an integer", j)
+
+  object Chr extends Leaf("Char"):
+    def encode(v: Any): Json = Json.Str(v.toString)
+    def decode(j: Json) = j match
+      case Json.Str(s) if s.length == 1 => Right(s.charAt(0))
+      case _                            => mismatch("a string of one character", j)
+
+  object Uuid extends Leaf("UUID"):
+    def encode(v: Any): Json = Json.Str(v.toString)
+    def decode(j: Json) = j match
+      case Json.Str(s) if canonical(s) => Right(UUID.fromString(s))
+      case _                           => mismatch("a canonical UUID", j)
+    private def canonical(s: String): Boolean =
+      s.length == 36 && s.indices.forall { i =>
+        val c = s.charAt(i)
+        if i == 8 || i == 13 || i == 18 || i == 23 then c == '-' else Character.digit(c, 16) >= 0
+      }
+
+  object Bytes extends Leaf("Array[Byte]"):
+    def encode(v: Any): Json = Json.Str(java.util.Base64.getEncoder.encodeToString(v.asInstanceOf[Array[Byte]]))
+    def decode(j: Json) = j match
+      case Json.Str(s) =>
+        try Right(java.util.Base64.getDecoder.decode(s))
+        catch case _: IllegalArgumentException => Left(("type-mismatch", "expected a base64 string"))
+      case _ => mismatch("a base64 string", j)
+
+  object AnyJson extends Leaf("Json"):
+    def encode(v: Any): Json = v.asInstanceOf[Json]
+    def decode(j: Json)      = Right(j)
+
+  /** A codec's value: a leaf (6.5). */
+  final class Codec(val codec: JsonCodec[Any], val of: String) extends Leaf(s"codec ${codec.getClass.getSimpleName.stripSuffix("$")} for $of"):
+    def encode(v: Any): Json = codec.encode(v)
+    def decode(j: Json)      = codec.decode(j).left.map(reason => ("invalid-value", reason))
+
+  /** The singleton cases of an enum, by name. */
+  final class Enum(val descriptor: EnumDescriptor[Any]) extends Leaf(s"enum ${descriptor.name}"):
+    private val names: Map[Any, String] = descriptor.cases.iterator.flatMap(c => c.value.map(_ -> c.name)).toMap
+    val caseNames: Vector[String]       = descriptor.cases.map(_.name).toVector
+    def encode(v: Any): Json            = Json.Str(names(v))
+    def decode(j: Json) = j match
+      case Json.Str(s) => descriptor.valueOf(s).toRight(("type-mismatch", s"$s is not a case of ${descriptor.name}"))
+      case _           => mismatch(s"a case of ${descriptor.name}", j)
+
+  final class Opt(val inner: Form) extends Form:
+    def label: String = s"Option[$inner]"
+
+  enum CollKind:
+    case List, Vector, Seq, IndexedSeq, Iterable, Set
+
+  /** A plain collection (`var tags: Seq[String]`). */
+  final class Coll(val kind: CollKind, val element: Form) extends Form:
+    def label: String = s"$kind[$element]"
+
+  /** A plain map whose keys have a string form. */
+  final class MapF(val key: Leaf, val value: Form) extends Form:
+    def label: String = s"Map[$key, $value]"
+
+  /** The string form of a map's key (6.4): strings, enums, UUIDs, integers. */
+  def keyText(k: Any, form: Leaf): String = form.encode(k) match
+    case Json.Str(s) => s
+    case n: Json.Num => n.lexeme
+    case other       => other.render
+
+  def isKeyForm(f: Form): Boolean = f match
+    case Str | Uuid | I8 | I16 | I32 | I64 | I64AsString | BigI | Chr => true
+    case _: Enum                                                        => true
+    case _                                                              => false
+
+  /** A described class, possibly a polymorphic position (6.7). The candidates and their bindings are found on first
+    * use, so that recursive models need no cycle handling while forms are built; `check()` finds the startup errors of
+    * such a position (6.10) and is what `preload` calls.
+    */
+  final class Obj(val declared: Type, bindings: Bindings) extends Form:
+    val declaredClass: ClassDescriptor[Any] =
+      Reflection.registry.bySymbol(declared.classSymbol.get).get.asInstanceOf[ClassDescriptor[Any]]
+    def label: String = declared.show
+
+    /** The concrete described classes this position admits: the declared class if it is concrete, and its subtypes
+      * (sealedChildren to the leaves for a sealed hierarchy, registry.subtypesOf for an open one).
+      */
+    def candidates: Vector[ClassDescriptor[?]] = once(0)(computeCandidates)
+
+    // No lazy val in the library (the scan forbids LazyVals, CLAUDE.md): what is found on first use is kept in a
+    // ConcurrentHashMap. Two threads may compute a value twice; both results are equal, and one is kept.
+    private val memo = new java.util.concurrent.ConcurrentHashMap[Integer, AnyRef]()
+    private def once[T <: AnyRef](k: Int)(compute: => T): T =
+      val c = memo.get(k)
+      if c != null then c.asInstanceOf[T]
+      else
+        val v     = compute
+        val prior = memo.putIfAbsent(k, v)
+        if prior != null then prior.asInstanceOf[T] else v
+
+    private def computeCandidates: Vector[ClassDescriptor[?]] =
+      val subtypes =
+        if declaredClass.modifiers.isSealed then Bindings.sealedDescendants(declaredClass)
+        else Reflection.registry.subtypesOf(using new TypeToken[Any](Type.Class(declaredClass.id))).toVector
+      (Vector(declaredClass) ++ subtypes).filter(Bindings.isConcrete).distinctBy(_.id)
+
+    def polymorphic: Boolean = candidates.size > 1
+
+    private def declaredBinding: BindingImpl = once(1)(bindings.binding(declared))
+
+    private def bindingOfCandidate(d: ClassDescriptor[?]): BindingImpl =
+      if d.id == declaredClass.id then declaredBinding else bindings.bindingOf(d)
+
+    /** The checks of 6.10 for this position; the candidates' bindings by their type names. */
+    private def byName: Map[String, BindingImpl] = once(2)(computeByName)
+
+    private def computeByName: Map[String, BindingImpl] =
+      if candidates.isEmpty then throw BindingException(s"${declared.show}: a position of this type has no concrete described class (6.7)")
+      val bs = candidates.map(bindingOfCandidate)
+      bs.groupBy(_.typeName).foreach { (n, same) =>
+        if same.size > 1 then
+          throw BindingException(s"${declared.show}: the type name \"$n\" is used by ${same.map(_.descriptor.name).sorted.mkString(" and ")} (6.7)")
+      }
+      if polymorphic then
+        // 6.8, rule 6: an identity declared below the declared type cannot match an element before its class is known.
+        val declaredId = identity
+        bs.foreach { b =>
+          b.identityImpl match
+            case p: BoundPropertyImpl if declaredId == null || declaredId.memberName != p.memberName =>
+              throw BindingException(
+                s"${declared.show}: ${b.descriptor.name} declares the identity ${p.memberName}, which ${declared.show} does not; at a polymorphic position the identity must be the declared type's (6.8, rule 6)"
+              )
+            case _ => ()
+        }
+      bs.map(b => b.typeName -> b).toMap
+
+    def check(): Unit =
+      val _ = byName
+
+    private val byClass = new java.util.concurrent.ConcurrentHashMap[Class[?], BindingImpl]()
+
+    /** The binding for an object at this position: its run-time class decides (8.1); `null` if it is not described or
+      * not a candidate.
+      */
+    def bindingFor(o: AnyRef): BindingImpl | Null =
+      val cls = o.getClass
+      if (cls eq declaredClass.runtimeClass) && Bindings.isConcrete(declaredClass) then declaredBinding
+      else
+        val cached = byClass.get(cls)
+        if cached != null then cached
+        else
+          check()
+          Reflection.ofInstance(o) match
+            case Some(d) if candidates.exists(_.id == d.id) =>
+              val b = bindingOfCandidate(d)
+              byClass.putIfAbsent(cls, b)
+              b
+            case _ => null
+
+    /** The identity the declared class gives its hierarchy, if any. */
+    def identity: BoundPropertyImpl | Null = declaredBinding.identityImpl
+
+    def bindingNamed(typeName: String): Option[BindingImpl] = byName.get(typeName)
+    def candidateBindings: Vector[BindingImpl] =
+      check()
+      candidates.map(bindingOfCandidate)

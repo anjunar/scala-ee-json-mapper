@@ -1,0 +1,34 @@
+{"s":"text","b":true,"i8":-128,"i16":32767,"i32":-2147483648,"i64":9007199254740993,"f32":0.1,"f64":1e+21,"bigD":1000,"bigI":123456789012345678901234567890,"c":"\u00e9","uuid":"01234567-89ab-cdef-0fed-cba987654321","role":"Admin","maybe":null,"some":"x","nested":null,"raw":{"any":[true,null]},"bytes":"AAEC/w==","list":[1,2],"vector":["a"],"seq":[{"x":1,"y":2}],"indexed":[false],"iterable":[3],"set":["Guest"],"byName":{"one":1},"byRole":{"Editor":"e"},"byId":{"00000000-0000-0000-0000-000000000007":7},"byNumber":{"-5":"minus five"},"temperature":{"celsius":21.5},"shout":"QUIET"}
+  s: String
+  b: Boolean
+  i8: Byte
+  i16: Short
+  i32: Int
+  i64: Long
+  f32: Float
+  f64: Double
+  bigD: BigDecimal
+  bigI: BigInt
+  c: Char
+  uuid: UUID
+  role: enum Role
+  maybe: Option[Int]
+  some: Option[String]
+  nested: Option[Option[Int]]
+  raw: Json
+  bytes: Array[Byte]
+  list: List[Int]
+  vector: Vector[String]
+  seq: Seq[Point]
+  indexed: IndexedSeq[Boolean]
+  iterable: Iterable[Long]
+  set: Set[enum Role]
+  byName: Map[String, Int]
+  byRole: Map[enum Role, String]
+  byId: Map[UUID, Int]
+  byNumber: Map[Int, String]
+  temperature: Temperature
+  shout: codec ShoutCodec for Forms.shout
+ok   Long beyond 2^53 is exact
+NaN: JsonMappingException: [{"path":["f64"],"code":"not-finite","message":"NaN has no JSON form","parameters":{"value":"NaN"}}]
+Float infinity: JsonMappingException: [{"path":["f32"],"code":"not-finite","message":"Infinity has no JSON form","parameters":{"value":"Infinity"}}]

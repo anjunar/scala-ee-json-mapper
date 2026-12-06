@@ -1,0 +1,11 @@
+Forbidden-API scan (docs/ARCHITECTURE.md 21.3, 4.2) of the mapper's class files (JVM row)
+exempt for these class files: com/anjunar/
+forbidden in addition: com/anjunar/scalaee/reflection/internal/, com/anjunar/scalaee/reflection/spi/, com/anjunar/scalaee/property/internal/
+forbidden: com/anjunar/ except com/anjunar/scalaee/reflection/, com/anjunar/scalaee/property/
+directory: classes; 90 class files, 3702 references checked, 194 invokedynamic constants
+  package com/anjunar/scalaee/json/mapper: 28 class files
+  package com/anjunar/scalaee/json/mapper/annotation: 9 class files
+  package com/anjunar/scalaee/json/mapper/internal: 39 class files
+  package com/anjunar/scalaee/json/mapper/spi: 14 class files
+packages referenced outside the own package: com/anjunar/scalaee/property, com/anjunar/scalaee/property/path, com/anjunar/scalaee/property/resolution, com/anjunar/scalaee/reflection, java/io, java/lang, java/lang/invoke, java/math, java/util, java/util/concurrent, java/util/function, scala, scala/annotation, scala/collection, scala/collection/immutable, scala/collection/mutable, scala/deriving, scala/math, scala/reflect, scala/runtime, scala/runtime/function, scala/runtime/java8, scala/util, scala/util/hashing
+result: PASS (0 violations)
