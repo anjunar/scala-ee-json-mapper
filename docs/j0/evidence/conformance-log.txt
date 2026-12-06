@@ -1,0 +1,405 @@
+=== json-round-trip
+{"a":1,"b":[true,false,null],"c":{"d":"e\nf\u0001"},"n":9007199254740993,"x":0.10,"y":-0,"z":1E400} -> {"a":1,"b":[true,false,null],"c":{"d":"e\nf\u0001"},"n":9007199254740993,"x":0.10,"y":-0,"z":1E400}
+ok   render parses back to an equal tree
+["\u00e9\ud83d\ude00","tab\tquote\"back\\slash\/"] -> ["\u00e9\ud83d\ude00","tab\tquote\"back\\slash/"]
+ok   render parses back to an equal tree
+[ ] -> []
+ok   render parses back to an equal tree
+{} -> {}
+ok   render parses back to an equal tree
+"plain" -> "plain"
+ok   render parses back to an equal tree
+{"deep":{"er":{"est":[[[1]]]}}} -> {"deep":{"er":{"est":[[[1]]]}}}
+ok   render parses back to an equal tree
+{
+  "a": [
+    1,
+    {
+      "b": null
+    }
+  ],
+  "c": "d"
+}
+=== json-errors
+{"a":1,"a":2} -> duplicate key "a" at 1:8
+[1,2,] -> unexpected character ']' at 1:6
+[01] -> expected ',' or ']' at 1:3
+{'a':1} -> expected a string as the key at 1:2
+"\ud800" -> a lone surrogate at 1:2
+[[[[[[[[[[[[[[[[[[[[...514 chars -> nesting deeper than 256 at 1:257
+11111111111111111111...600 chars -> a number longer than 512 characters at 1:1
+[1] x -> unexpected text after the value at 1:5
+"a\u0001b" -> a control character in a string at 1:3
+NaN -> unexpected character 'N' at 1:1
+[1,| 2,| x] -> unexpected character 'x' at 3:2
+ -> unexpected end of input at 1:1
+ok   depth 256 is accepted
+ok   duplicate keys can be allowed
+=== json-numbers
+double 3fb999999999999a -> 0.1
+double 3fd5555555555555 -> 0.3333333333333333
+double 3fe5555555555555 -> 0.6666666666666666
+double 444b1ae4d6e2ef50 -> 1e+21
+double 4415af1d78b58c40 -> 100000000000000000000
+double 3e7ad7f29abcaf48 -> 1e-7
+double 3eb0c6f7a0b5ed8d -> 0.000001
+double 441ac53a7e04bcda -> 123456789012345680000
+double 1 -> 5e-324
+double 7fefffffffffffff -> 1.7976931348623157e+308
+double 1 -> 5e-324
+double 8000000000000000 -> -0
+double 0 -> 0
+double 4059000000000000 -> 100
+double 3eb0c6f7a0b5ed8d -> 0.000001
+double 3eb92a737110e454 -> 0.0000015
+double 4004000000000000 -> 2.5
+double bde12e0be826d695 -> -1.25e-10
+double 4340000000000000 -> 9007199254740992
+double 4011666666666666 -> 4.35
+double 3fd3333333333333 -> 0.3
+double 44b52d02c7e14af6 -> 1e+23
+double 7fee42d130773b76 -> 1.7e+308
+float 3dcccccd -> 0.1
+float 3eaaaaab -> 0.33333334
+float 4b800000 -> 16777216
+float 2edbe6ff -> 1e-10
+float 7f7fffff -> 3.4028235e+38
+float 800000 -> 1.1754944e-38
+float 42c80000 -> 100
+float 3f000000 -> 0.5
+ok   every double reads back
+ok   1.0 == 1.00
+ok   1 == 1.0
+ok   1e2 == 100
+ok   0.1 != 0.10000000000000001
+ok   objects compare without order
+ok   arrays compare with order
+NaN -> no JSON form
+=== bindings
+Customer as "Customer", constructor()
+  id: scalar UUID (identity) [out,in]
+  name: scalar string [out,in]
+  email: scalar string [out,in]
+  role: scalar enum Role [out,in]
+  vip: scalar boolean [out,in]
+  home: scalar Address [out,in]
+  tags: list string [out,in]
+  roles: set enum Role [out,in]
+  scores: map Int [out,in]
+  balance: scalar Money [out,in]
+  ratio: scalar Double [out,in]
+  version: scalar Long [out,in]
+  label: scalar string [out]
+Address as "Address", constructor()
+  street: scalar string [out,in]
+  city: scalar string [out,in]
+  zip: scalar Option[string] [out,in]
+Person as "Person", constructor(id?, name?, age?, email?, nicknames?, location?, big?, secret?)
+  id: plain UUID (identity) [out,in,ctor]
+  name: plain string [out,in,ctor]
+  age: plain Int [out,in,ctor]
+  e_mail: plain Option[string] [out,in,ctor]
+  nicknames: plain List[string] [out,in,ctor]
+  location: plain Point [out,in,ctor]
+  big: plain Long [out,in,ctor]
+Money as "Money", immutable, constructor(amount, currency?)
+  amount: plain BigDecimal [out,in-on-create,ctor]
+  currency: plain string [out,in-on-create,ctor]
+Point as "Point", immutable, constructor(x, y)
+  x: plain Double [out,in-on-create,ctor]
+  y: plain Double [out,in-on-create,ctor]
+Circle as "Circle", immutable, constructor(center, radius)
+  center: plain Point [out,in-on-create,ctor]
+  radius: plain Double [out,in-on-create,ctor]
+Card as "Card", constructor()
+  id: scalar UUID (identity) [out,in]
+  number: scalar string [out,in]
+  amount: scalar Money [out,in]
+Image as "Image", constructor()
+  id: scalar UUID (identity) [out,in]
+  width: scalar Int [out,in]
+  title: scalar string [out,in]
+Photo as "Photo", constructor()
+  id: scalar UUID (identity) [out,in]
+  camera: scalar string [out,in]
+  width: scalar Int [out,in]
+  title: scalar string [out,in]
+Video as "clip", constructor()
+  id: scalar UUID (identity) [out,in]
+  seconds: scalar Long [out,in]
+  title: scalar string [out,in]
+Gallery as "Gallery", constructor()
+  id: scalar UUID (identity) [out,in]
+  items: list Media [out,in]
+  cover: scalar Option[Media] [out,in]
+  shapes: list Shape [out,in]
+  payments: list Payment [out,in]
+Data as "Data", immutable, constructor(data, links?)
+  data: plain Customer [out,in-on-create,ctor]
+  links: plain Vector[Link] [out,in-on-create,ctor]
+Page as "Page", constructor(items?, total?)
+  items: plain Vector[Person] [out,in,ctor]
+  total: plain Long [out,in,ctor]
+Order as "Order", constructor()
+  id: scalar UUID (identity) [out,in]
+  number: scalar string [out,in]
+  customer: scalar Option[Customer] [out,in]
+  lines: list OrderLine [out,in]
+  buyer: scalar Option[Customer] [out,in]
+  note: scalar string [out,in]
+OrderLine as "OrderLine", constructor()
+  id: scalar UUID (identity) [out,in]
+  quantity: scalar Int [out,in]
+  product: scalar Option[Product] [out,in]
+Member as "Member", constructor()
+  id: scalar UUID (identity) [out,in]
+  userId: scalar Long [out,in]
+  nickName: scalar string [out,in]
+  email: scalar string [out,in]
+  notes: list MemberNote [out,in]
+  version: scalar Long [out,in]
+Profile as "Profile", constructor(id?, name?, age?, contacts?, settings?, version?)
+  id: plain UUID (identity) [out,in,ctor]
+  name: plain string [out,in,ctor]
+  age: plain Int [out,in,ctor]
+  contacts: plain Vector[Contact] [out,in,ctor]
+  settings: plain Map[string, string] [out,in,ctor]
+  version: plain Long [out,in,ctor]
+ok   A-J7: @JsonProperty on a constructor var gives the JSON name e_mail
+ok   A-J7: @JsonId on a constructor var marks the identity
+ok   A-J7: @JsonIgnore on a constructor var excludes the member
+ok   Data[Customer].data has the form of Customer
+=== subtypes
+Shape sealed descendants: Circle, NoShape, Rect
+Shape subtypesOf: Circle, NoShape, Rect
+Payment sealed descendants: Card, Transfer
+Payment subtypesOf: Card, Transfer
+Media subtypesOf: Image, Photo, Video
+Entity subtypesOf: Member, MemberNote
+Gallery.items: candidates Image, Photo, Video; polymorphic true
+Gallery.shapes: candidates Circle, NoShape, Rect; polymorphic true
+Gallery.payments: candidates Card, Transfer; polymorphic true
+=== shapes-write-read
+Customer: {"id":"00000000-0000-0000-0000-0000000003e9","name":"Ada","email":"ada@example.org","role":"Editor","vip":true,"home":{"street":"Main St 1","city":"Berlin","zip":"10115"},"tags":["a","b"],"roles":["Admin","Guest"],"scores":{"math":3,"art":1},"balance":{"amount":12.50,"currency":"EUR"},"ratio":0.6666666666666666,"version":7,"label":"Ada <ada@example.org>"}
+ok   Customer: written, read back and written again: identical
+ok   Customer: the label is computed again
+Person: {"id":"00000000-0000-0000-0000-0000000003eb","name":"Grace","age":85,"e_mail":"grace@example.org","nicknames":["amazing"],"location":{"x":1.5,"y":-2},"big":9007199254740993}
+ok   Person: written, read back and written again: identical
+ok   Person: the Long beyond 2^53 is exact
+ok   Person: the ignored member keeps its default
+ok   Person from a sparse document: defaults fill the rest
+Money: {"amount":1000,"currency":"USD"}
+ok   Money: written, read back and written again: identical
+Point: {"x":0.1,"y":1e+21}
+ok   Point: written, read back and written again: identical
+ok   Money with a missing key takes the default
+Gallery: {"id":"00000000-0000-0000-0000-0000000003ed","items":[{"@type":"Image","id":"00000000-0000-0000-0000-0000000003ee","width":640,"title":"sea"},{"@type":"Photo","id":"00000000-0000-0000-0000-0000000003ef","camera":"X100","width":0,"title":"cat"},{"@type":"clip","id":"00000000-0000-0000-0000-0000000003f0","seconds":90,"title":"intro"}],"cover":{"@type":"clip","id":"00000000-0000-0000-0000-0000000003f0","seconds":90,"title":"intro"},"shapes":[{"@type":"Circle","center":{"x":0,"y":0},"radius":1},{"@type":"Rect","corner":{"x":1,"y":1},"width":2,"height":3},{"@type":"NoShape"}],"payments":[{"@type":"Card","id":"00000000-0000-0000-0000-0000000003f1","number":"4111","amount":{"amount":9.99,"currency":"EUR"}},{"@type":"Transfer","id":"00000000-0000-0000-0000-0000000003f2","iban":"DE00","amount":{"amount":0,"currency":"EUR"}}]}
+ok   Gallery: written, read back and written again: identical
+ok   Gallery: the classes are kept
+ok   Gallery: the case object is the object
+Data[Customer]: {"data":{"id":"00000000-0000-0000-0000-0000000003e9","name":"Ada","email":"ada@example.org","role":"Editor","vip":true,"home":{"street":"Main St 1","city":"Berlin","zip":"10115"},"tags":["a","b"],"roles":["Admin","Guest"],"scores":{"math":3,"art":1},"balance":{"amount":12.50,"currency":"EUR"},"ratio":0.6666666666666666,"version":7,"label":"Ada <ada@example.org>"},"links":[{"rel":"self","href":"/customers/1"}]}
+ok   Data[Customer]: written, read back and written again: identical
+Page[Person]: {"items":[{"id":"00000000-0000-0000-0000-0000000003eb","name":"Grace","age":85,"e_mail":"grace@example.org","nicknames":["amazing"],"location":{"x":1.5,"y":-2},"big":9007199254740993},{"id":"00000000-0000-0000-0000-0000000003fb","name":"Ken","age":0,"e_mail":null,"nicknames":[],"location":{"x":0,"y":0},"big":0}],"total":2}
+ok   Page[Person]: written, read back and written again: identical
+ok   Role is a string
+Customer {'role':'Boss'} -> /role type-mismatch: Boss is not a case of Role
+Customer {'vip':'yes'} -> /vip type-mismatch: expected a boolean, found a string
+Customer {'name':null} -> /name null-not-allowed: null for a property that is not optional
+Customer {'tags':[1]} -> /tags/0 type-mismatch: expected a string, found a number
+Customer {'version':1.5} -> /version type-mismatch: expected an integer (Long), found 1.5
+Customer {'version':'12'} -> no problem
+Customer {'balance':{'currency':'EUR'}} -> /balance/amount required: Money needs amount
+Gallery {'items':[{'title':'x'}]} -> /items/0 missing-type: a Media needs @type
+Gallery {'items':[{'@type':'Sound'}]} -> /items/0/@type unknown-subtype: Sound is not a Media
+Gallery {'items':[{'@type':'clip','seconds':3}]} -> created <Video 03fd>, <Gallery 03fe>
+Gallery {'shapes':[{'@type':'NoShape'}]} -> created <Gallery 03ff>
+Person with a Long as a string and an Int out of range -> /age type-mismatch: 2147483648 is out of the range of Int
+=== merge-holders
+  note /nope ignored (unknown-property): nope is not a property of Customer
+  plan /name scalar: "Ada" -> "Ada L"
+  plan /tags list: ["a", "b"] -> ["a", "c"]
+  plan /scores map: {x: 1} -> {x: 1, y: 2}
+  plan /home/city scalar: "Berlin" -> "Paris"
+  plan /role scalar: Guest -> Editor
+  plan /balance scalar: Money(0.00, "EUR") -> Money(10, "EUR")
+  created Money(10, "EUR")
+  rounds 0, requests 0, empty false
+ok   phase 1 wrote nothing
+after apply: {"id":"00000000-0000-0000-0000-0000000003e9","name":"Ada L","email":"ada@example.org","role":"Editor","vip":false,"home":{"street":"Main St 1","city":"Paris","zip":null},"tags":["a","c"],"roles":[],"scores":{"x":1,"y":2},"balance":{"amount":10,"currency":"EUR"},"ratio":0.1,"version":0,"label":"Ada L <ada@example.org>"}
+notifications: name=1, tags=1, scores=1, city=1, role=1, balance=1
+ok   one notification per changed property, none for equal values
+ok   the same document again asks for nothing
+second apply: a prepared change is applied at most once
+=== merge-rules
+lenient:
+  problem /name null-not-allowed: null for a property that is not optional
+  problem /vip type-mismatch: expected a boolean, found a string
+  problem /version type-mismatch: expected an integer (Long), found 1.5
+  note /tags null for a collection: cleared
+  note /unknown ignored (unknown-property): unknown is not a property of Customer
+  rounds 0, requests 0, empty true
+strict:
+  problem /name null-not-allowed: null for a property that is not optional
+  problem /vip type-mismatch: expected a boolean, found a string
+  problem /tags null-not-allowed: null for a collection
+  problem /unknown unknown-property: unknown is not a property of Customer
+  problem /version type-mismatch: expected an integer (Long), found 1.5
+  rounds 0, requests 0, empty true
+lenient, without the type errors:
+  note /tags null for a collection: cleared
+  note /unknown ignored (unknown-property): unknown is not a property of Customer
+  note /email ignored (bound): email is bound
+  note /label ignored (read-only): label is read-only
+  plan /tags list: ["a", "b"] -> []
+  rounds 0, requests 0, empty false
+strict, a read-only value equal to the current one:
+  rounds 0, requests 0, empty true
+another id at the root:
+  problem /id identity-mismatch: the document names another object than the target
+  rounds 0, requests 0, empty true
+an immutable root:
+  problem / read-only: Money is immutable: a merge has no place to put the rebuilt value; read creates one (6.6)
+  rounds 0, requests 0, empty true
+=== merge-identity-rounds
+  round: OrderLine ..03ed held, OrderLine ..0bbb, Product ..03e9 (owner new)
+  round: Product ..03ea (owner new)
+  plan /lines list: [<OrderLine 03ec>, <OrderLine 03ed>] -> [<OrderLine 03ed>, <OrderLine 0bbb>, <OrderLine 03ef>]
+  plan /lines/0/quantity scalar: 1 -> 5
+  created <OrderLine 0bbb>
+  created <OrderLine 03ef>
+  rounds 2, requests 4, empty false
+after apply: {"id":"00000000-0000-0000-0000-0000000003eb","number":"A-1","customer":null,"lines":[{"id":"00000000-0000-0000-0000-0000000003ed","quantity":5,"product":null},{"id":"00000000-0000-0000-0000-000000000bbb","quantity":1,"product":{"id":"00000000-0000-0000-0000-0000000003ea","name":"ink","price":{"amount":0,"currency":"EUR"}}},{"id":"00000000-0000-0000-0000-0000000003ef","quantity":3,"product":{"id":"00000000-0000-0000-0000-0000000003e9","name":"pen","price":{"amount":0,"currency":"EUR"}}}],"buyer":null,"note":""}
+ok   l2 was merged in place
+ok   l1 left the list
+a refused reference, a duplicate identity, a type key on an identified element:
+  problem /lines/1 duplicate-identity: 00000000-0000-0000-0000-0000000003ed twice in one array
+  problem /lines/0/product reference-refused: the reference was refused
+  rounds 2, requests 2, empty true
+  round: OrderLine ..03ed held
+  round: Product ..270f
+=== merge-collections
+  plan /payments list: [<Card 03ea>] -> [<Card 03ea>, <Transfer 03eb>]
+  plan /shapes list: [Circle(Point(0, 0), 1)] -> [Circle(Point(0, 0), 1), NoShape()]
+  plan /payments/0/number scalar: "4111" -> "4222"
+  created <Transfer 03eb>
+  rounds 1, requests 1, empty false
+after apply: {"id":"00000000-0000-0000-0000-0000000003e9","items":[],"cover":null,"shapes":[{"@type":"Circle","center":{"x":0,"y":0},"radius":1},{"@type":"NoShape"}],"payments":[{"@type":"Card","id":"00000000-0000-0000-0000-0000000003ea","number":"4222","amount":{"amount":0,"currency":"EUR"}},{"@type":"Transfer","id":"00000000-0000-0000-0000-0000000003eb","iban":"DE01","amount":{"amount":0,"currency":"EUR"}}]}
+the identified card named as a Transfer:
+  problem /payments/0/@type type-change: an object does not change its class
+  rounds 0, requests 0, empty true
+embedded objects by position in a plain Vector of a browser model:
+  plan /contacts/0/value plain: "a@x" -> "b@x"
+  plan /contacts plain: [<Contact>, <Contact>] -> [<Contact>, <Contact>, <Contact>]
+  plan /settings plain: {} -> {theme: "dark"}
+  created <Contact>
+  rounds 0, requests 0, empty false
+ok   the first contact was merged in place
+after apply: {"id":"00000000-0000-0000-0000-0000000003ec","name":"Ada","age":0,"contacts":[{"kind":"mail","value":"b@x"},{"kind":"phone","value":"1"},{"kind":"fax","value":"2"}],"settings":{"theme":"dark"},"version":0}
+=== merge-immutable
+  plan /balance scalar: Money(3.00, "USD") -> Money(5, "USD")
+  created Money(5, "USD")
+  rounds 0, requests 0, empty false
+  plan /location plain: Point(1, 2) -> Point(3, 2)
+  created Point(3, 2)
+  rounds 0, requests 0, empty false
+ok   a missing key keeps the immutable value's part
+ok   an equal rebuilt value plans nothing
+=== merge-stale
+stale: /name changed since phase 1: "Ada" is now "Ada K"
+ok   nothing was written
+stale: /email is bound now
+=== merge-async
+after the call: done false, 1 round waiting
+after 2 turns of the loop: done true
+  plan /lines list: [<OrderLine 07d2>] -> [<OrderLine 07d2>, <OrderLine 07d3>]
+  plan /lines/0/product scalar: None -> Some(<Product 03e9>)
+  created <OrderLine 07d3>
+  rounds 2, requests 2, empty false
+ok   the plans are the same
+ok   applied
+=== validation-no-cascade
+cascading factory, validate(order): lines[0].quantity @Min
+factory with traversal(NoCascade), validate(order): no violation
+factory with traversal(NoCascade), validate(line): quantity @Min
+=== validation-findings
+finding 1: a change below a property without @Valid
+  one call on the root with a change tree: no violation
+  calls per object: /customer/name constraint @NotBlank
+ok   finding 1: only the calls per object report it
+finding 2: an element merged in place is validated before the write
+  one call on the root with a change tree: no violation
+  calls per object: /lines/0/quantity constraint @Min
+ok   finding 2: only the calls per object report it
+finding 2, second half: an existing object newly referenced under @Valid is validated whole
+  one call on the root with a change tree: buyer.email @NotBlank
+  calls per object: no problem; plan /buyer scalar: None -> Some(<Customer 03ea>)
+ok   finding 2b: stored data does not block the update
+finding 3: the change tree has no case for an element merged in place; the calls per object report its path
+  calls per object: /lines/0/quantity constraint @Min; /lines/1/quantity constraint @Min
+ok   finding 3: both elements reported at their document positions
+a new root is validated whole; names are JSON names
+  Person (no constraints): no problem
+  Customer: /name constraint @NotBlank; /email constraint @NotBlank
+  as JSON: [{"path":["name"],"code":"constraint","message":"must not be blank","template":"{scalaee.validation.NotBlank.message}","constraint":"NotBlank"},{"path":["email"],"code":"constraint","message":"must not be blank","template":"{scalaee.validation.NotBlank.message}","constraint":"NotBlank"}]
+=== views
+list: View(Customer.name, Customer.home.city, Customer.tags)
+list compiled: {home: {city: *}, name: *, tags: *}
+full compiled: {balance: *, email: *, home: {city: *}, name: *, tags: *}
+write list: {"id":"00000000-0000-0000-0000-0000000003e9","name":"Ada","home":{"city":"Berlin"},"tags":["a","b"]}
+write full: {"id":"00000000-0000-0000-0000-0000000003e9","name":"Ada","email":"ada@example.org","home":{"city":"Berlin"},"tags":["a","b"],"balance":{"amount":0.00,"currency":"EUR"}}
+write none: {"id":"00000000-0000-0000-0000-0000000003e9"}
+write Gallery items.each.title: {"id":"00000000-0000-0000-0000-0000000003ea","items":[{"@type":"clip","id":"00000000-0000-0000-0000-0000000003eb","title":"intro"}]}
+a view as an input whitelist:
+  note /email ignored (not-accepted): not selected by the view
+  note /home/street ignored (not-accepted): not selected by the view
+  plan /name scalar: "Ada" -> "Ada L"
+  plan /home/city scalar: "Berlin" -> "Rome"
+  rounds 0, requests 0, empty false
+ok   equal views are equal
+a path that does not resolve fails when the view is compiled: PathResolutionException
+=== access-policy
+Entity.id: read everyone, write -
+Entity.version: read everyone, write -
+Member.email: read owner, write owner
+Member.nickName: read everyone, write owner
+Member.notes: read everyone, write owner
+Member.userId: read everyone, write -
+MemberNote.secret: read owner, write -
+MemberNote.text: read everyone, write owner
+owner of Member: userId
+alice reads: {"id":"00000000-0000-0000-0000-0000000003e9","userId":1,"nickName":"al","email":"alice@example.org","notes":[{"id":"00000000-0000-0000-0000-0000000003ea","text":"hello","secret":"pin 1234","version":0}],"version":0} (2 ObjectAccess)
+bob reads: {"id":"00000000-0000-0000-0000-0000000003e9","userId":1,"nickName":"al","notes":[{"id":"00000000-0000-0000-0000-0000000003ea","text":"hello","version":0}],"version":0} (2 ObjectAccess)
+root reads: {"id":"00000000-0000-0000-0000-0000000003e9","userId":1,"nickName":"al","email":"alice@example.org","notes":[{"id":"00000000-0000-0000-0000-0000000003ea","text":"hello","secret":"pin 1234","version":0}],"version":0} (2 ObjectAccess)
+bob merges:
+  note /email ignored (unknown-property): email is not a property of Member
+  note /notes/1/text ignored (denied): text may not be written
+  note /notes/0/secret ignored (unknown-property): secret is not a property of MemberNote
+  note /nickName ignored (denied): nickName may not be written
+  note /notes ignored (denied): notes may not be written
+  note /userId ignored (denied): userId may not be written
+  note /notes/0/text ignored (denied): text may not be written
+  note /notes/1 created and not placed: <MemberNote 03ed>
+  rounds 1, requests 1, empty true
+  3 ObjectAccess
+alice merges:
+  note /userId ignored (denied): userId may not be written
+  note /notes/0/secret ignored (denied): secret may not be written
+  plan /nickName scalar: "al" -> "x"
+  plan /email scalar: "alice@example.org" -> "bob@example.org"
+  plan /notes list: [<MemberNote 03ef>] -> [<MemberNote 03ef>, <MemberNote 03f0>]
+  plan /notes/0/text scalar: "hello" -> "changed"
+  created <MemberNote 03f0>
+  rounds 1, requests 1, empty false
+  3 ObjectAccess
+bob, strict: what bob may not read is unknown to him (9.2, refinement 2)
+  problem /email unknown-property: email is not a property of Member
+  rounds 0, requests 0, empty true
+ok   the mapper never saw an owner: the bridge carried it
+=== tracking
+baseline: {"id":"00000000-0000-0000-0000-0000000003e9","name":"Ada","age":36,"contacts":[{"kind":"mail","value":"a@x"},{"kind":"phone","value":"1"}],"settings":{"theme":"dark"},"version":0}
+changed false, changes {"id":"00000000-0000-0000-0000-0000000003e9","version":0}
+name set: changed true, changes {"id":"00000000-0000-0000-0000-0000000003e9","name":"Ada L","version":0}
+name set back: changed false
+a contact changed: changes {"id":"00000000-0000-0000-0000-0000000003e9","contacts":[{"kind":"mail","value":"a@x"},{"kind":"phone","value":"2"}],"version":0}
+a setting added: changes {"id":"00000000-0000-0000-0000-0000000003e9","contacts":[{"kind":"mail","value":"a@x"},{"kind":"phone","value":"2"}],"settings":{"theme":"dark","lang":"de"},"version":0}
+after the server's answer and reset: changed false, version 1

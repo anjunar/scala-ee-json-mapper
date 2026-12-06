@@ -1,0 +1,39 @@
+double 3fb999999999999a -> 0.1
+double 3fd5555555555555 -> 0.3333333333333333
+double 3fe5555555555555 -> 0.6666666666666666
+double 444b1ae4d6e2ef50 -> 1e+21
+double 4415af1d78b58c40 -> 100000000000000000000
+double 3e7ad7f29abcaf48 -> 1e-7
+double 3eb0c6f7a0b5ed8d -> 0.000001
+double 441ac53a7e04bcda -> 123456789012345680000
+double 1 -> 5e-324
+double 7fefffffffffffff -> 1.7976931348623157e+308
+double 1 -> 5e-324
+double 8000000000000000 -> -0
+double 0 -> 0
+double 4059000000000000 -> 100
+double 3eb0c6f7a0b5ed8d -> 0.000001
+double 3eb92a737110e454 -> 0.0000015
+double 4004000000000000 -> 2.5
+double bde12e0be826d695 -> -1.25e-10
+double 4340000000000000 -> 9007199254740992
+double 4011666666666666 -> 4.35
+double 3fd3333333333333 -> 0.3
+double 44b52d02c7e14af6 -> 1e+23
+double 7fee42d130773b76 -> 1.7e+308
+float 3dcccccd -> 0.1
+float 3eaaaaab -> 0.33333334
+float 4b800000 -> 16777216
+float 2edbe6ff -> 1e-10
+float 7f7fffff -> 3.4028235e+38
+float 800000 -> 1.1754944e-38
+float 42c80000 -> 100
+float 3f000000 -> 0.5
+ok   every double reads back
+ok   1.0 == 1.00
+ok   1 == 1.0
+ok   1e2 == 100
+ok   0.1 != 0.10000000000000001
+ok   objects compare without order
+ok   arrays compare with order
+NaN -> no JSON form

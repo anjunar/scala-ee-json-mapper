@@ -1,0 +1,7 @@
+baseline: {"id":"00000000-0000-0000-0000-0000000003e9","name":"Ada","age":36,"contacts":[{"kind":"mail","value":"a@x"},{"kind":"phone","value":"1"}],"settings":{"theme":"dark"},"version":0}
+changed false, changes {"id":"00000000-0000-0000-0000-0000000003e9","version":0}
+name set: changed true, changes {"id":"00000000-0000-0000-0000-0000000003e9","name":"Ada L","version":0}
+name set back: changed false
+a contact changed: changes {"id":"00000000-0000-0000-0000-0000000003e9","contacts":[{"kind":"mail","value":"a@x"},{"kind":"phone","value":"2"}],"version":0}
+a setting added: changes {"id":"00000000-0000-0000-0000-0000000003e9","contacts":[{"kind":"mail","value":"a@x"},{"kind":"phone","value":"2"}],"settings":{"theme":"dark","lang":"de"},"version":0}
+after the server's answer and reset: changed false, version 1

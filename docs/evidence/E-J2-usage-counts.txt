@@ -1,0 +1,39 @@
+E-J2: text counts in the existing application, 2026-12-05
+anjunar-stack: 38b80ce8; *.scala, without target/ and node_modules/. Counts are text matches and approximate.
+
+(1) backend, directories features platform application
+    command per row: grep -rEo --include=*.scala --exclude-dir=target --exclude-dir=node_modules -- '<pattern>' features platform application | wc -l
+    @EntityGraph\(                                           230
+    @NamedEntityGraph\(                                      38
+    new NamedEntityGraph\(                                   45
+    new NamedSubgraph\(                                      73
+    PreparedChange\[                                         174
+    SchemaProvider\[                                         139
+    extends VisibilityRule                                   19
+    @JsonbSubtype\(                                          47
+    @JsonbGraphProperty                                      21
+    @UseConverter                                            5
+    JsonMapper\.schema\(                                     21
+    @JsonbProperty                                           1440
+    @JsonbAnyProperty                                        0
+    JsonPatch\[                                              4
+    extends DTO                                              178
+    mappedBy                                                 44
+    @OneToMany                                               45
+    @ManyToOne                                               156
+    @OneToOne                                                11
+    @ManyToMany                                              6
+    @Valid\b                                                 32
+
+(2) frontend models: the files under . that import ui.json (the frontend mapper scalajs-ui-json)
+    files: 334
+    \(JsonId @field\)|@JsonId\b                              113
+    \(JsonIgnore @field\)|@JsonIgnore\b                      185
+    \(JsonProperty @field\)|@JsonProperty\b                  83
+    @JsonSubType\(                                           0
+    @JsonType\b                                              21
+    JsonMapper\.(serialize|deserialize)[A-Za-z]*             231
+    : Property\[|= Property\(|ListProperty\[                 2098
+
+(3) scalajs-ui bd67654: lines of scala/scalajs-ui-json main sources: 1464
+(4) json-mapper cb3382d (release 1.2.0): lines of core and jpa main sources: 3922

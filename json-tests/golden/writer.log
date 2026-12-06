@@ -1,0 +1,11 @@
+controls: "\u0000\u0001\u0002\u0003\u0004\u0005\u0006\u0007\b\t\n\u000b\f\r\u000e\u000f\u0010\u0011\u0012\u0013\u0014\u0015\u0016\u0017\u0018\u0019\u001a\u001b\u001c\u001d\u001e\u001f"
+quote, backslash, slash: "\"\\/"
+delete and beyond: "\u007f\u0080\u00e9\u2028\uffff"
+pair: "a\ud834\udd1eb"
+lone high: IllegalArgumentException: a string with a lone surrogate at index 1 has no JSON form
+lone low: IllegalArgumentException: a string with a lone surrogate at index 0 has no JSON form
+high at end: IllegalArgumentException: a string with a lone surrogate at index 2 has no JSON form
+lone surrogate in a key: IllegalArgumentException: a string with a lone surrogate at index 0 has no JSON form
+key escapes: {"a\"b\n":true}
+built tree: {"n":1.5,"s":"x","a":[null,false]}
+empty containers: [] {} []

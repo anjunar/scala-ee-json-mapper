@@ -1,0 +1,7 @@
+lines: unexpected character 'x' at 4:3 (offset 14); message: unexpected character 'x' at line 4, column 3
+crlf: unexpected character '?' at 3:3 (offset 11); message: unexpected character '?' at line 3, column 3
+after-pair: unexpected text after the value at 1:6 (offset 5); message: unexpected text after the value at line 1, column 6
+in-escape: invalid escape at 1:6 (offset 5); message: invalid escape at line 1, column 6
+deep-in-key: invalid \u escape at 1:13 (offset 12); message: invalid \u escape at line 1, column 13
+number-start: a leading zero at 1:8 (offset 7); message: a leading zero at line 1, column 8
+end-of-input: unexpected end of input at 1:16 (offset 15); message: unexpected end of input at line 1, column 16

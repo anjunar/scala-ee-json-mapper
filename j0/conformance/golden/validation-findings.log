@@ -1,0 +1,19 @@
+finding 1: a change below a property without @Valid
+  one call on the root with a change tree: no violation
+  calls per object: /customer/name constraint @NotBlank
+ok   finding 1: only the calls per object report it
+finding 2: an element merged in place is validated before the write
+  one call on the root with a change tree: no violation
+  calls per object: /lines/0/quantity constraint @Min
+ok   finding 2: only the calls per object report it
+finding 2, second half: an existing object newly referenced under @Valid is validated whole
+  one call on the root with a change tree: buyer.email @NotBlank
+  calls per object: no problem; plan /buyer scalar: None -> Some(<Customer 03ea>)
+ok   finding 2b: stored data does not block the update
+finding 3: the change tree has no case for an element merged in place; the calls per object report its path
+  calls per object: /lines/0/quantity constraint @Min; /lines/1/quantity constraint @Min
+ok   finding 3: both elements reported at their document positions
+a new root is validated whole; names are JSON names
+  Person (no constraints): no problem
+  Customer: /name constraint @NotBlank; /email constraint @NotBlank
+  as JSON: [{"path":["name"],"code":"constraint","message":"must not be blank","template":"{scalaee.validation.NotBlank.message}","constraint":"NotBlank"},{"path":["email"],"code":"constraint","message":"must not be blank","template":"{scalaee.validation.NotBlank.message}","constraint":"NotBlank"}]

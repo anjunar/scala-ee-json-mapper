@@ -1,0 +1,93 @@
+Customer as "Customer", constructor()
+  id: scalar UUID (identity) [out,in]
+  name: scalar string [out,in]
+  email: scalar string [out,in]
+  role: scalar enum Role [out,in]
+  vip: scalar boolean [out,in]
+  home: scalar Address [out,in]
+  tags: list string [out,in]
+  roles: set enum Role [out,in]
+  scores: map Int [out,in]
+  balance: scalar Money [out,in]
+  ratio: scalar Double [out,in]
+  version: scalar Long [out,in]
+  label: scalar string [out]
+Address as "Address", constructor()
+  street: scalar string [out,in]
+  city: scalar string [out,in]
+  zip: scalar Option[string] [out,in]
+Person as "Person", constructor(id?, name?, age?, email?, nicknames?, location?, big?, secret?)
+  id: plain UUID (identity) [out,in,ctor]
+  name: plain string [out,in,ctor]
+  age: plain Int [out,in,ctor]
+  e_mail: plain Option[string] [out,in,ctor]
+  nicknames: plain List[string] [out,in,ctor]
+  location: plain Point [out,in,ctor]
+  big: plain Long [out,in,ctor]
+Money as "Money", immutable, constructor(amount, currency?)
+  amount: plain BigDecimal [out,in-on-create,ctor]
+  currency: plain string [out,in-on-create,ctor]
+Point as "Point", immutable, constructor(x, y)
+  x: plain Double [out,in-on-create,ctor]
+  y: plain Double [out,in-on-create,ctor]
+Circle as "Circle", immutable, constructor(center, radius)
+  center: plain Point [out,in-on-create,ctor]
+  radius: plain Double [out,in-on-create,ctor]
+Card as "Card", constructor()
+  id: scalar UUID (identity) [out,in]
+  number: scalar string [out,in]
+  amount: scalar Money [out,in]
+Image as "Image", constructor()
+  id: scalar UUID (identity) [out,in]
+  width: scalar Int [out,in]
+  title: scalar string [out,in]
+Photo as "Photo", constructor()
+  id: scalar UUID (identity) [out,in]
+  camera: scalar string [out,in]
+  width: scalar Int [out,in]
+  title: scalar string [out,in]
+Video as "clip", constructor()
+  id: scalar UUID (identity) [out,in]
+  seconds: scalar Long [out,in]
+  title: scalar string [out,in]
+Gallery as "Gallery", constructor()
+  id: scalar UUID (identity) [out,in]
+  items: list Media [out,in]
+  cover: scalar Option[Media] [out,in]
+  shapes: list Shape [out,in]
+  payments: list Payment [out,in]
+Data as "Data", immutable, constructor(data, links?)
+  data: plain Customer [out,in-on-create,ctor]
+  links: plain Vector[Link] [out,in-on-create,ctor]
+Page as "Page", constructor(items?, total?)
+  items: plain Vector[Person] [out,in,ctor]
+  total: plain Long [out,in,ctor]
+Order as "Order", constructor()
+  id: scalar UUID (identity) [out,in]
+  number: scalar string [out,in]
+  customer: scalar Option[Customer] [out,in]
+  lines: list OrderLine [out,in]
+  buyer: scalar Option[Customer] [out,in]
+  note: scalar string [out,in]
+OrderLine as "OrderLine", constructor()
+  id: scalar UUID (identity) [out,in]
+  quantity: scalar Int [out,in]
+  product: scalar Option[Product] [out,in]
+Member as "Member", constructor()
+  id: scalar UUID (identity) [out,in]
+  userId: scalar Long [out,in]
+  nickName: scalar string [out,in]
+  email: scalar string [out,in]
+  notes: list MemberNote [out,in]
+  version: scalar Long [out,in]
+Profile as "Profile", constructor(id?, name?, age?, contacts?, settings?, version?)
+  id: plain UUID (identity) [out,in,ctor]
+  name: plain string [out,in,ctor]
+  age: plain Int [out,in,ctor]
+  contacts: plain Vector[Contact] [out,in,ctor]
+  settings: plain Map[string, string] [out,in,ctor]
+  version: plain Long [out,in,ctor]
+ok   A-J7: @JsonProperty on a constructor var gives the JSON name e_mail
+ok   A-J7: @JsonId on a constructor var marks the identity
+ok   A-J7: @JsonIgnore on a constructor var excludes the member
+ok   Data[Customer].data has the form of Customer

@@ -1,0 +1,28 @@
+1 == 1.0: true hashes agree
+1 == 1.00e0: true hashes agree
+100 == 1e2: true hashes agree
+0 == -0: true hashes agree
+0 == 0.0e5: true hashes agree
+-0.0 == 0e-7: true hashes agree
+0.1 == 1e-1: true hashes agree
+1 == 2: false
+1 == -1: false
+1e400 == 10e399: true hashes agree
+1e400 == 1e401: false
+0.00012 == 1.2e-4: true hashes agree
+120 == 1.2E2: true hashes agree
+123456789012345678901234567890 == 1.2345678901234567890123456789e29: true hashes agree
+9007199254740993 == 9007199254740992: false
+1e9999999999 == 10e9999999998: true hashes agree
+1e9999999999 == 1e9999999998: false
+0.1 == 0.10000000000000001: false
+objects in another order: true; hashes agree: true; renders differ: true
+arrays in another order: false
+large objects in another order: true; hashes agree: true
+duplicates, same pairs reordered: true
+duplicates against last-wins object: false
+duplicate against distinct of the same size: false
+null and empty: false, false
+strings: true, false
+booleans: true, true
+lookup: get(a) Some(Num(1)), get(z) None, contains(b) true, keys a,b, apply(z) no field "z"

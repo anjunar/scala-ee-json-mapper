@@ -1,0 +1,29 @@
+lenient:
+  problem /name null-not-allowed: null for a property that is not optional
+  problem /vip type-mismatch: expected a boolean, found a string
+  problem /version type-mismatch: expected an integer (Long), found 1.5
+  note /tags null for a collection: cleared
+  note /unknown ignored (unknown-property): unknown is not a property of Customer
+  rounds 0, requests 0, empty true
+strict:
+  problem /name null-not-allowed: null for a property that is not optional
+  problem /vip type-mismatch: expected a boolean, found a string
+  problem /tags null-not-allowed: null for a collection
+  problem /unknown unknown-property: unknown is not a property of Customer
+  problem /version type-mismatch: expected an integer (Long), found 1.5
+  rounds 0, requests 0, empty true
+lenient, without the type errors:
+  note /tags null for a collection: cleared
+  note /unknown ignored (unknown-property): unknown is not a property of Customer
+  note /email ignored (bound): email is bound
+  note /label ignored (read-only): label is read-only
+  plan /tags list: ["a", "b"] -> []
+  rounds 0, requests 0, empty false
+strict, a read-only value equal to the current one:
+  rounds 0, requests 0, empty true
+another id at the root:
+  problem /id identity-mismatch: the document names another object than the target
+  rounds 0, requests 0, empty true
+an immutable root:
+  problem / read-only: Money is immutable: a merge has no place to put the rebuilt value; read creates one (6.6)
+  rounds 0, requests 0, empty true

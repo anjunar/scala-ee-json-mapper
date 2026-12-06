@@ -1,0 +1,20 @@
+default: Limits(256,512,true)
+arrays at depth 256: accepted (512 characters)
+arrays at depth 257: refused: nesting deeper than 256 at 1:257
+objects at depth 256: accepted (1532 characters)
+objects at depth 257: refused: nesting deeper than 256 at 1:1281
+scalar at depth 0 with maxDepth 1: accepted (1 characters)
+[1] with maxDepth 1: accepted (3 characters)
+[[1]] with maxDepth 1: refused: nesting deeper than 1 at 1:2
+arrays at depth 1000 with maxDepth 1000: accepted (2000 characters)
+512 digits: accepted (512 characters)
+513 digits: refused: a number longer than 512 characters at 1:1
+minus and 511 digits: accepted (512 characters)
+513 characters in an array: refused: a number longer than 512 characters at 1:2
+123 with maxNumberLength 3: accepted (3 characters)
+1.23 with maxNumberLength 3: refused: a number longer than 3 characters at 1:1
+1e9 with maxNumberLength 3: accepted (3 characters)
+duplicates accepted: {"a":1,"b":2,"a":3}; get(a) = Some(3); size 3
+duplicates in a large object: get(k5) = Some(99); get(k11) = Some(11); get(k12) = None
+maxDepth 0: IllegalArgumentException: requirement failed: maxDepth must be at least 1, not 0
+maxNumberLength 0: IllegalArgumentException: requirement failed: maxNumberLength must be at least 1, not 0

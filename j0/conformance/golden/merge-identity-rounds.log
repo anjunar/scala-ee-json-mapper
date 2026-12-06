@@ -1,0 +1,16 @@
+  round: OrderLine ..03ed held, OrderLine ..0bbb, Product ..03e9 (owner new)
+  round: Product ..03ea (owner new)
+  plan /lines list: [<OrderLine 03ec>, <OrderLine 03ed>] -> [<OrderLine 03ed>, <OrderLine 0bbb>, <OrderLine 03ef>]
+  plan /lines/0/quantity scalar: 1 -> 5
+  created <OrderLine 0bbb>
+  created <OrderLine 03ef>
+  rounds 2, requests 4, empty false
+after apply: {"id":"00000000-0000-0000-0000-0000000003eb","number":"A-1","customer":null,"lines":[{"id":"00000000-0000-0000-0000-0000000003ed","quantity":5,"product":null},{"id":"00000000-0000-0000-0000-000000000bbb","quantity":1,"product":{"id":"00000000-0000-0000-0000-0000000003ea","name":"ink","price":{"amount":0,"currency":"EUR"}}},{"id":"00000000-0000-0000-0000-0000000003ef","quantity":3,"product":{"id":"00000000-0000-0000-0000-0000000003e9","name":"pen","price":{"amount":0,"currency":"EUR"}}}],"buyer":null,"note":""}
+ok   l2 was merged in place
+ok   l1 left the list
+a refused reference, a duplicate identity, a type key on an identified element:
+  problem /lines/1 duplicate-identity: 00000000-0000-0000-0000-0000000003ed twice in one array
+  problem /lines/0/product reference-refused: the reference was refused
+  rounds 2, requests 2, empty true
+  round: OrderLine ..03ed held
+  round: Product ..270f

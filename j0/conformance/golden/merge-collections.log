@@ -1,0 +1,17 @@
+  plan /payments list: [<Card 03ea>] -> [<Card 03ea>, <Transfer 03eb>]
+  plan /shapes list: [Circle(Point(0, 0), 1)] -> [Circle(Point(0, 0), 1), NoShape()]
+  plan /payments/0/number scalar: "4111" -> "4222"
+  created <Transfer 03eb>
+  rounds 1, requests 1, empty false
+after apply: {"id":"00000000-0000-0000-0000-0000000003e9","items":[],"cover":null,"shapes":[{"@type":"Circle","center":{"x":0,"y":0},"radius":1},{"@type":"NoShape"}],"payments":[{"@type":"Card","id":"00000000-0000-0000-0000-0000000003ea","number":"4222","amount":{"amount":0,"currency":"EUR"}},{"@type":"Transfer","id":"00000000-0000-0000-0000-0000000003eb","iban":"DE01","amount":{"amount":0,"currency":"EUR"}}]}
+the identified card named as a Transfer:
+  problem /payments/0/@type type-change: an object does not change its class
+  rounds 0, requests 0, empty true
+embedded objects by position in a plain Vector of a browser model:
+  plan /contacts/0/value plain: "a@x" -> "b@x"
+  plan /contacts plain: [<Contact>, <Contact>] -> [<Contact>, <Contact>, <Contact>]
+  plan /settings plain: {} -> {theme: "dark"}
+  created <Contact>
+  rounds 0, requests 0, empty false
+ok   the first contact was merged in place
+after apply: {"id":"00000000-0000-0000-0000-0000000003ec","name":"Ada","age":0,"contacts":[{"kind":"mail","value":"b@x"},{"kind":"phone","value":"1"},{"kind":"fax","value":"2"}],"settings":{"theme":"dark"},"version":0}

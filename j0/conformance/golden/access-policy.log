@@ -1,0 +1,37 @@
+Entity.id: read everyone, write -
+Entity.version: read everyone, write -
+Member.email: read owner, write owner
+Member.nickName: read everyone, write owner
+Member.notes: read everyone, write owner
+Member.userId: read everyone, write -
+MemberNote.secret: read owner, write -
+MemberNote.text: read everyone, write owner
+owner of Member: userId
+alice reads: {"id":"00000000-0000-0000-0000-0000000003e9","userId":1,"nickName":"al","email":"alice@example.org","notes":[{"id":"00000000-0000-0000-0000-0000000003ea","text":"hello","secret":"pin 1234","version":0}],"version":0} (2 ObjectAccess)
+bob reads: {"id":"00000000-0000-0000-0000-0000000003e9","userId":1,"nickName":"al","notes":[{"id":"00000000-0000-0000-0000-0000000003ea","text":"hello","version":0}],"version":0} (2 ObjectAccess)
+root reads: {"id":"00000000-0000-0000-0000-0000000003e9","userId":1,"nickName":"al","email":"alice@example.org","notes":[{"id":"00000000-0000-0000-0000-0000000003ea","text":"hello","secret":"pin 1234","version":0}],"version":0} (2 ObjectAccess)
+bob merges:
+  note /email ignored (unknown-property): email is not a property of Member
+  note /notes/1/text ignored (denied): text may not be written
+  note /notes/0/secret ignored (unknown-property): secret is not a property of MemberNote
+  note /nickName ignored (denied): nickName may not be written
+  note /notes ignored (denied): notes may not be written
+  note /userId ignored (denied): userId may not be written
+  note /notes/0/text ignored (denied): text may not be written
+  note /notes/1 created and not placed: <MemberNote 03ed>
+  rounds 1, requests 1, empty true
+  3 ObjectAccess
+alice merges:
+  note /userId ignored (denied): userId may not be written
+  note /notes/0/secret ignored (denied): secret may not be written
+  plan /nickName scalar: "al" -> "x"
+  plan /email scalar: "alice@example.org" -> "bob@example.org"
+  plan /notes list: [<MemberNote 03ef>] -> [<MemberNote 03ef>, <MemberNote 03f0>]
+  plan /notes/0/text scalar: "hello" -> "changed"
+  created <MemberNote 03f0>
+  rounds 1, requests 1, empty false
+  3 ObjectAccess
+bob, strict: what bob may not read is unknown to him (9.2, refinement 2)
+  problem /email unknown-property: email is not a property of Member
+  rounds 0, requests 0, empty true
+ok   the mapper never saw an owner: the bridge carried it

@@ -1,0 +1,14 @@
+{"a":1,"a":2} -> duplicate key "a" at 1:8
+[1,2,] -> unexpected character ']' at 1:6
+[01] -> expected ',' or ']' at 1:3
+{'a':1} -> expected a string as the key at 1:2
+"\ud800" -> a lone surrogate at 1:2
+[[[[[[[[[[[[[[[[[[[[...514 chars -> nesting deeper than 256 at 1:257
+11111111111111111111...600 chars -> a number longer than 512 characters at 1:1
+[1] x -> unexpected text after the value at 1:5
+"a\u0001b" -> a control character in a string at 1:3
+NaN -> unexpected character 'N' at 1:1
+[1,| 2,| x] -> unexpected character 'x' at 3:2
+ -> unexpected end of input at 1:1
+ok   depth 256 is accepted
+ok   duplicate keys can be allowed

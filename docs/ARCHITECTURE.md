@@ -1,0 +1,1918 @@
+# Scala EE JSON Mapper — Architecture Document
+
+| | |
+|---|---|
+| Status | Draft 0.3: phase J1 is done: `scala-ee-json` is implemented and verified on all targets (`docs/j1/report.md`, E-J4), which settles the shapes of 5.1 and revises 5.1 to 5.4 in details. Draft 0.2: draft 0.1 revised with the results of the proof of concept J0 (21.1), which the owner started on 2026-12-06; its report is `docs/j0/report.md` (E-J3). J0 is throwaway code; the mapper itself is not implemented yet, and nothing in this document is decided by the owner beyond his request (marked **[R]**) and what the sibling documents have already fixed (marked **[D]** with the citation). Everything this document adds is a proposal **[P]** until the owner accepts it. Three decisions that shape the design are the owner's and open: bidirectional relations (Q-J1), the successor of the entity graph (Q-J2) and the order of work with the Property Policy (Q-J3). The document does not settle them: each is written as a question with its options, a recommendation and what depends on it (20.3), and the sections that depend on one say so. Draft 0.1 ran no experiment of its own and rested on readings of source, on the survey of 2026-12-05 (`docs/MATERIAL.md`, E-J1), on text counts (E-J2) and on the siblings' evidence, cited by their ids. Draft 0.2 adds J0's measurements: seven of the nine assumptions that name J0 are verified, A-J6 is refuted and A-J11 partly verified (20.2), and J0's findings F-J1 to F-J14 changed the sections listed in Appendix C. |
+| Project | Scala EE JSON Mapper, a member of the Scala EE family; directory and build name `scala-ee-json-mapper`, organisation `com.anjunar`; root packages `com.anjunar.scalaee.json` (the JSON layer) and `com.anjunar.scalaee.json.mapper` (the mapper), artifacts `scala-ee-json` and `scala-ee-json-mapper-*` (proposed, Q-J13) |
+| Date | 2026-12-06 |
+| Responds to | The owner's request of 2026-12-05 (cited as "request"): *"So wir brauchen als nächstes den scala-ee-json-mapper. Wir haben extra für SQL und die Property Policy scala-ee-property erweitert. Also über die Properties soll die Property Policy laufen. Bis jetzt […] haben wir ein extra Meta-Model in anjunar Stack und wir haben den Hibernate Entity Graph, der den json-mapper steuert. […] Was wir im neuen scala-ee-json-mapper nicht mehr brauchen ist die JPA Abhängigkeit zum setzen von Bidirektionalen Relationen im Entity Graph. Das wird das Property Framework übernehmen die Arbeit. […] Den Konzeptionell brauchen wir genau so etwas nochmal. Das ganze soll natürlich einmal im Backend laufen, da brauchen wir die Policy und einmal im Frontend laufen, da brauchen wir die Policy nicht (bin mir aber nicht sicher). Der Mapper macht auch die Validierung mit scala-ee-validation dann. Wenn noch etwas fehlt müssen wir das Validation Framework erweitern, wie auch alle anderen Frameworks, falls was hochkommen sollte."* |
+| Builds on | Scala EE Property, draft 0.19 ("Prop.", cited by section; above all 12.4, 13 and 23); Scala EE Validation, draft 0.15 ("Val."; 6.1, 7.2, 7.3, 9.5) and its core's source; Scala EE Reflection 1.0, revision 15 ("Refl.") and its `api` sources; Scala EE CDI, draft 0.37 ("CDI"); the ORM drafts, both undecided: draft 0.2 of 2026-12-03 ("ORM") and draft 0.1 ("ORM 0.1"). The systems it replaces, read on 2026-12-05: `json-mapper` 1.2.0 (`cb3382d`, "the old mapper"), its use in `anjunar-stack` (`38b80ce8`, "the application") and the frontend mapper `scalajs-ui-json` of `scalajs-ui` 1.1.7 (`bd67654`) |
+| Scope | The JSON layer, the binding of classes to JSON, views, serialisation, deserialisation into existing objects, validation, access control, change tracking for clients, schema export, the error model, the modules and the public API, the integration with Property, Validation, Reflection, CDI, the Property Policy and the ORM, the platforms, the decisions, risks and questions, and the roadmap |
+| Not in scope | An implementation; the Property Policy, the ORM and the REST and MCP glue of the application themselves (only where they meet the mapper); the migration of `scalajs-ui` to Scala EE Property |
+
+## How to read this document
+
+Every non-trivial statement carries one of these markers, as in the Reflection, CDI, Property and Validation documents. Section 20 collects the risks, assumptions and questions.
+
+| Marker | Meaning |
+|---|---|
+| **[R]** | Requirement: the owner's request, or a rule of the family. |
+| **[D]** | Decided elsewhere: a decision recorded in a sibling document, cited. This document decides nothing itself. |
+| **[P]** | Proposal of this document. It becomes a decision when the owner accepts it; the larger ones have a decision record (ADR-J*nn*, section 19), all in the state *Proposed*. Later sections build on proposals as working assumptions. |
+| **[V]** | Verified. Either this project's evidence (Appendix A: `E-J1` is the survey of `docs/MATERIAL.md`, `E-J2` the text counts in `docs/evidence/E-J2-usage-counts.txt`, `E-J3` the proof of concept J0 in `docs/j0/report.md` and `docs/j0/evidence/`, whose findings are cited as F-J*n*), or a sibling's evidence, cited by its id (`E-P…` Property, `E-V…` Validation, `E-O…` ORM). |
+| **(src)** | Read in source code on 2026-12-05 or 2026-12-06; **(doc)** read in a sibling document. A reading is not an experiment. |
+| **[A]** | Assumption: designed for, not yet verified. Each names the phase that verifies it (20.2). |
+| **[Q-Jn]** | Question for the owner, with options and a recommendation (20.3). |
+| **[E]** | Experimental: may ship behind an explicit opt-in, may be removed. |
+| **[U]** | Explicitly unsupported in 1.0. |
+
+Identifiers carry the letter J for this project: ADR-J*nn*, Q-J*n*, A-J*n*, R-J*n* (risks), E-J*n* (evidence), B-J*n* (budgets), XR-J*n* (requirements on the sibling projects), RR-J*n* (requirements on Reflection). `G1` to `G12` are the gaps of the survey (`docs/MATERIAL.md`, section 5); section 2.6 says where each went.
+
+**Names used throughout.** Quotations from the request are given in translation; the original is in the header. A *document* is a JSON value that is read or written. A *model* is an object of a class that Scala EE Reflection describes. A *logical property* is what the Property Framework's resolution engine makes of a member (Prop. 12.4): a holder `val name = Property("")` is the logical property `name` of type `String`; a plain `var` is a logical property too. A *binding* is what the mapper derives from a class: which logical properties are part of documents, under which names and in which JSON form. A *view* selects properties of a graph for one use. *Access control* answers whether the current caller may read or write a property; the *Property Policy* is the future module that implements it (Prop. 23.5). An *identified* class has an identity property (an `id`); an *embedded* one has none. Reflection's member descriptor `com.anjunar.scalaee.reflection.Property[T, V]` is written `MemberProperty` wherever the Property Framework's `Property[T]` could be meant (Prop. 12.6).
+
+## Contents
+
+1. [Executive summary](#1-executive-summary)
+2. [Starting point](#2-starting-point)
+3. [Goals and non-goals](#3-goals-and-non-goals)
+4. [Module architecture](#4-module-architecture)
+5. [The JSON layer](#5-the-json-layer)
+6. [Binding](#6-binding)
+7. [Views](#7-views)
+8. [Serialisation](#8-serialisation)
+9. [Deserialisation](#9-deserialisation)
+10. [Validation](#10-validation)
+11. [Access control](#11-access-control)
+12. [Change tracking for clients](#12-change-tracking-for-clients)
+13. [Schema export and the client's meta-model](#13-schema-export-and-the-clients-meta-model)
+14. [Errors and results](#14-errors-and-results)
+15. [Public API](#15-public-api)
+16. [Integration](#16-integration)
+17. [Platforms](#17-platforms)
+18. [Performance and budgets](#18-performance-and-budgets)
+19. [Decision records](#19-decision-records)
+20. [Risks, assumptions and open questions](#20-risks-assumptions-and-open-questions)
+21. [Roadmap and acceptance criteria](#21-roadmap-and-acceptance-criteria)
+
+Appendices: [A — Evidence](#appendix-a--evidence), [B — Sources](#appendix-b--sources), [C — Change log](#appendix-c--change-log)
+
+---
+
+## 1. Executive summary
+
+Scala EE JSON Mapper is the successor of `json-mapper` 1.2.0. The owner asked for the same thing again, conceptually **[R]**: a mapper that writes object graphs as JSON and merges JSON into existing objects, keeping their identity, in two phases, with all errors collected. What changes is what it stands on:
+
+| The old mapper | The new mapper |
+|---|---|
+| Binds through `scala-universe` (run-time reflection, `setAccessible`) and `scala-reflect`; JVM only | Binds through Scala EE Reflection and the Property Framework's resolution engine; the JVM, a native image and Scala.js from one source **[R]** |
+| Members opt in with `@JsonbProperty`; a schema class per entity restates them (139 companions) | The class is the schema: its public logical properties are bound; nothing is restated **[P]** (6.2) |
+| A rule class per schema property decides visibility and writability | The Property Policy decides, asked through an SPI of the mapper **[R]** (11) |
+| A JPA entity graph says which properties and how deep (230 uses on REST methods) | A view: a set of canonical property paths **[P]** (7); whether one object should serve the ORM's loading as well is the owner's decision (Q-J2) |
+| Sets the other side of JPA relations itself (`mappedBy`) | No relation code and no JPA **[R]**; who keeps both sides of a relation consistent, if anyone, is the owner's decision (Q-J1) |
+| `validateValue` per property, no cross-property rules | Scala EE Validation's `validateChanges`: the objects as they would be after the write **[R]** **[D]** (Val. 9.5), for every object the document writes into **[P]** (10) |
+| Setters fire for unchanged values; collections are cleared and refilled | Phase 2 is one `Property.batch`; equal values change nothing; collections are reconciled and written by one `setAll` **[D]** (Prop. 13.3, 13.5) |
+| A second mapper in the frontend (`scalajs-ui-json`, 1,464 lines) with other rules | The same mapper in the browser, without the policy **[R]** (12, 17) |
+
+**What the foundations already fix.** The mapper's side of two contracts is written down in the sibling documents, and this document starts from them instead of restating them:
+
+* Property 13 **[D]**: two phases with one batch around the second; the mapper writes *into* holders and never replaces, unbinds or downcasts one; collections are matched by the mapper's policy and written by one `setAll`; nested objects are merged or replaced. The table of 13.4 (missing, read-only, bound, `null`, wrong type, non-public) is left to the mapper as recommended defaults; section 9.2 adopts it.
+* Property 23.5 and 23.7: the Property Policy is a module of its own above the engine **[D]** (Q-P52). As proposed there **(doc)**, it keys its rules by one-step paths per type, and the mapper walks models, asks the policy with the type it is at, and reports error positions as a canonical path plus indices.
+* Validation 9.5 **[D]**: the mapper depends on Validation's core, calls `validateChanges` in phase 1, supplies JSON names for violation paths and owns the JSON Schema mapping.
+
+Both contracts were prototyped on the real engine: a two-phase JSON merge with id matching, a lenient and a strict policy and nine collected errors **[V]** (E-P39, E-P40), and a policy over canonical paths with inherited rules, a recursive reference and an owner rule **[V]** (E-P64). The JSON pilot led to one change in the core, the minimal diff of `setAll` (Q-P41), which is built; the policy pilot needed none **(doc)**.
+
+**What this document proposes [P].**
+
+1. **A JSON layer of its own** (`scala-ee-json`): an immutable tree, a reader and a writer, with no dependency, the same on every platform, numbers kept as written. On Scala.js a seam leads to `JSON.parse` (5).
+2. **Bindings derived from the class** (6): every public logical property that is state (a holder, a `val`, a `var`) is bound; computed plain members opt in; a handful of Scala annotations name, exclude and mark. Subtypes come from Reflection's registry (sealed children, `subtypesOf`), with the key `@type`. Objects are created through Reflection's constructor dispatcher, with defaults; immutable values are rebuilt, mutable models are merged.
+3. **Views** (7): a view is a set of canonical paths, compiled once into a tree that the mapper walks beside the data. It selects; it never permits.
+4. **Deserialisation in two phases with a prepared change** (9): phase 1 decodes, resolves identities, creates new objects, plans writes and validates, and changes no existing object; phase 2 writes the plan in one batch. `PreparedChange[T]` is phase 1's result as a value, applied at most once, as today.
+5. **One resolver for every identity the document names** (9.4): the successor of `EntityLoader`, asked in bulk, deciding per identity whether it is an existing object, a new one or refused. It is the application's authorisation boundary, as today.
+6. **Validation of every object the document writes into** (10): a changed object by its changes, a created object whole, each without cascading. This covers what the old mapper covered and adds cross-property constraints. Validation's public API already allows the calls without cascading (J0); the approach revises the wording of Val. 9.5, which is why it is a question for the owner (Q-J11). It lives in a module of its own, so that a browser without constraints carries no Validation (4.1).
+7. **Access control as an SPI** (11) with a permit-all implementation. The Property Policy implements it through a bridge module; the browser runs without it.
+8. **Change tracking by a baseline document** (12): the frontend mapper's "send what changed" worked on the old properties' dirty flag, which Scala EE Property does not have **[D]** (Prop. 6.7, Q-P18). The mapper compares a model with the document it was last read from or written to.
+9. **An immutable, shareable mapper** (15): built once; what belongs to a request (the caller, the resolver) comes through CDI or a cheap derived mapper.
+
+**What is missing in the family** (2.5, 20.4). The Property Policy does not exist beyond its pilot. Property has no notion of a relation's other side, so "the Property Framework takes over" is not true today. Validation cascades along `@Valid`; a validator that does not cascade is built with a `TraversalPolicy` of the application, which J0 found sufficient (10.3). The ORM is two undecided drafts, which differ in how references, identity and loading look. None of these blocks the first phases of the mapper; each is named with the phase that needs it.
+
+**The three decisions that are the owner's** (20.3). The document describes the mapper so that it works under every answer, and marks what an answer changes:
+
+| | Question | Recommendation | Mainly affects |
+|---|---|---|---|
+| Q-J1 | Who keeps both sides of a bidirectional relation consistent, now that the mapper does not? | Model without inverse members, as ORM draft 0.2 proposes; add a small owner back-reference in Property only where navigation from child to parent is needed | Property, the ORM's model, 8.5, 9.6, the migration of 44 `mappedBy` relations |
+| Q-J2 | What replaces the entity graph, which today steers both loading and JSON? | Canonical paths are the shared currency: the mapper has its view, the ORM its fetch plan, and the ORM's integration derives a view from a plan where one object should do both | 7, 16.4, 230 `@EntityGraph` uses |
+| Q-J3 | Is the Property Policy designed and built first, together with the mapper, or in parallel? | In turn, in two projects: the mapper fixes only the SPI it asks (11); the policy's architecture is written next, on paper; the mapper's phases J1 to J4 do not need the policy; the bridge and the API freeze do | 11, 13.3, 21, the backend's go-live |
+
+**What J0 showed** (21.1, E-J3). The proof of concept met its four exit criteria: 18 scenarios give byte-identical logs on HotSpot, in a native image without metadata files and on Node.js; validation per object reports what one call on the root misses; the pilot policy's owner rule passes through the access SPI; and `write` of a page of 50 posts takes 0.6 times the old mapper's time. It refuted one assumption: a browser keeps Validation's validators once the mapper reads annotations (A-J6, 4.1). Its other findings change the number formatter (17), the seam's recommendation (5.4), the access SPI for new objects (11.1), the rules for created objects and equal values (9.2, 9.3), identity in hierarchies (6.8) and the tracking difference (12.3).
+
+**The largest risks** (20.1): the policy and the ORM do not exist, so two of the mapper's four integration surfaces are designed against drafts and a pilot (R-J1, R-J2); opt-out binding exposes members when a mapper runs without access control (R-J6); and a prepared change can go stale between its two phases (R-J4).
+
+---
+
+## 2. Starting point
+
+The survey of 2026-12-05 is in `docs/MATERIAL.md` (E-J1). This section keeps what the design needs from it.
+
+### 2.1 The old mapper
+
+`json-mapper` 1.2.0 **(src)**: Scala 3.3, JVM only, 3,922 lines in two modules **[V]** (E-J2). `json-mapper-core` knows no persistence; `json-mapper` adds JPA and Hibernate. It has its own JSON tree, parser and generator.
+
+* **API.** `JsonMapper(validator, loader, inject)`, built per request, with `serialize(instance, resolvedClass, graph, projection)`, `deserialize(json, instance, resolvedClass, graph)`, `prepare(json, entity, resolvedClass, graph): PreparedChange[T]` and `JsonMapper.schema(...)`. A `MappingRun` holds the state of one call.
+* **Four layers decide per property what is read and written:**
+
+  | Layer | What it is |
+  |---|---|
+  | Membership | Members annotated `@JsonbProperty` |
+  | Schema | A companion `SchemaProvider[S]` names a `BeanSchema[T]` or `EntitySchema[T]`; only properties registered there are mapped |
+  | Rule | Per schema property a `VisibilityRule[E]` class with `isVisible(instance, property)` and `isWriteable(instance, property)`; the default is visible and not writable; instances come from an injector per run |
+  | Entity graph | A JPA `EntityGraph` limits the properties of entity types, recursively through subgraphs. An attribute node without a subgraph does not filter below it. `@JsonbGraphProperty(transitive = true)` and `links` bypass the graph. On input the graph limits only stored entities (`version > -1`); a new entity is written as a whole |
+
+* **Serialisation** omits `null`, `""`, empty collections and `false`, unless a projection marks the property `required`. Subtypes carry the key `@type` (`@JsonbTypeInfo`, `@JsonbSubtype`). `@UseConverter` gives a property a string form of its own.
+* **Deserialisation merges into existing objects.** A missing key leaves the value untouched. A nested object of an entity type with an `id` is loaded through `EntityLoader.load(id: UUID, clazz)`, which is the application's authorisation boundary: even an unchanged id goes through it, and `null` rejects the id. Collection elements with an `id` are loaded, those without are created; existing elements are not matched, the collection is cleared and refilled. Each value is validated with Jakarta's `validateValue` before its write is recorded. Phase 1 reads, resolves, validates and records write closures; phase 2 runs them only if the whole document had no error. Errors are collected with paths such as `["tags", 0, "label"]` and thrown together.
+* **Bidirectional JPA relations.** After writing a relation the mapper reads `@OneToOne`, `@OneToMany(mappedBy)`, `@ManyToOne` and `@ManyToMany(mappedBy)` and sets the other side; on replacing a to-one it disconnects the previous target's other side. This is the JPA dependency the request removes.
+* **Contracts.** `PreparedChange[T]` defers phase 2 until the application has checked its preconditions and applies at most once. `JsonPatch[T]` is a typed partial document that is bound without loading anything. `Projection[E]` is a typed selection of schema properties, for output and as a write whitelist. `JsonSchemaDerivation` exports JSON Schema from the class and its Jakarta constraints.
+* **Known weaknesses** (Prop. 2.3; the mapper's own review of 2026-10-24): setters fire for unchanged values, there is no change event and no batch, `null` for a collection throws `NullPointerException`, collections are cleared and refilled, a `Property` member would be treated as a bean, and schema classes restate every member.
+
+### 2.2 How the application uses it
+
+Text counts in `anjunar-stack` **[V]** (E-J2); they are approximate.
+
+| Use | Count |
+|---|---|
+| `@JsonbProperty` on members | 1,440 |
+| `SchemaProvider[...]` companions, each with a schema class | 139 |
+| `VisibilityRule` implementations | 19 |
+| `@EntityGraph("…")` on REST methods | 230 |
+| Named entity graphs, with subgraphs | 83 (38 as `@NamedEntityGraph`, 45 inside `@NamedEntityGraphs`), 73 subgraphs |
+| `PreparedChange[...]` | 174 |
+| Classes that extend `DTO` | 178 |
+| `@JsonbSubtype` | 47 |
+| `@JsonbGraphProperty` | 21 |
+| `JsonMapper.schema(...)`, for MCP tool schemas | 21 |
+| `@UseConverter` | 5 |
+| `JsonPatch[...]` | 4 |
+| `@JsonbAnyProperty` | 0 |
+| `mappedBy` | 44 |
+| `@OneToMany`, `@ManyToOne`, `@OneToOne`, `@ManyToMany` | 45, 156, 11, 6 |
+| `@Valid` | 32 |
+
+What stands around the mapper **(src)**:
+
+* **The REST glue.** `MapperMessageBodyReader` and `MapperMessageBodyWriter` handle every `DTO`, collection and map; the graph comes from the resource method's `@EntityGraph` name. `PreparedChangeMessageBodyReader` turns a body into a `PreparedChange[E]` against a new instance, a parameter converter does it for a path id (load, then prepare), and the process layer calls `applyChanges()` after its preconditions.
+* **Optimistic locking** is the application's, on top of the mapper (`EntityChanges`): it reads the `version` the client sent, compares it (409 on conflict), locks with `PESSIMISTIC_FORCE_INCREMENT` and then prepares. Its loader is `EntityManager.find` plus a `ReferenceAccess` bean (`canReference(entity)`, 403).
+* **The meta-model.** `AbstractEntitySchema[E]` declares the inherited members once (`id`, `version`, `links`, `modified`, `created`); every entity has a schema class that restates each mapped member with its rule. The schema properties double as JPA metamodel attributes for Criteria queries and the search framework (Prop. 23.6).
+* **The rules.** Administrator and operator rules, "written only while new" (`AdministratorCreateRule`, `version == -1`), and the owner rule `ManagedRule`: the owner reads and writes, others read according to per-user visibility settings.
+* **The client's meta-model.** `SchemaHateoas.enhance(entity, schema)` sends, with the data, per property its name, type, nested schema and `$links`, which tell the UI what the caller may do.
+
+**The entity graph does two jobs at once.** It tells Hibernate what to fetch, and it tells the mapper what to emit and accept. `BlogPost` declares `BlogPost.list` and `BlogPost.full` with subgraphs for its author, cover image, tags and series; the controller names `BlogPost.full` on read, create, update and delete.
+
+### 2.3 The frontend mapper
+
+`scalajs-ui-json` **(src)**: 1,464 lines of Scala.js **[V]** (E-J2), a second mapper with rules of its own.
+
+* It works on `js.Dynamic` and **always creates new instances**: it does not merge into an existing model.
+* Its annotations are `JsonId`, `JsonIgnore(serializable, deserializable)`, `JsonProperty(value, model)`, `JsonSubType`, `JsonSubTypes` and `JsonType`; the type key is `@type`; a map property can be inlined into its object; a member can hold raw JSON.
+* Parameterless methods are part of the document unless ignored (`@JsonIgnore() def authorName`).
+* **It sends changed properties only.** `serialize(model)` writes an id whenever its holder's value is not `null`, and another property when the old property's `isDirty` says so, or when something below it is dirty. The application's HTTP layer then adds the expected `version` and removes blank `id` and `@id` strings from the payload (`HttpJson.omitEmptyIds`). Scala EE Property has no dirty flag **[D]** (Prop. 6.7, Q-P18): "each records its own baseline from change events or a snapshot".
+* It has no policy, no validation and no graph. The server's rules and `$links` decide what the UI offers.
+
+In the application 334 files import it; they carry 113 `JsonId`, 185 `JsonIgnore` and 83 `JsonProperty` annotations, call the mapper in 231 places and use the old holders in about 2,100 places **[V]** (E-J2). The models are classes with constructor `var`s with defaults, `Option`, `Seq` and holders side by side:
+
+```scala
+final class BlogComment(
+  @(JsonId @field)() var id: String = "",
+  var user: Option[User] = None,
+  var comments: Seq[BlogCommentReply] = Nil,
+  @(JsonProperty @field)("$links") var links: Seq[RestLink] = Nil
+)
+```
+
+`scalajs-ui` is to move to Scala EE Property (Prop. 2.2); that migration is its own project. The ORM's draft 0.2 goes further: its `api` module links in the browser, so that "the same class serves both" (ORM 10.2).
+
+### 2.4 What the sibling projects fix
+
+| Fact | Source |
+|---|---|
+| Holders `Property`, `ListProperty`, `SetProperty`, `MapProperty`; `setAll` with a minimal diff; `Property.batch` with one coalesced notification per property **[D]** | Prop. 4, 7.4, 11 |
+| The resolution engine: `PropertyResolver`, a cached `PropertyModel` per class and applied type, logical properties `Scalar`, `ListOf`, `SetOf`, `MapOf` and `Plain`, with `isWritable`, `isBound`, `visibility`, `annotations` and the logical types **[D]** | Prop. 12.4 |
+| Canonical paths `PropertyPath[E, V]` from selectors (`_.addresses.each.city`), `PropertyPath.all`, composition, resolution in about 10 to 35 ns when cached **[D]** **[V]** | Prop. 23.3, 23.8, E-P63 |
+| The mapper's contract with Property: two phases, one batch, `setAll`, identity kept, what the mapper must not do **[D]**; the cases of 13.4 as recommended defaults, the mapper's decision | Prop. 13 |
+| No dirty flag, no default value, no annotation in the core **[D]** | Prop. 6.7, 12.5, ADR-P11 |
+| The Property Policy is a module of its own above the engine, asked by the mapper, forms and API layers **[D]**. Proposed there and built in its pilot **(doc)** **[V]**: rules per type by one-step paths, inherited through `baseTypes`; the owner passed down the walk | Prop. 23.5, Q-P52, E-P64 |
+| `validateChanges(value, changes, scope, groups*)` with `Change.Set` and `Change.Merge` and the scopes `Affected` and `All`: the object as it would be after the write, cross-property constraints included **[D]** **[V]** | Val. 6.1, E-V21 |
+| Violation paths as plain sequences, `segments` such as `Vector("addresses", 1, "zip")`; a `PropertyNameProvider` gives external names; the JSON form of a violation is produced by the mapper **[D]** | Val. 7.2, 7.3 |
+| The mapper reads `constraintsOf[T]` for JSON Schema and owns the mapping **[D]**; a table of constraints is proposed there **(doc)** | Val. 9.5, XR-V3 |
+| `PropertyValueAccess` reads holders as logical values for constraints; `Validator` and `ValidatorFactory` are CDI beans, with the factory's SPIs picked up as beans **[D]** (built) | Val. 9.3, 9.4 |
+| Described classes with constructors, defaults, properties, annotations, sealed children, enums; `subtypesOf`, `annotatedWith`, `ofInstance`; no run-time reflection, no bytecode generation; the JVM, a native image, Scala.js **[D]** | Refl. 7, 9.4 |
+| CDI 1.0: extensions, synthetic beans, request scope, generated client proxies **[D]** | CDI |
+
+### 2.5 What is missing in the family
+
+1. **The Property Policy does not exist.** There is a pilot of 193 lines (E-P64) and the frame of Prop. 23.5. Its rule model, how a rule reaches the caller, what "only while new" and per-user visibility become, its default for a type without rules, its name and its platforms are undesigned (Q-J3, XR-J5).
+2. **Property has no notion of a relation's other side.** `bindBidirectional` keeps the *values* of two properties equal (Prop. 9.2); it does not relate `post.author` to `user.posts`. Nothing in Property 1.0 or its document sets the other side of a relation **(doc)**. The request expects it ("Das wird das Property Framework übernehmen die Arbeit") (Q-J1).
+3. **Validation cascades only along `@Valid`** **(src)** (`Engine.visit`, level 3). A nested object that the document changes, under a property without `@Valid`, is not validated by a call on the root; and a call per object would cascade where `@Valid` is written. Draft 0.1 read this as "no call without cascading" and asked for one; J0 found that a factory built with a `TraversalPolicy` that never cascades gives exactly that, with public API (10.3, XR-J1).
+4. **The ORM is two undecided drafts** with eleven open questions (ORM 14). They differ where the mapper meets them:
+
+   | | Draft 0.1 | Draft 0.2 |
+   |---|---|---|
+   | References | Relation handles, loaded explicitly | `Ref[T]` values: empty, an id, or an id with its loaded target |
+   | The other side of a relation | Navigational; each relationship declares its writing side | "There are no inverse members" (3.1, rule 3) |
+   | Writing | `merge` of a graph, or a sparse command: "expected version plus explicitly changed fields and relation operations" | `save` writes the difference to the snapshot the entity carries |
+   | Loading shape | — | Fetch plans; "the plan can shape JSON as well" (4.2) |
+   | Identity | Application-generated UUIDv7 preferred | UUIDv7 assigned at construction, in the browser too |
+   | Node.js | `Future` at the I/O boundaries | Direct style through WebAssembly and JSPI, or a `Future` facade (Q-O5) |
+
+5. **`scalajs-ui` is not on Scala EE Property yet.** The mapper can serve the browser only after that move, or on models that use plain members.
+
+### 2.6 Where the survey's gaps went
+
+| Gap (`docs/MATERIAL.md`, 5) | In this document |
+|---|---|
+| G1 Bidirectional relations | Q-J1 (20.3.1); the mapper has no relation code in any answer (9.6) |
+| G2 The entity graph's successor | Views (7), Q-J2 (20.3.2) |
+| G3 The policy module is missing | The SPI of 11; Q-J3 (20.3.3), XR-J5 |
+| G4 The `Change` tree has no element-level merges | Not needed with validation per object (10.2); what is needed instead is XR-J1 |
+| G5 `PropertyNameProvider` takes a property name only | Closed: owner class and property name are enough, because JSON names are per class (6.3, 10.4) |
+| G6 Mapping annotations | Own Scala annotations in the mapper (6.9, Q-J9) |
+| G7 Identity and loading | 6.8, the resolver of 9.4, XR-J4 |
+| G8 Optimistic locking, sparse commands | `version` is an ordinary property; the planned changes are a value (9.7); Q-J6 |
+| G9 The client's meta-model | 13.3, designed with the policy |
+| G10 The frontend mapper, changed properties | 12, 16.6 |
+| G11 JSON text | `scala-ee-json` (5), Q-J12 |
+| G12 Plain JPA entities | Q-J5 (16.7) |
+
+### 2.7 The request, challenged
+
+1. **"Conceptually the same again."** Agreed, and section 3.1 lists what is kept. Seven behaviours change on purpose; each is a proposal, and Q-J7 asks which of them existing clients can take: binding without `@JsonbProperty` (6.2), validation of changes instead of single values (10), reconciled collections (9.5), a resolver that can also answer "new" (9.4), values written that the old mapper omitted (8.2), a view that also limits new objects (7.2), and rules that may make ignored input an error (9.2).
+2. **"The Property Framework takes over bidirectional relations."** It cannot today (2.5). The mapper's part of the request holds either way: it has no relation code and no JPA. What replaces the old behaviour is a decision about the model, not about the mapper (Q-J1).
+3. **"The entity graph is replaced."** The graph did two jobs (2.2). The mapper needs a successor for one of them, selection; whether the same object also drives loading is a question to the ORM as much as to the mapper (Q-J2).
+4. **"In the frontend we do not need the policy (not sure)."** The browser does not need to *evaluate* a policy: the server has already filtered what it sends and checks what it receives. The browser does need to *know* what the caller may change, to offer or disable a field; today `$links` and the schema sent with the data say so. That knowledge is data the server sends, not a policy that runs in the browser (11.4, 13.3, Q-J4).
+5. **"The mapper does the validation."** Yes, with one finding: Validation follows `@Valid`, the old mapper validated every bean it wrote into. To keep that coverage the mapper's walk of the document must be the cascade (10), which needs a small addition to Validation, as the request foresees.
+
+---
+
+## 3. Goals and non-goals
+
+### 3.1 Requirements
+
+| # | Requirement **[R]** | Source |
+|---|---|---|
+| 1 | Conceptually the old mapper again: serialise; merge into existing objects with identity kept; references by id through an authorising loader; a two-phase write with all errors collected and their paths; subtypes, converters, projections, JSON Schema export, typed partial documents | request; the old mapper |
+| 2 | Works on Scala EE Property models through the resolution engine, holders and plain members alike, and writes as Prop. 13 fixes it | request; Prop. 13 |
+| 3 | Access is decided by the Property Policy over the properties, not by schema classes and rule classes | request; Prop. 23.5 |
+| 4 | No JPA dependency; setting the other side of a relation is not the mapper's work | request |
+| 5 | No Hibernate entity graph; what the graph did for the mapper comes from elsewhere | request |
+| 6 | Validates with Scala EE Validation; what is missing there is added there | request; Val. 9.5 |
+| 7 | Runs in the backend with the policy and in the frontend, where the policy is perhaps not needed | request |
+| 8 | A gap in a family framework is closed in that framework, not worked around in the mapper | request |
+| 9 | The family's rules: Scala 3.9 LTS and Scala Next, sbt 2, a `projectMatrix` with rows for the JVM and Scala.js, described classes instead of run-time reflection, no bytecode generation, only Scala annotations, native image first, the smallest coherent foundation, MIT | family |
+
+What "conceptually the same" means, concept by concept **[P]**:
+
+| Old | New | |
+|---|---|---|
+| `serialize` | `write` (8) | kept |
+| `deserialize` into an instance | `merge` (9) | kept |
+| `prepare`, `PreparedChange.applyChanges()` | `prepare`, `PreparedChange.apply()` (9.7) | kept |
+| `EntityLoader.load(id, class)` | `EntityResolver`, asked in bulk, which may also answer "new" (9.4) | kept as the authorisation boundary, widened |
+| `ErrorRequest(path, message)`, thrown together | `Problem(path, code, message, …)`, collected in `Problems` (14) | kept, with a code |
+| `@JsonbProperty` on every member | bound by default; `@JsonProperty` to name or to opt in (6.2, 6.9) | changed |
+| `SchemaProvider`, `BeanSchema`, `EntitySchema`, schema properties | nothing: the class and its logical properties (6.1); queries name members by canonical paths (Prop. 23.6) | dropped |
+| `VisibilityRule` classes per property | `AccessControl`, implemented by the Property Policy (11) | moved out |
+| JPA `EntityGraph` and subgraphs | `View[E]` (7) | replaced |
+| `@JsonbGraphProperty(transitive = true)`, the hard-wired `links` | `@JsonAlways` (6.9) | kept, generalised |
+| `@JsonbTypeInfo`, `@JsonbSubtype` lists | subtypes from Reflection's registry, key `@type`, `@JsonTypeName` for an alias (6.7) | kept, without the lists |
+| `@UseConverter(classOf[C])` | `JsonCodec[T]`, per type or `@JsonWith` per property (6.5) | kept, not only strings |
+| `@JsonbAnyProperty` | `@JsonInline` (6.9) | kept; the frontend uses it |
+| `Projection[E]` | `View[E]` (7) | merged into views |
+| `JsonPatch[T]` | `Patch[T]` (9.8) | kept |
+| `JsonSchema`, `JsonSchemaDerivation` | `schema[T]` (13.1) | kept, from Validation's metadata |
+| Setting the other side of JPA relations | nothing (9.6, Q-J1) | dropped |
+| Markers `DTO`, `EntityProvider`; `id: UUID` | none; identity by `@JsonId` or registration, of any scalar type (6.8) | generalised |
+| The frontend's dirty properties | a baseline document (12) | replaced |
+
+### 3.2 Goals
+
+1. **One mapper for the server and the browser**, with the same documents from the same model on every platform.
+2. **Nothing restated.** No schema class, no rule class, no list of subtypes, no member annotated merely to take part.
+3. **A correct merge**: identities, listeners and bindings survive; equal values change nothing and notify nobody; every error of a document is reported at once with its position; on any error nothing is written.
+4. **Safe by construction**: every identity a document names passes the application's resolver; only described subtypes of the declared type can be created; every property read or written is put to the access control; the reader has limits.
+5. **Deterministic output**, so that the conformance suite can compare text across platforms, as the siblings' suites do.
+6. **No slower than the old mapper** for the application's documents (18).
+7. **Small.** A handful of annotations, four SPIs, no feature that an SPI can carry.
+
+### 3.3 Non-goals
+
+* **Relations.** The mapper sets no other side, knows no ownership and no cascade (9.6).
+* **Persistence, transactions, optimistic locking.** `version` is a property like any other; who compares it is the application or the ORM (16.4).
+* **HTTP, JAX-RS, MCP.** The glue stays in the application; 16.5 maps the old glue to the new API.
+* **Rules.** The mapper asks the access control and evaluates nothing itself.
+* **Streaming.** Documents are trees in memory, as in the old mapper **[P]** (ADR-J04).
+* **Other formats and other mappers' annotations.** No XML or YAML; no Jackson or JSON-B annotation is read, and no Java annotation at all (Refl. ADR-022).
+* **Graph encodings.** A document is a tree. A shared object is written where it is reached; a cycle ends in a reference (8.5). There is no `$ref` between parts of a document.
+* **Patch languages.** A document states values, not operations; RFC 6902 is not implemented. The merge is close to RFC 7396 (a missing key leaves the value), but arrays are reconciled by identity and `null` follows 9.2.
+* **Validating documents against a JSON Schema.** The mapper exports schemas; it checks documents against bindings and constraints.
+
+---
+
+## 4. Module architecture
+
+### 4.1 Modules
+
+| Module | Platforms | Depends on | Content |
+|---|---|---|---|
+| `scala-ee-json` | JVM, Scala.js | the Scala library | The tree `Json`, the reader, the writer; on Scala.js the seam to JavaScript values (5) |
+| `scala-ee-json-mapper` | JVM, Scala.js | `scala-ee-json`, `scala-ee-reflection-api`, `scala-ee-property`, `scala-ee-property-path`, `scala-ee-property-resolution` | Bindings, annotations, views, writing, reading and merging, schema export, change tracking, the SPIs, among them the one validation is plugged in through |
+| `scala-ee-json-mapper-validation` | JVM, Scala.js | the mapper, `scala-ee-validation`, `scala-ee-validation-property` | Validation per object on Scala EE Validation (10): the non-cascading policy, JSON names for violation paths, holders as values, violations as problems, constraints in schemas (13.1) |
+| `scala-ee-json-mapper-time` | JVM, Scala.js with `scala-java-time` | the mapper | Codecs for `java.time`, as `scala-ee-validation-time` holds the temporal constraints |
+| `scala-ee-json-mapper-cdi` | JVM, Scala.js | the mapper, `scala-ee-cdi-api` | The mapper as a bean, its SPIs picked up as beans, JSON names for Validation's factory (16.3) |
+| `scala-ee-json-mapper-policy` | as the policy | the mapper, the Property Policy | The bridge: `AccessControl` on the policy (11). Built when the policy exists; its name follows the policy's (Q-J3) |
+| `…-tests`, `…-cdi-tests`, `…-bench` | | | Conformance programs, suites, benchmarks; not published |
+
+**[P]** Notes:
+
+* **Two artifacts for two jobs.** The JSON layer has no dependency and is useful without the mapper: to the ORM, whose draft 0.2 plans a JSON reader and writer of its own "so that it does not depend on the JSON mapper" (ORM 6), and to the application's glue (Q-J12).
+* **Validation is a module of its own.** A mapper built without a validator validates nothing. Draft 0.1 had Validation as a compile dependency of the mapper and assumed that a browser's linker would drop it when no validator is configured (A-J6). J0 refuted that **[V]** (E-J3, F-J3): once the mapper reads annotations, Reflection keeps the construction of every described annotation, and Validation's `@Constraint(validatedBy = …)` keeps 39 of its 58 validators with it, about 160 kB raw and 20 kB gzip. In a module of its own, Validation is on a browser's class path only where the models carry constraints or the browser validates. Where the models carry constraints, only RR-J2 or XR-J6 removes the validators (20.4); whether that cost matters is the owner's call.
+* **No JPA, no Hibernate, no Jakarta artifact** in any module **[R]**.
+* **No sbt plugin in 1.0.** Bindings are checked when a mapper is built or preloaded (6.10). A build check in the manner of `cdiValidate` is a candidate for later **[E]**.
+* **Scala Native** has no rows in 1.0 **[U]**. Shared code uses nothing that would prevent them.
+
+### 4.2 Dependency directions
+
+```text
+                         scala-library
+                               ▲
+        scala-ee-json ─────────┤
+              ▲                │
+              │      scala-ee-reflection-api ◀── scala-ee-property-path
+              │                ▲                         ▲
+              │                │        scala-ee-property (core)
+              │                │                 ▲       │
+              │                │            scala-ee-property-resolution
+              │                │                 ▲
+              └──────── scala-ee-json-mapper ────┘
+                        ▲      ▲        ▲      ▲
+                        │      │        │      └── scala-ee-json-mapper-validation ──▶ scala-ee-validation
+                        │      │        └── scala-ee-json-mapper-time
+     scala-ee-json-mapper-cdi  │
+       ──▶ scala-ee-cdi-api    scala-ee-json-mapper-policy ──▶ the Property Policy ──▶ resolution
+                        ▲
+        the application's glue, the ORM's integration, scalajs-ui
+```
+
+**[P]** Rules, in the family's manner:
+
+* The mapper is a consumer of Property and sits above it; its validation module is a consumer of Validation. Nothing points back down (Prop. 3.2, Val. 9.1, XR-V3).
+* The mapper never depends on the policy, the ORM, CDI or a web framework. Each of them meets the mapper through an SPI the mapper defines (15.3), in an integration module that depends on both sides.
+* The mapper uses only public API of its siblings. A scan of its sources finds no `java.lang.reflect`, no internal package of a sibling, no `jakarta.` and no `javax.` (21.3).
+
+### 4.3 Packages
+
+| Package | Content |
+|---|---|
+| `com.anjunar.scalaee.json` | `Json` and its cases, `Json.parse`, the writer, `JsonSyntaxException`, the reader's limits |
+| `com.anjunar.scalaee.json.js` | Scala.js only: conversion between `Json` and JavaScript values |
+| `com.anjunar.scalaee.json.mapper` | `JsonMapper`, `View`, `PreparedChange`, `Patch`, `Tracked`, `Problems`, the options |
+| `com.anjunar.scalaee.json.mapper.annotation` | The annotations of 6.9 |
+| `com.anjunar.scalaee.json.mapper.spi` | `AccessControl`, `ObjectAccess`, `ObjectState`, `EntityResolver`, `JsonCodec`, `NamingStrategy` |
+| `com.anjunar.scalaee.json.mapper.internal` | Not API |
+
+### 4.4 Build
+
+As the siblings **[R]**: sbt 2.1, Scala 3.9.0 LTS with 3.10.1 as Next, JDK 25, a `projectMatrix` with rows for the JVM and Scala.js; Reflection's plugin describes the test models; the siblings' artifacts are consumed as published, from the local Ivy repository until the family is on Maven Central. Conformance programs are `main` programs whose logs are compared with golden files on HotSpot, in a native image built with `--exact-reachability-metadata` and no metadata file, and on Node.js after `fastLinkJS` and `fullLinkJS`.
+
+---
+
+## 5. The JSON layer
+
+### 5.1 The tree
+
+**[P]** (ADR-J02) An immutable tree with six cases:
+
+```scala
+package com.anjunar.scalaee.json
+
+sealed trait Json
+object Json:
+  case object Null                                      extends Json
+  final case class Bool(value: Boolean)                 extends Json
+  final class Num private (val lexeme: String)          extends Json   // the number as written, RFC 8259's grammar
+  final case class Str(value: String)                   extends Json
+  final case class Arr(elements: Vector[Json])          extends Json
+  final class Obj(val fields: Vector[(String, Json)])   extends Json   // in document order
+    // def get(name: String): Option[Json]; apply, contains, keys, size
+  val True: Bool; val False: Bool
+
+  def parse(text: String, limits: Limits = Limits.default): Json       // or JsonSyntaxException with line and column
+  extension (json: Json) def render: String                            // compact; render(indent = 2) for people
+```
+
+* **A number is its lexeme.** The tree does not decide whether `10` is an `Int`, a `Long` or a `BigDecimal`; the binding does, by the logical type (6.4). `9007199254740993` and `0.10` survive a round trip unchanged on every platform.
+* **An object keeps the order of its fields.** Output is deterministic. An object of more than eight fields builds an index of its names when it is created; smaller ones are searched. Built on first use, as draft 0.2 had it, the index would need a lazy val or a lock, or would be published by a data race (E-J4). Where a name occurs twice (only if the reader accepts duplicates, 5.2), `get` answers the last occurrence, as `JSON.parse` does.
+* **Immutable.** A tree can be kept as a baseline (12), shared between threads and compared with `==`. Two objects are equal when they have the same fields with equal values, whatever their order; two numbers when their lexemes denote the same decimal number (`1.0` and `1.00` are equal, `1` and `1.0` too).
+* **The shapes, settled in J1** **[V]** (E-J4): `Null` a case object; `Bool`, `Str` and `Arr` case classes; `Num` and `Obj` plain classes with their own equality. `Num(lexeme)` checks the grammar; `Num(Int)`, `Num(Long)`, `Num(Double)`, `Num(Float)`, `Num(BigInt)` and `Num(BigDecimal)` produce valid lexemes; `toDouble`, `toBigDecimal` and `isIntegerLexeme` read them. Equality of numbers is computed from the lexemes, not through `java.math.BigDecimal`, which throws for an exponent beyond `Int` (J0's defect D1: a twelve-character lexeme made `==` throw). No `lazy val` anywhere in the layer.
+
+### 5.2 The reader
+
+**[P]** RFC 8259, strictly: no comments, no trailing commas, no single quotes, no `NaN`. Beyond the grammar:
+
+| Rule | Default | Why |
+|---|---|---|
+| Duplicate keys in one object | An error | Two parsers that disagree on which one wins are an injection path |
+| Nesting depth | At most 256 | A document must not exhaust the stack |
+| Length of a number's lexeme | At most 512 characters | Converting a huge exponent or mantissa is a cost the sender chooses |
+| Invalid UTF-16 in strings (a lone surrogate) | An error | Such a string does not survive a round trip |
+| Size of the document | Not checked | The transport's limit |
+
+Every limit is a field of `Limits`. A syntax error is one error with line, column and offset; the reader does not recover. White space is RFC 8259's four characters; a byte order mark is refused, as the strict reading of RFC 8259 allows (the HTTP layer can strip it). Duplicate keys, where accepted, are kept, and `get` answers the last (5.1). The reader recurses once per level: a `maxDepth` far above the default needs a larger stack.
+
+### 5.3 The writer
+
+**[P]** Compact by default, indented on request. It escapes what RFC 8259 requires and writes everything else as it is. Fields are written in the tree's order. A string with a lone surrogate, which only code can build, is refused with an `IllegalArgumentException`: escaped as `\udXXX` it would be text the reader refuses. The same tree gives the same text on every platform, which is what lets the conformance suite compare bytes. Floating-point numbers are formatted per platform, by the JDK's shortest digits on the JVM and by `String(d)` on Scala.js, both in ECMAScript's notation and both tested against one slow reference algorithm (17; E-J3, F-J1).
+
+### 5.4 The seam on Scala.js
+
+**[P]** In the browser, a response usually arrives as text or as a value that `JSON.parse` has already built. Both ways are offered:
+
+```scala
+package com.anjunar.scalaee.json.js      // Scala.js only
+
+object JsJson:
+  def fromJs(value: scala.scalajs.js.Any): Json     // from JSON.parse, fetch's json(), a message
+  def toJs(json: Json): scala.scalajs.js.Any        // for JSON.stringify, postMessage, a JavaScript library
+```
+
+* `Json.parse(text)` is the shared reader: the same behaviour as on the JVM, exact numbers, the limits of 5.2.
+* `JsJson.fromJs` is quicker, because `JSON.parse` is native code, and it loses what a JavaScript number cannot hold: an integer beyond 2^53 arrives rounded. The seam cannot repair that; it makes it visible: an integral number that is not a safe integer gets its lexeme in exponent form, which the binding refuses for `Long` and `BigInt` (6.4), with an error that says to send such a value as a string. `fromJs` applies the depth limit and has no duplicate keys to find, since `JSON.parse` has already dropped them. It refuses what no JSON text produces (`undefined`, `NaN`, the infinities, functions, symbols, `bigint`) with the path where it was found. 2^53 itself counts as unsafe. `toJs` makes a field named `__proto__` an own property, as `JSON.parse` does, never the object's prototype, and refuses a number beyond the range of a double (E-J4).
+* **The shared reader is the recommendation** (B-J5; E-J3, F-J2). The seam reads 100 kB in about two thirds of the reader's time on Node.js (0.32 ms against 0.49 ms), but `JSON.parse` puts integer-like keys first, as ECMAScript's property order prescribes. A map with such keys then arrives in another order than on the JVM and is written back differently. The reader keeps the document's order everywhere. The seam stays for documents without such maps and for JavaScript libraries; which of the two the browser's HTTP layer uses remains its choice.
+
+### 5.5 Why not an existing library
+
+**[P]** The old mapper already had its own tree, parser and generator. An existing tree (uJson, circe) would add a dependency to every consumer of the mapper, on every platform, for about as much code as the pilot's parser has; a mutable tree could not serve as a baseline; and the family's cores depend on the Scala library and Reflection's api only (Prop. 3.1; Val. ADR-V08). What the platform offers is used where it exists: `JSON.parse` behind the seam.
+
+---
+
+## 6. Binding
+
+### 6.1 What a binding is
+
+**[P]** (ADR-J03) For every described class it meets, the mapper derives a *binding* from three sources: the class's `PropertyModel` (Prop. 12.4), the mapper annotations on its members (6.9) and the mapper's configuration. A binding says:
+
+* which logical properties are part of documents, for output, for input or both (6.2);
+* the JSON name of each (6.3) and the JSON form of its value (6.4, 6.5);
+* how an object of the class is created (6.6);
+* which subtypes a position of this type admits (6.7);
+* which property is the identity, if any (6.8).
+
+Bindings are immutable, hold no application object, and are cached in the mapper per class and applied type, as the engine caches its models (Q-P43): `Data[BlogPost]` and `Data[User]` have bindings of their own. They are public as read-only metadata (`mapper.bindingOf[T]`), as Validation's `constraintsOf[T]` is, for schema export, the client's meta-model and the application's glue.
+
+There is no schema class and nothing to register. What the old mapper's four layers did (2.1) is done by three independent parts, each with one job:
+
+| Part | Answers | Changes with |
+|---|---|---|
+| Binding | Is this member part of documents at all, and in which form? | the class |
+| View (7) | Is it wanted in this use? | the call |
+| Access control (11) | May this caller read or write it on this object? | the caller and the object |
+
+### 6.2 Which members are bound
+
+**[P]** State is bound; code opts in.
+
+| Member | Bound | Output | Input |
+|---|---|---|---|
+| A writable holder: `val name = Property("")`, `ListProperty`, `SetProperty`, `MapProperty` | yes | yes | yes |
+| A holder declared read-only, a computed value: `val label = computed { … }` | yes | yes | no: the cases of 9.2 |
+| A plain `var` | yes | yes | yes |
+| A plain `val`, a constructor `val` included | yes | yes | only when the object is created (6.6) |
+| A `lazy val` or a parameterless `def` | only with `@JsonProperty` | yes | no |
+| A member that is not public | never (Prop. 13.4, Q-P45) | | |
+| A member Reflection cannot read (`isReadable` is false) | never; an error at startup if it carries a mapper annotation | | |
+| A member with `@JsonIgnore` | as its arguments say | | |
+
+* **Why opt-out.** The application annotates 1,440 members with `@JsonbProperty` and restates them in 139 schema classes (2.2); the owner's own review names the restating as a weakness (2.1). A model class exists to be read and written; what must not leave the server is the access control's to say, per caller, and `@JsonIgnore`'s, for everyone.
+* **Why code opts in.** Reading a `def` runs code. The frontend mapper binds methods unless they are ignored, which is what many of its 185 `@JsonIgnore` annotations are for (2.3).
+* **The price** is R-J6: a mapper that runs with no access control exposes every bound member. Three measures answer it: a mapper cannot be built without naming its access control, even if it is `AccessControl.permitAll` (15.2); `@JsonIgnore` excludes for every caller; and a mapper can be configured to bind annotated members only, which is the old rule (`Binding.Annotated`). Which of the two modes is the default is Q-J14.
+* **Holders are written through, never replaced.** A holder in a `var` is bound like one in a `val`; the mapper never assigns the `var` (Prop. 12.4, rule 2; 13.8).
+
+### 6.3 Names
+
+**[P]** The JSON name of a property is its member name. `@JsonProperty("$links")` gives another one. A `NamingStrategy` can change the convention for a whole mapper (snake case for a foreign API); the default is the identity. Names are unique within a class and checked at startup; the type key (6.7) cannot be a property's name.
+
+Names belong to the class, not to a view or a caller. That is why Validation's `PropertyNameProvider.name(owner, property)` is enough to put JSON names into violation paths (10.4; gap G5 is closed).
+
+### 6.4 The JSON forms of values
+
+**[P]** The form follows the logical type the engine reports (`valueType`, `elementType`, `keyType`).
+
+| Logical type | Written as | Read from |
+|---|---|---|
+| `String` | a string | a string |
+| `Boolean` | `true`, `false` | a boolean |
+| `Byte`, `Short`, `Int`, `Long` | a number | a number whose lexeme is an integer (no fraction, no exponent) in the type's range; for `Long` also a string of digits |
+| `Float`, `Double` | a number; `NaN` and the infinities are an error | a number |
+| `BigInt`, `BigDecimal` | a number in plain notation, as the old mapper writes it **(src)** | a number or a string; for `BigInt` the lexeme must be an integer, as above |
+| `Char` | a string of one character | the same |
+| `java.util.UUID` | its canonical string | a canonical UUID string, in either case, as the old mapper requires **(src)** |
+| An enum Reflection describes: singleton cases of a Scala 3 `enum`, a Java enum | the case's name | a name; `EnumDescriptor.valueOf` |
+| `Option[T]` | `null` for `None`, else the form of `T` | `null` gives `None` |
+| `Json` | itself | any value |
+| `Array[Byte]` | a base64 string | the same |
+| A described class | an object (6.6 to 6.8) | an object |
+| A type with described subtypes | an object with the type key (6.7) | an object |
+| A list or set holder; a plain `Seq`, `List`, `Vector`, `IndexedSeq`, `Iterable`, `Set` | an array | an array (9.5) |
+| A map holder; a plain `Map`, with keys that have a string form: `String`, enums, `UUID`, integers | an object | an object (9.5) |
+| `java.time` types | by the codecs of `-time`: ISO 8601 strings | the same |
+| Anything else: tuples, `Either`, unions, intersections, opaque types, other arrays, standard classes not named here | by a registered codec (6.5) | the same; without one, an error at startup |
+
+* **The plain collections** are those of the engine's closed table (Prop. 23.3). Its `java.util` members (`Collection`, `List`, `Set`, `SortedSet`, `Map`) are bound only if Q-J5 is answered with yes: they are mutable, and Hibernate requires that the instance is kept.
+* **`Long` as a number** is what the old mapper writes and what JSON Schema calls an integer. The mapper reads and writes it exactly on every platform; a JavaScript client that does not use the mapper loses precision beyond 2^53 (R-J5). A mapper option writes `Long` as a string for such clients.
+* **Type arguments** are resolved per applied type; a member of a type parameter's type takes the form of the argument (`Data[BlogPost].data` is a `BlogPost`).
+
+### 6.5 Codecs
+
+**[P]** A codec gives one type, or one property, a form of its own. It replaces `@UseConverter` (5 uses) and is not limited to strings:
+
+```scala
+package com.anjunar.scalaee.json.mapper.spi
+
+trait JsonCodec[T]:
+  def encode(value: T): Json
+  def decode(json: Json): Either[String, T]     // Left: the reason; the mapper reports it at the value's path
+  def schema: Json = Json.Obj.empty             // what 13.1 exports for it; by default no constraint
+```
+
+* **Per type**, on the builder: `.codec[Money](MoneyCodec)`. **Per property**: `@JsonWith(MarkdownCodec) val text = Property(…)`, with an `object` as the annotation's argument, which Reflection supports as it does Validation's `@Satisfies(Rule)` **[V]** (E-V2).
+* **A codec's value is a leaf.** The mapper does not look inside it: no view, no access control and no merge below it. On input it is replaced as a whole.
+
+### 6.6 Creating objects
+
+**[P]** An object is created when `read[T]` is called, when the resolver answers "new" (9.4), where an embedded object or an element has no counterpart, and where an immutable value is replaced.
+
+1. **Through the primary constructor**, with Reflection's dispatcher: `primaryConstructor.newInstanceWith(Arguments.named(…))` **(src)**. A parameter that is a bound property (`MemberProperty.constructorParameter`) takes the document's value. A parameter the document does not name takes its default (`Parameter.hasDefault`); without a default it is `None` for an `Option`, empty for a collection or a map, and otherwise the error `required` at the property's path.
+2. **Then the rest.** Bound properties that are not constructor parameters (holders, `var`s in the body) are written into the new object directly. It is new, unobserved and not yet reachable from anything that exists, so this changes no existing object (9.1).
+3. **What cannot be created**: a trait or an abstract class (only its concrete subtypes, 6.7), a class whose primary constructor Reflection does not describe, and a class with a constructor parameter that is neither a bound property nor has a default. A binding knows this at startup; it is an error only where a document asks for such an object.
+4. **A constructor that throws** `IllegalArgumentException` (a `require`) gives the problem `construction-failed` at the object's path, with the exception's message. Any other exception propagates unchanged (Refl. ADR-014).
+5. **Limit**: Reflection fills at most 64 parameters from defaults **(src)**.
+
+**Immutable values.** A class whose bound properties are all constructor `val`s (a case class of values) cannot be merged into. Where a document meets an existing value of such a class, the mapper *rebuilds* it: each constructor property takes the document's value if the key is present and the current object's value if it is not, so that "a missing key leaves the value" also holds for immutable values. The new value is then written to the place that held the old one: a holder, a `var`, or, if the owner is immutable as well, the owner is rebuilt in turn. An immutable *root* cannot be merged into, because there is no place to write the result; `merge` refuses it and `read` creates one. A class that mixes constructor `val`s with mutable members is merged in place; a different value for one of its `val`s is the read-only case of 9.2.
+
+### 6.7 Subtypes
+
+**[P]** (ADR-J11) A position is *polymorphic* when its declared type has more than one concrete described class: a sealed hierarchy (`ClassDescriptor.sealedChildren`, followed to the leaves), or an open one (`registry.subtypesOf[T]`, computed once when the binding is built, as Reflection's guide asks). No list of subtypes is written anywhere; the 47 `@JsonbSubtype` entries of the application have no successor.
+
+* **The type key** is `@type`, as in the old mapper and the frontend mapper. Its value is the class's simple name, the old convention **(src)**, or the alias of `@JsonTypeName`. Aliases are unique within a hierarchy; a clash is an error at startup.
+* **Output.** At a polymorphic position the key is the object's first field. At a position with one possible class it is not written; a mapper option writes it for every object of a class that belongs to a hierarchy, for clients that dispatch on it everywhere.
+* **Input, creating.** At a polymorphic position the key is required (`missing-type`) and must name a candidate (`unknown-subtype`).
+* **Input, merging.** Without the key the existing object's class is meant. A key that names another class than the existing object's replaces an embedded object by a new one; for an identified object with the same id it is the error `type-change`, since an object does not change its class.
+* **Closed world.** The candidates are the concrete described subtypes of the declared type. No class is ever looked up by a name from a document.
+* **Enums.** Singleton cases are strings (6.4). An `enum` with class cases is a sealed hierarchy like any other.
+* **[U]** A subtype with type parameters of its own that the declared type does not fix.
+
+### 6.8 Identity
+
+**[P]** A class is *identified* when one of its bound properties is its identity:
+
+* `@JsonId` on the member, inherited by subclasses, as the frontend mapper has it (113 uses); or
+* on the builder, for classes that should not carry a mapper annotation: `.identity[Entity](_.id)` makes `id` the identity of every subtype of the ORM's `Entity`.
+
+The identity's type is any type whose JSON form is a string or a number (`UUID`, `String`, `Long`); the old mapper knew `UUID` only. A composite identity is **[U]**.
+
+Rules:
+
+1. **The mapper never changes the identity of an existing object.** A document's `id` either equals it, and then means this object, or names another object (9.4).
+2. **At the root** a different id is the error `identity-mismatch`: the caller chose the target, and a body that names another object is a mistake or an attack.
+3. **A new object** takes the id the document gives it, if the access control allows writing it on a new object; otherwise it keeps the one its constructor assigned. ORM draft 0.2 assigns UUIDv7 ids at construction, also in the browser, which "lets JSON match elements by id" (ORM 3.3).
+4. **`null` and the empty string** as an id mean "no identity yet". The application's frontend removes blank `id` and `@id` strings from every payload today (`HttpJson.omitEmptyIds`) **(src)**; with this rule the mapper covers the usual case itself, an id that is still `""`.
+5. **Output.** The identity and the type key are written whenever an object is written, whatever the view selects; the identity only if the caller may read it (11.2).
+6. **At a polymorphic position the identity is the declared type's.** An element is matched with the one held at its position before its class is known, because a client sends a held element back without its type key (6.7, input when merging); the mapper therefore reads the identity through the declared type's binding. A hierarchy whose identity is declared below the declared type of such a position is an error at startup (E-J3, F-J11).
+
+### 6.9 Annotations
+
+**[P]** Seven Scala annotations, in `com.anjunar.scalaee.json.mapper.annotation`, read through `LogicalProperty.annotations` and so inherited along the override chain (Prop. 12.5). The core of Property defines none (ADR-P11); these are the mapper's (Q-J9).
+
+| Annotation | On | Meaning |
+|---|---|---|
+| `@JsonProperty(name: String = "")` | a member | Gives the JSON name; opts a `lazy val` or `def` in |
+| `@JsonIgnore(output: Boolean = true, input: Boolean = true)` | a member | Excludes it from output, from input, or from both |
+| `@JsonId` | a member | The identity (6.8) |
+| `@JsonAlways` | a member | No view filters it: the successor of `@JsonbGraphProperty(transitive = true)` and of the hard-wired `links` |
+| `@JsonWith(codec)` | a member | The form of this property, a `JsonCodec` (6.5) |
+| `@JsonInline` | a member that is a map with string keys | Its entries are fields of the owner's object; unknown keys of the object go into it on input |
+| `@JsonTypeName(name)` | a class | Its alias under the type key (6.7) |
+
+Everything an annotation says can also be said on the builder, for classes one cannot or does not want to annotate. That a mapper annotation written on a constructor parameter is found on the logical property without a meta-annotation such as `@field`, which the frontend models write today, is an assumption **[A]** (A-J7).
+
+### 6.10 Errors at startup
+
+**[P]** A binding that cannot be built is a `BindingException` that names the class, the member and the reason: a type without a form or codec, two properties with one JSON name, two identities, an alias clash, `@JsonInline` on something that is not a map, a polymorphic position without a concrete subtype, an annotation on a member that is not bound. Bindings are built on first use; `mapper.preload(classes*)` builds them at startup, as `ValidatorFactory.preload` does, so that a mistake fails the start and not the first request. The same holds for views (7.3).
+
+---
+
+## 7. Views
+
+> **Depends on Q-J2.** This section describes the selection the mapper needs under every answer. Whether a view is also what the ORM loads by, or is derived from what the ORM loads by, is the open decision (7.4, 20.3.2).
+
+### 7.1 What a view is
+
+**[P]** (ADR-J06) A view is an immutable value: a set of canonical paths (Prop. 23.3) from one root type. The mapper compiles it once into a tree whose nodes are keyed by resolved steps, and walks that tree beside the object graph, which allocates nothing per node, as Prop. 23.8 asks of a consumer.
+
+A view **selects**. It never permits: inside any view the access control still decides (11). And it never fetches: a view names what to write, not what to load.
+
+### 7.2 Semantics
+
+1. `View.all[E]` selects everything; the binding and the access control decide alone.
+2. A view built from paths selects a property when a path goes through it.
+3. **Below a selected property**: if a path continues below it, only what the paths select there; if a path ends at it, everything below it. This is the entity graph's rule that an attribute node without a subgraph does not filter (2.1).
+4. A path through a collection or a map (`_.tags.each.label`) selects in every element or value; a canonical path has no index.
+5. `Option` and holders are transparent, as in the paths themselves.
+6. The identity, the type key and the properties marked `@JsonAlways` belong to every object that is written (6.8, 6.9).
+7. **Subtypes.** A path is typed by the declared type and cannot narrow to a subtype (Prop. 23.9 **[U]**). A view therefore takes selections for a subtype explicitly, `view.narrow[Admin](View[Admin](_.permissions))`; without one, a subtype's own properties are selected only where rule 3 selects everything.
+8. **On input** a view is a whitelist with the same rules. It applies to new and to existing objects alike. The old mapper let the graph limit stored entities only; that exception existed because its graphs were written for fetching (Q-J7).
+9. A view does not rename, order or compute, and it carries no access rule.
+
+### 7.3 API
+
+```scala
+package com.anjunar.scalaee.json.mapper
+
+final class View[E]:                                    // immutable; equal views are equal
+  def paths: Seq[PropertyPath[E, ?]]
+  def ++(other: View[E]): View[E]                       // both selections
+  def at[V](path: PropertyPath[E, V]): View[V]          // the selection below `path`, as a view of what it reaches
+  def narrow[S <: E](sub: View[S]): View[E]             // selections for a subtype (7.2, rule 7)
+
+object View:
+  def all[E]: View[E]
+  def none[E]: View[E]                                  // nothing but what every object carries (7.2, rule 6)
+  inline def apply[E](inline selectors: (E => Any)*)(using TypeToken[E]): View[E]   // PropertyPath.all (Prop. 23.3)
+  def of[E](paths: PropertyPath[E, ?]*): View[E]        // from paths built elsewhere, also from names at run time
+```
+
+```scala
+object BlogPost:
+  val list = View[BlogPost](_.title, _.created, _.author.get.get.nickName, _.tags.each.label)
+  val full = list ++ View[BlogPost](_.content, _.version, _.coverImage, _.series.get.get.title)
+```
+
+The selectors are Prop. 23.3's: `.get` is notation for a holder's value and for the content of an `Option`, so `author`, a `Property[Option[User]]` as in 15.4, takes two; `.each` goes through a collection. A selector is never run, and nothing is read.
+
+* A view is a value: it can be named in a companion object, combined and tested, as the ORM's draft says of its fetch plans (ORM 4.2).
+* A mapper resolves a view's paths when it first uses the view, or at startup through `mapper.preload(views*)`; a path into a class Reflection does not describe fails there (R-P14).
+* A selection that arrives at run time, such as a `fields` parameter, is built from names with `PropertyPath.fromSteps` after the glue has looked each name up in the model, as Prop. 23.6 describes for sort keys.
+
+### 7.4 Views and the entity graph
+
+| Today | With views |
+|---|---|
+| A named graph with subgraphs (83 graphs, 73 subgraphs) | A view value, usually in the entity's companion |
+| An attribute node; a subgraph | A path through the property; paths below it |
+| `@EntityGraph("BlogPost.full")` on a REST method (230 uses) | The glue names a view value; how is the glue's design (16.5) |
+| `Projection[E]`: `fields`, `and`, `items`, `refine`, `patch` | `View[E]`: `apply`, `++`, `at`; `required` moves to the options of schema export (13.1) |
+| The same graph tells Hibernate what to fetch | Not a view's job. Q-J2 decides what does it |
+
+What the mapper needs under each answer to Q-J2:
+
+| Answer | The mapper |
+|---|---|
+| (a) The mapper has views, the ORM has fetch plans, both are built from canonical paths | as described here |
+| (b) One object serves both | unchanged: the ORM's integration turns that object into a view (`View.of(paths)`). The mapper does not depend on the ORM in any answer |
+| (c) No selection besides the policy | `View.all` everywhere; views remain for MCP tools and input whitelists |
+
+---
+
+## 8. Serialisation
+
+### 8.1 The walk
+
+**[P]** `write(value, view)` walks the object graph with three companions: the binding of the object's class, the view's node for this position, and the access control's answer for this object (11.1).
+
+```text
+object o at a position:
+  o       := unwrapper.unwrap(o)                         // a proxy gives the instance behind it (15.3)
+  binding := the binding of Reflection.ofInstance(o)     // the run-time class, not the declared type
+  access  := the access control's ObjectAccess for o
+  for each bound property p, in the binding's order:
+    skip unless  p is bound for output  and  the view selects p  and  access.mayRead(p)
+    v := the logical value of p                           // a holder's get; a collection's elements; never the holder
+    write p's JSON name and the form of v, by 6.4         // nested objects recursively, with the view's node below p
+```
+
+* The mapper writes logical values, never a holder's structure, and a computed read-only property like any other **[D]** (Prop. 13.2).
+* An object whose class Reflection does not describe, after unwrapping, is the problem `not-described` at its path, not a `toString`.
+* Writing fails as a whole: a problem anywhere gives no document (14).
+
+### 8.2 Inclusion
+
+**[P]** By default every selected, readable property is written, and `None` is written as `null`.
+
+The reason is the receiver. Under merge semantics a missing key means "unchanged" (9.2). A server that omits `false`, an empty list or `None`, as the old mapper does, leaves a stale `true`, a stale list or a stale value in a client model that merges the answer into itself. The old frontend never noticed, because it creates new instances for every answer (2.3); a client on Scala EE Property that keeps its models, with their listeners and bindings, would.
+
+Two other modes exist, per mapper and per call:
+
+| Mode | Omits | For |
+|---|---|---|
+| `Inclusion.All` (default) | nothing | clients that merge |
+| `Inclusion.NonNull` | `None`, `null` | APIs where absent and `null` mean the same |
+| `Inclusion.NonEmpty` | also `""`, empty collections and maps, `false`: the old mapper's rule | existing clients; small payloads for MCP tools |
+
+Which mode existing clients and tools get is part of Q-J7.
+
+### 8.3 Order
+
+**[P]** The type key first, then the identity, then the properties in Reflection's order: a class's own members in declaration order before inherited ones. Validation relies on the same order and has asked Reflection to document and pin it (RR-V4; observed on all targets **[V]** E-V20); the mapper joins that request (RR-J1).
+
+### 8.4 References
+
+**[P]** The mapper has no reference type of its own. Two things make an object appear as a reference rather than in full:
+
+* **A view that selects only its identity**: `_.author.get.get.id` writes `{ "id": "…" }`.
+* **A reference shape supplied by an integration.** The ORM's `Ref[T]` (draft 0.2) is a value with three cases; the ORM's integration supplies its shape (16.4): an unresolved reference is written as its id and a resolved one through the mapper, as the draft proposes (ORM 4.2; XR-J4). On input such a reference passes the resolver like every identity (9.4).
+
+A relation that is not loaded is the model's business, not the mapper's: the mapper reads what the logical property returns. With Hibernate entities that read may load (Q-J5, R-J9).
+
+### 8.5 Cycles and shared objects
+
+**[P]** The mapper keeps the objects on the current path, by identity, as Validation does for cascades (Val. 6.7).
+
+* **An object met again on its own path** is written as a reference if it is identified: its identity and, at a polymorphic position, the type key. If it is embedded, the cycle cannot be written and is the problem `cycle`.
+* **An object reached on two different paths** is written at each.
+
+How often cycles occur depends on Q-J1: a model without inverse members has few; a model that keeps `post.author` and `user.posts` meets one in every view that selects both.
+
+---
+
+## 9. Deserialisation
+
+### 9.1 Two phases
+
+The two phases and the batch are fixed **[D]** (Prop. 13.3). What each phase contains is the mapper's **[P]** (ADR-J04):
+
+```text
+phase 1   changes no existing object
+  decode     walk the document beside the target, with the binding, the view and the access control;
+             apply the input rules (9.2); decode values by their forms (6.4); collect problems with their paths
+  resolve    put every identity the document names to the resolver, in one call per round (9.4);
+             continue below what it answered; repeat until no identity is pending
+  create     construct and fill the objects the document adds (6.6, 9.3)
+  plan       per existing object, record the writes that make it match the document (9.5)
+  validate   each changed object by its changes, each created object whole (10)
+  result     a PreparedChange: problems, notes, planned changes, created objects (9.7)
+
+phase 2   only without problems, at most once
+  check      no planned property has changed since phase 1, none is bound now (9.7)
+  write      Property.batch { the planned writes }     // scalar: set; list, set, map: one setAll; plain var: set
+```
+
+* **Phase 1 reads, phase 2 writes.** Phase 1 reads existing objects, calls the resolver, which may load, and constructs new objects that nothing existing points to yet. It checks every condition under which a write would throw: writability, binding state, the value's class (Prop. 13.3).
+* **No rollback is needed.** Listeners do not run inside the batch; a listener's exception surfaces when the batch ends, after every write was made and delivered **[D]** (Prop. 11.5, 13.3).
+* **One notification per property**, after the whole graph is written; equal values and unchanged elements produce none **[D]** (Prop. 13.3).
+
+### 9.2 The rules for input
+
+The cases of Prop. 13.4 are the mapper's decision. It adopts the recommended defaults and adds its own cases **[P]**. Two presets exist; `lenient` is the default and is what the old mapper does **(src)**, `strict` is for tools and tests. Every case can be set on its own.
+
+| Incoming | Property | `InputRules.lenient` | `InputRules.strict` |
+|---|---|---|---|
+| The key is missing | any | unchanged | unchanged |
+| A key the binding does not know | — | ignored, noted | `unknown-property` |
+| A value | not bound for input, or not selected by the view | ignored, noted | `not-accepted` |
+| A value | the access control denies the write | ignored, noted | `denied` |
+| A value | read-only: a holder declared read-only, a computed value, a `val` of an existing object | ignored, noted | `read-only` |
+| A value | writable but bound (`isBound`) | ignored, noted; never unbound | `bound` |
+| A value | writable; a bidirectionally bound one included | planned | planned |
+| `null` | an `Option` | `None` | `None` |
+| `null` | not optional | `null-not-allowed` | `null-not-allowed` |
+| `null` | a list, set or map | cleared, noted | `null-not-allowed` |
+| A value of the wrong JSON type, out of range, an unknown enum name | any | `type-mismatch` | `type-mismatch` |
+| any | a member that is not public | not part of the document | not part of the document |
+
+Three refinements:
+
+1. **A value equal to the current one asks for nothing.** It plans no write, and it is neither noted nor an error, in either preset and whatever the reason a write would have been refused. Clients send back whole documents, read-only values included. For a property that holds objects and may not be written, the incoming subtree is compared with the current value as written under the same view (the comparison of 12.2) instead of being decoded: decoding would merge, create objects and ask the resolver for a write that is refused anyway. J0 compared values without objects only (E-J3, F-J8).
+2. **What the caller may not read does not exist for the caller.** The mapper compares an incoming value with the current one only if the caller may read the property. Otherwise the key is treated as unknown: ignored leniently, `unknown-property` strictly. A strict error that depended on the stored value would reveal it.
+3. **A note is not a problem.** Notes say what was ignored and why, with paths (`PreparedChange.notes`); the old mapper ignores silently.
+
+### 9.3 New objects
+
+**[P]** Phase 1 constructs the objects a document adds and fills them completely (6.6). The pilot filled them in phase 2 (E-P39); the mapper cannot, because a created object is validated whole before anything is written (10.1).
+
+This is safe as long as creating and filling a new object changes nothing that exists: the object has no listener, and nothing existing refers to it until phase 2 places it. Two things can break that, and both are named risks (R-J7): a constructor with side effects, and a property whose write changes another object. The second is exactly what a relation feature in Property would be (Q-J1, answer (a)). Under that answer, the writes of a new object's relation properties move to phase 2, and phase 1 validates the new object with those writes pending (`validateChanges` with the scope `All`); the plan distinguishes the two kinds of write from the start.
+
+Where the new object comes from:
+
+| Call | The root |
+|---|---|
+| `prepareNew[T](json, view)` | created by the mapper from the document |
+| `prepare(json, target, view, MergeOptions(target = ObjectState.New))` | constructed by the caller, declared new |
+| `prepare(json, target, view)` | existing |
+
+An object is *new* in a run when the mapper created it in that run, when the caller declared the root new, or when it is an embedded object held by a new object. The access control and validation see that state (10.1, 11.1). The old mapper derived it from `version > -1` **(src)**, which only an entity has.
+
+**A created object that nothing places is no part of the change** (E-J3, F-J7). Phase 1 creates new objects before the plan decides whether the write that places each one is allowed. When that write is refused, because the caller may not write the collection that would hold it for instance, the object is dropped with the note `created and not placed` and is not validated. Otherwise a refused write would surface as constraint violations of objects that are never written.
+
+### 9.4 Identity and the resolver
+
+**[P]** (ADR-J05) Every object in a document that carries an identity, at a position of an identified class, is put to one SPI. It is the successor of `EntityLoader` and remains the application's authorisation boundary.
+
+```scala
+package com.anjunar.scalaee.json.mapper.spi
+
+trait EntityResolver:
+  /** One answer per request, in the same order. Called once per round of phase 1. */
+  def resolve(requests: Seq[ReferenceRequest]): Seq[Resolution]
+
+final class ReferenceRequest(
+    val declared: ClassDescriptor[?],     // the class the position declares
+    val actual: ClassDescriptor[?],       // the class the document asks for: declared, or the subtype its type key names
+    val id: Any,                          // decoded by the identity's form (6.8)
+    val held: Option[AnyRef],             // the object the target holds under this identity at this position, if any
+    val owner: Option[AnyRef],            // the object whose property this is; None while the owner is being created
+    val property: LogicalProperty[?],
+    val path: Vector[Any])                // the position in the document
+
+enum Resolution:
+  case Existing(value: AnyRef)            // use this object; it is merged into where view and access control allow
+  case New                                // create it, with this identity
+  case Refused(reason: String)            // the problem `reference-refused` at the path
+
+object EntityResolver:
+  val contained: EntityResolver           // Existing(held) if the target holds it, else New; nothing is loaded
+  val none: EntityResolver                // Existing(held) if the target holds it, else Refused
+```
+
+Rules:
+
+1. **Every identity passes**, also one the target already holds at that position (`held`). The old mapper says "even an unchanged ID goes through the application's authorization boundary" **(src)**; an application that wants to check again whether the caller may still reference the object can.
+2. **The root is not resolved.** The caller supplied it; a different id in the document is `identity-mismatch` (6.8).
+3. **An object without an identity is not resolved.** At a position of an identified class it is new, as in the old mapper.
+4. **The resolver decides between "existing" and "new".** The old loader could only load or refuse, so an id always meant an existing entity. With ids assigned by clients (ORM 3.3; the browser's models) an unknown id can be a new object. Only the application knows which of its types may be created through a document, so the answer is the resolver's.
+5. **In bulk.** A round passes all pending requests at once, so that an application can load each type with one query; the old loader is called once per id. Identities below a resolved object are requests of the next round. The application's documents need few rounds **[A]** (A-J8).
+6. **The contract is checked**, as today **(src)**: `Existing(v)` must be an instance of the requested class and carry the requested identity. A resolver that answers otherwise has a fault; that is an `IllegalStateException`, not a problem of the document.
+7. **Per request.** A resolver belongs to a session and a caller. It reaches the mapper as a request-scoped bean behind a CDI proxy, or through `mapper.withResolver(r)` (15.1).
+8. **Synchronous in 1.0.** On the JVM a resolver blocks. On Node.js it can suspend if the ORM's direct style through JSPI is chosen (Q-O5); with a `Future` facade the mapper needs an asynchronous entry point, which the rounds allow to add later **[A]** (A-J10, R-J13).
+
+Who answers how:
+
+| Environment | Resolver |
+|---|---|
+| The browser; services that map DTOs only | `EntityResolver.contained`, the default |
+| Today's application on Hibernate | The successor of its `referenceLoader`: `EntityManager.find` per type, `ReferenceAccess.canReference`, otherwise `Refused`; for the child types it lets clients create, `New` |
+| ORM draft 0.2 | The ORM's integration: an owned entity is `Existing(held)` or `New`; a root is loaded through the session, with the application's authorisation, or `Refused` (XR-J4) |
+
+### 9.5 Collections and maps
+
+The frame is fixed **[D]** (Prop. 13.5): match incoming elements to existing ones, merge matched ones in place, create or load the others, compute the resulting sequence and call `setAll` once. How elements are matched is the mapper's **[P]**:
+
+| Elements | Matched | Then |
+|---|---|---|
+| Identified objects | by identity, through the resolver | matched ones are merged in place; the others are what the resolver answers |
+| Embedded objects that can be merged into | by position | merged in place; further ones are created; surplus ones leave |
+| Values: strings, numbers, enums, immutable classes, codec values | not at all | decoded anew; `setAll` finds the minimal steps by equality (Prop. 7.4) |
+
+* **A document states the whole collection.** An element it does not list leaves the collection. Operations on a collection (add this, remove that) are not expressible in a plain document and not offered **[U]**.
+* **The result is in the document's order**, for lists. Because it consists mostly of the existing elements, `setAll` reports only real insertions, removals and moves; an element merged in place reports its changes as its own properties' events **[D]** (Prop. 13.5).
+* **Sets**: identified elements by identity, values by equality. Embedded mutable objects in a set have no stable counterpart and are replaced.
+* **Maps**: by key. A key that exists is merged into or replaced by 9.2's rules, a new key is added, a key the document does not list is removed; one `setAll(entries)`.
+* **Plain immutable collections** (`var tags: Seq[String]`) are matched the same way and written by one `set` of the new collection, or not at all if it equals the current one.
+* **The same identity twice** in one array is `duplicate-identity`.
+
+### 9.6 Phase 2 and relations
+
+**[P]** Phase 2 runs the planned writes in the document's order inside one `Property.batch`. It writes the planned properties and nothing else.
+
+**[R]** The mapper sets no other side of any relation, under any answer to Q-J1. What happens to the other side is not the mapper's doing:
+
+| Answer to Q-J1 | The other side | What the mapper notices |
+|---|---|---|
+| (a) A relation feature in Property | Property changes it with the write | Nothing in phase 2. In phase 1: relation writes of new objects are deferred (9.3), and constraints on the other side are not validated before the write (10.6) |
+| (b) No inverse members | There is none | Nothing |
+| (c) The ORM | Consistent after the ORM's load and save, not in between | Nothing |
+
+For a migration period on Hibernate entities (Q-J5), the code the old mapper has today (`synchronizeBidirectionalRelations`, `disconnectToOne`) moves into the application's glue, which runs it after `apply()` over the applied changes (9.7), with the JPA knowledge it has and the mapper no longer does.
+
+### 9.7 The prepared change
+
+**[P]** `PreparedChange[T]` is phase 1's result as a value. The application has 174 uses of its predecessor: a resource method receives it, checks its preconditions and applies it.
+
+```scala
+final class PreparedChange[T]:
+  def target: T
+  def problems: Problems                    // empty: it may be applied
+  def notes: Vector[Note]                   // input the rules ignored: path, JSON name, reason (9.2)
+  def changes: Vector[PlannedChange]        // per object and logical property: the value now, the value planned
+  def created: Vector[AnyRef]               // the objects phase 1 created
+  def isEmpty: Boolean                      // the document asks for nothing the target does not already hold
+  def orThrow(): PreparedChange[T]          // throws JsonMappingException if there are problems
+  def apply(): Applied[T]                   // phase 2; a second call is an IllegalStateException
+
+final class Applied[T]:
+  def target: T
+  def changes: Vector[AppliedChange]        // per object and logical property: the old value, the new value
+```
+
+* **The planned changes are data.** An application can look for the `version` the client sent, authorise a change of state, write an audit record, or build the command an ORM wants. ORM draft 0.1 describes a sparse command as "expected version plus explicitly changed fields and relation operations"; `changes` is that list, in the mapper's terms (Q-J6).
+* **`isEmpty`** lets an application skip a save and a version increment when a client sends back what it received.
+* **Staleness** (R-J4). A plan is computed against the state phase 1 saw. Before its first write, `apply()` checks, for every planned property, that the current value is still the one phase 1 saw and that the property is not bound now; if not, it throws `StaleChangeException` and writes nothing. A prepared change belongs to the thread that prepared it and to one unit of work (Prop. 16).
+
+### 9.8 Typed partial documents
+
+**[P]** `Patch[T]` is the successor of `JsonPatch[T]` (4 uses, in MCP tools): a document that has been checked against the binding of `T` without a target and without the resolver. `mapper.patch[T](json, view)` checks names, forms, the view and what can be known without an object; it throws `JsonMappingException` with the problems, or gives a `Patch[T]`. Later, `mapper.prepare(patch, target)` does the rest. A patch has a JSON form, which is its document, and a schema, `schema[T](view, SchemaFor.Update)` (13.1).
+
+---
+
+## 10. Validation
+
+> **Depends on Q-J11**, because this section revises the wording of a decided section of Validation's document (Val. 9.5).
+
+### 10.1 What is validated
+
+**[P]** (ADR-J08) Every object the document writes into or creates, and nothing else:
+
+| Object | Call | Covers |
+|---|---|---|
+| An existing object with at least one planned write | `validateChanges(o, changes, ChangeScope.Affected, groups*)` | The changed properties' constraints, and every cross-property constraint that depends on one of them (Val. 5.9) |
+| An object phase 1 created | `validate(o, groups*)` | All its constraints |
+| A root the caller declared new | `validateChanges(root, changes, ChangeScope.All, groups*)` | All its constraints, with the changes pending |
+
+Each call is made **without cascading**: the mapper's walk of the document is the cascade. An object the document does not touch is not validated, however it is reached; stored data that is invalid does not block an unrelated update, which is the intent of `Affected` **[D]** (Val. 9.5).
+
+Compared with the old mapper this keeps the coverage, since every object written into is validated whether or not a `@Valid` leads to it, and adds two things: cross-property constraints, which `validateValue` could never evaluate (Val. 2.5), and missing required properties of a new root, which only JPA's validation before persisting caught.
+
+### 10.2 The changes of one object
+
+The map the mapper passes is keyed by member names, which is what Validation's engine looks up **(src)**; the values are `Change.Set(v)`, where `v` is the logical value as the factory's `ValueAccess` would read it after the write: the value of a scalar, a `Vector` of the resulting elements of a list or set holder, a `VectorMap` of a map holder's entries, as `PropertyValueAccess` reads holders **(src)**. `Change.Merge` is not used: a nested object that is merged in place has a call of its own.
+
+The application's `ValidatorFactory` must read holders as logical values, `valueAccess(PropertyValueAccess.default)` (Val. 9.3), as every validation of property models must.
+
+### 10.3 Why not one call with a change tree
+
+Val. 9.5 describes the alternative: decode the document into one tree of `Change.Set` and `Change.Merge` and call `validateChanges` once, on the root. Reading the engine shows three things that this cannot do **(src)**:
+
+1. **It follows `@Valid` only.** `Engine.visit` cascades into a property only if the property carries `@Valid`, as Jakarta does (Val. 6.3). A `Change.Merge` below a property without `@Valid` registers an overlay that nothing reads: the nested object's changes are not validated. The old mapper validates every bean it writes into **(src)**; the application has 32 `@Valid` on 139 mapped classes (E-J2).
+2. **`Change.Set` validates the new value whole**, in its present state. For a collection the tree says `Set(sequence)` (Val. 6.1). An element that is merged in place is then validated as it is *before* the write, because its pending changes have no overlay. And an existing object that a `@Valid` property newly refers to is validated whole, so that stored data can block the update after all.
+3. **The tree has no form for "this element, merged"** (gap G4).
+
+Calls per object have none of these problems and need no tree. They need one thing: a call that does not cascade. Otherwise an object under a `@Valid` property is validated twice, and finding 2 returns through the cascade.
+
+**Validation already offers it** **[V]** (E-J3, F-J5). Its factory builder takes a `TraversalPolicy` (`traversal(policy)`), and a policy whose `isCascadable` answers `false` stops every cascade. The application builds the mapper's validator that way; the mapper's validation module supplies the policy, `NoCascade`, and a builder step that applies it. J0 reproduced all three findings above on Validation's published engine with it and changed nothing in the engine. What is left of the request **XR-J1** is a convenience: a non-cascading validator derived from an application's existing factory, beside `withLocale` and `withFailFast`, so that both share one catalogue and its settings (16.2).
+
+**If the application passes a cascading validator** nonetheless, or if Q-J11 is answered otherwise, the mapper makes the same calls with it. Where a cascade reports at or below an object that has a call of its own, the object's own call counts and the cascade's violation is dropped. What remains inexact is the second half of finding 2: an object the document does not touch, under a changed property that carries `@Valid`, is validated whole. The mapper works in either case; a non-cascading factory makes it exact.
+
+Draft 0.1 considered a `TraversalPolicy` that the mapper switches for the duration of its calls, through hidden state per thread. J0 showed that none is needed: the policy is fixed when the factory is built, and the mapper's validator is a factory of its own.
+
+### 10.4 Names and paths
+
+* **Paths.** A call's violations have paths from the validated object. The mapper puts the object's position in the document in front, which it tracks for decoding anyway: `["lines", 2]` and `["quantity"]` give `["lines", 2, "quantity"]`.
+* **Names.** The mapper offers a `PropertyNameProvider` that answers with JSON names (6.3). It is installed on the factory, so that paths name what the client sent, also for violations of an explicit `validate` elsewhere **[D]** (Val. 7.2, 9.5). The provider depends on the mapper's configuration only, so the builder hands it out before `build()` and the factory can be built first (15.2).
+* **JSON form.** A violation is one of the document's problems (14.3), in the form Val. 7.3 fixes.
+
+### 10.5 Groups, scope, locale
+
+**[P]** `MergeOptions.groups` passes validation groups; without them `Default` applies. `MergeOptions.scope` can ask for `ChangeScope.All` on existing objects, "for a mapper policy that wants it" (Val. 9.5). Messages use the validator's locale; under CDI that is the request's (Val. 9.4).
+
+### 10.6 Limits
+
+1. **A rule that reads into another object** sees that object as it is before the write, if the same document changes it (R-J11). Validation has the same limit for live validation: "a change inside a dependency's value does not trigger re-validation" (Val. 5.9). A rule should depend on its own object's properties; what a nested object requires is the nested object's constraint.
+2. **The other side of a relation** changes with or after phase 2 (9.6) and is not validated by the mapper.
+3. **Validation does not load** (Val. 9.6). A check that needs the database is the application's, between `prepare` and `apply`.
+
+---
+
+## 11. Access control
+
+> **Depends on Q-J3.** The Property Policy does not exist yet (2.5). This section fixes only what the mapper asks, as an SPI, and lists what the policy must bring so that the question can be answered. The policy's rule model is not designed here.
+
+### 11.1 The SPI
+
+**[P]** (ADR-J07) The mapper evaluates no rule. It asks, per object and per property, whether the current caller may read or write:
+
+```scala
+package com.anjunar.scalaee.json.mapper.spi
+
+trait AccessControl:
+  /** The access to the root object of one call. */
+  def root(target: AnyRef, model: PropertyModel[?], state: ObjectState): ObjectAccess
+
+trait ObjectAccess:
+  def mayRead(property: LogicalProperty[?]): Boolean
+  def mayWrite(property: LogicalProperty[?]): Boolean
+  /** The access to an object reached through `property` of this one: a nested object, an element, a map's value.
+    * For a new object `value` is `null`: phase 1 asks before the constructor runs, because the answer decides which
+    * fields of the document the new object may take, constructor arguments included. This access is then its context.
+    */
+  def nested(property: LogicalProperty[?], value: AnyRef | Null, model: PropertyModel[?], state: ObjectState): ObjectAccess
+
+enum ObjectState:
+  case Existing            // it existed before this call
+  case New                 // created in this call, or declared new by the caller (9.3)
+
+object AccessControl:
+  val permitAll: AccessControl       // every read and every write; allocates nothing
+```
+
+Why this shape:
+
+1. **Two levels, because rules need facts about the object.** The owner rule of the policy pilot first finds out whom an object belongs to and then looks up a rule per property (`ownerOf`, `entry`) **(src)** (E-P64). `ObjectAccess` is that first step, done once per object; `mayRead` and `mayWrite` are lookups.
+2. **`nested` carries the walk's context.** "Objects nested in it belong to the same owner" (the pilot's `ownedBy`): the owner is passed down the walk **(src)**. The mapper does not know what an owner is. It asks the parent's access for the child's and hands on whatever that is.
+3. **`ObjectState` is the one fact only the mapper has.** A rule such as "an administrator may set this while the object is new" (`AdministratorCreateRule`, today `version == -1`) needs to know which objects this call creates.
+4. **The currency is the engine's.** The policy keys its rules by one-step paths per type, and the mapper asks it with "the one-step path of the type it is at" or with a node of a tree the policy compiled from its paths **(doc)** (Prop. 23.5, 23.7; proposals there). `PropertyModel` and `LogicalProperty` are what both sides already hold; no path is built per node (Prop. 23.8).
+5. **No caller in the signature.** An `AccessControl` is bound to a caller by whoever supplies it; the mapper never sees an identity, a role or an owner.
+6. **No JSON in the signature.** Names, forms and views are the mapper's. The policy stays usable by forms and other API layers through its own API (Prop. 23.5).
+
+What the answers mean:
+
+| Answer | Output | Input |
+|---|---|---|
+| `mayRead(p)` is false | `p` is not written | the key is treated as unknown (9.2, refinement 2) |
+| `mayWrite(p)` is false | — | the cases of 9.2: ignored and noted, or `denied` |
+| `mayWrite(p)`, `p` a scalar or a plain member | — | the value may be set; for a nested object: it may be replaced by another |
+| `mayWrite(p)`, `p` a list, set or map | — | elements may be added, removed, replaced and reordered |
+
+* **Changing an object is that object's question.** Merging into a nested object or an element does not need `mayWrite` on the property that holds it; it needs `mayWrite` on the nested object's own properties, asked of its own `ObjectAccess`. A caller may be allowed to edit a comment without being allowed to add or remove comments.
+* **Immutable values need both**: the value's own properties are asked, and because a change rebuilds the value (6.6), the property that holds it must be writable too.
+* **A codec's value is a leaf** (6.5): the property decides, nothing is asked below.
+* **No element is hidden** **[U]**. A collection the caller may read is written with all its elements, each with the properties the caller may read of it. The application's rules are per property today **(src)**; filtering rows is a query's work.
+
+### 11.2 Where it is asked
+
+For every bound property, in this order: the binding (6.2), the view (7.2), the access control. So a view never widens what a caller may see, and a property the binding excludes is never put to the access control at all.
+
+* `root` is called once per call, `nested` once per object the walk enters, `mayRead` or `mayWrite` once per property that binding and view let through.
+* The identity is a property and is asked like any other. The type key is not a property: an object that is written at all says what it is.
+* The resolver comes before the access control for objects a document references (9.4): first the application decides whether the caller may reference the object at all, then the access control decides which of its properties the document may change.
+* `permitAll` answers with one shared object. A policy can keep its `ObjectAccess` values per type and context; whether the bridge allocates per object is measured (B-J3).
+
+**The default for a property without a rule is the access control's, not the mapper's.** `permitAll` permits. The pilot is closed by default: no rule, no access **[V]** (E-P64). The old mapper's default was visible and not writable **(src)**. With bindings that no longer need an annotation (6.2), this default decides what an unannotated member of an entity does on the server; it is the first thing the policy's design has to settle (XR-J5).
+
+### 11.3 What the mapper needs from the policy
+
+Requirement **XR-J5**, to the Property Policy when it is designed. The pilot (193 lines, E-P64) covers the first three.
+
+| # | The policy provides | Why | Pilot |
+|---|---|---|---|
+| 1 | Rules per type, inherited along `baseTypes`, applied wherever an object of the type appears | The entities' inherited members (`id`, `version`, `created`, `modified`) are declared once today (`AbstractEntitySchema`) | yes |
+| 2 | The owner, passed down the walk | The owner rule `ManagedRule` | yes |
+| 3 | Every path resolved when the policy is built, so that a wrong one fails the start (R-P14) | The schema classes fail at compile time today | yes |
+| 4 | An `AccessControl` for a caller: `policy.accessFor(identity)` or its CDI form | 11.1; the bridge module | no; `mayRead(identity, model, name, owner)` is close |
+| 5 | Rules that depend on the object's state | "Written only while new" | no |
+| 6 | Rules that read data of the object or of the caller | Per-user visibility settings (`ManagedRule`, 2.2) | no: a rule sees the identity and the owner only |
+| 7 | A stated default for properties without a rule, and a short form for "everything of this type" | 11.2; 1,440 members are mapped today | closed by default, no short form |
+| 8 | A check against bindings: a bound property that no rule mentions is reported at startup | Opt-out binding must not expose by omission (R-J6) | no |
+| 9 | A description of what a caller may write on an object, as data | The client's meta-model (13.3) | no |
+| 10 | Answers without allocation per property | B-J3 | — |
+
+The bridge `scala-ee-json-mapper-policy` implements `AccessControl` on the policy and nothing else. It is built when the policy exists, and the mapper's API is not frozen before the bridge has run against a real policy **[A]** (A-J11): until then the SPI is designed against a pilot (R-J1).
+
+### 11.4 The frontend
+
+**[R]** "In the frontend we do not need the policy (not sure)." **[P]** The browser's mapper runs with `AccessControl.permitAll`, and no policy is evaluated in the browser in 1.0 (Q-J4):
+
+* **Output and input are already decided on the server.** What the browser receives is what its caller may read; what it sends is checked again. A policy in the browser would protect nothing.
+* **What the browser needs is knowledge, not enforcement**: which fields to offer, which to disable. Today the server sends it with the data (`$links`, the schema of `SchemaHateoas`). Section 13.3 proposes its successor.
+* **Rules in the browser would need their inputs there**: the caller's roles, the owners, the per-user visibility settings of other users. Shipping those is a decision about data, not about the mapper.
+
+The SPI does not prevent the other answer: if the policy is built for Scala.js, its bridge is too.
+
+### 11.5 The caller
+
+A mapper is immutable and shared (15.1); the caller changes per request. Two ways bring the two together:
+
+* **Under CDI** the mapper's `AccessControl` and `EntityResolver` are beans. If they are request-scoped, the application-scoped mapper holds their client proxies, and every question reaches the current request's instance. Such a bean follows CDI's proxy rules, as a request-scoped `LocaleResolver` does for Validation (Val. 9.4): both SPIs consist of `def`s only **[A]** (A-J9).
+* **Without CDI** `mapper.withAccess(access)` and `mapper.withResolver(resolver)` give a mapper for one caller. A derived mapper shares the bindings and the compiled views; deriving one allocates one small object.
+
+---
+
+## 12. Change tracking for clients
+
+### 12.1 The need
+
+The frontend mapper sends changed properties only (2.3): `serialize(model)` consults the old holders' `isDirty`. Scala EE Property has no dirty flag **[D]** (Prop. 6.7, Q-P18), and most members of the browser's models are plain `var`s, which have no events to derive one from (2.3). An object that says what changed since it was loaded has to be built on something else.
+
+### 12.2 A baseline document
+
+**[P]** (ADR-J10) The mapper compares a model with the document it agreed with last:
+
+```scala
+val tracked = mapper.track(post, BlogPost.full, always = View[BlogPost](_.version))
+…                                   // the user edits; nothing is registered anywhere
+if tracked.isChanged then
+  val answer = http.put(url, tracked.changes)         // only what differs
+  mapper.merge(answer, post, BlogPost.full)           // the server's state, merged into the same model
+  tracked.reset()                                     // the present state is the new baseline
+```
+
+```scala
+final class Tracked[T]:
+  def model: T
+  def baseline: Json           // the model as a document when tracking began or was last reset
+  def changes: Json            // what differs now, as a document that `merge` understands
+  def isChanged: Boolean
+  def reset(): Unit
+```
+
+The baseline is `write(model, view)` restricted to the properties that are bound for input: what the mapper would never read back is not tracked. `changes` writes the model again and compares the two trees.
+
+### 12.3 The difference as a document
+
+The result must mean the same to `merge` on the server as the whole document would (9.2, 9.5):
+
+| Position | In `changes` |
+|---|---|
+| The root | Its identity and type key, the properties named in `always`, and what follows |
+| A value that differs | The new value; `null` for a value that became `None` |
+| A nested object, the same as before | Its identity and what differs below; left out if nothing does |
+| A nested object replaced by another | The new object, as the view selects it |
+| A list, set or map in which nothing differs | Left out |
+| A list or set in which anything differs: an element added, removed, moved or changed | All its elements, because a document states the whole collection (9.5): an identified element as its identity and what differs in it, any other element whole |
+| A map in which anything differs | All its entries, by the same rule |
+
+* **A value written to another value and back is no change**, without any bookkeeping. The ORM draft chose a snapshot for the same reason (Prop. 14.3; ORM 4.3).
+* **Nothing is registered**, so nothing has to be disposed, and plain members are tracked like holders.
+* **`isChanged` is a question, not an observable.** A form that shows a live "unsaved" mark asks it from the listeners it has anyway.
+* **The cost** is one `write` and one comparison per question, on the size of a form's model: 0.05 ms for a model with 100 embedded objects on Node.js, 0.3 ms with 1 000 **[V]** (E-J3; A-J5).
+* **The difference walks the bindings**, not just the two trees. Only the binding says which keys are identities and type keys and where a collection must be sent whole; a difference of trees alone sends a changed map entry without the others, which the merge reads as removals (E-J3, F-J9).
+* A `Tracked` belongs to the thread of its model (Prop. 16).
+
+Change tracking is a client feature and is built late (J6). Whether it belongs to the mapper's 1.0 at all is part of Q-J8; it is here because the rules of 12.3 must agree with those of `merge`, which one project can guarantee and two cannot.
+
+---
+
+## 13. Schema export and the client's meta-model
+
+### 13.1 JSON Schema
+
+**[P]** `mapper.schema[T](view, use)` gives a JSON Schema (draft 2020-12) as a `Json` tree. The application has 21 uses, for MCP tool schemas. The schema is derived from the binding and the view, so it describes exactly the documents the mapper writes or accepts; the logical types come from the engine **[D]** (Prop. 13.7).
+
+```scala
+enum SchemaFor:
+  case Output     // what `write` produces
+  case Create     // what `read` and `prepareNew` accept; names what creating requires
+  case Update     // what `prepare` and `patch` accept for an existing object; nothing is required
+```
+
+| JSON form (6.4) | Schema |
+|---|---|
+| A string; a boolean | `"type": "string"`; `"boolean"` |
+| `Byte`, `Short`, `Int` | `"integer"` with the type's `minimum` and `maximum` |
+| `Long`, `BigInt` | `"integer"` |
+| `Float`, `Double`, `BigDecimal` | `"number"` |
+| `UUID`; the `java.time` types | `"string"` with `format`: `uuid`, `date-time`, `date`, `time`, `duration` |
+| An enum | `"enum"` with the names |
+| `Option[T]` | `anyOf` of `T`'s schema and `"type": "null"` |
+| `Json` | the empty schema |
+| `Array[Byte]` | `"string"` with `"contentEncoding": "base64"` |
+| A described class | `"object"` with `properties`; under `InputRules.strict` also `"additionalProperties": false` |
+| A polymorphic position | `anyOf` of the candidates, each with the type key as a required `const` |
+| A list; a set | `"array"` with `items`; for a set also `"uniqueItems": true` |
+| A map; `@JsonInline` | `"object"` with `additionalProperties`; for an inlined map, on the owner's object |
+| A codec's value | `codec.schema` (6.5) |
+
+* **Constraints** come from `factory.constraintsOf[T]` **[D]** (Val. 9.5), mapped by the table that section proposes **(doc)**; the mapping is the mapper's to own and to implement. A constraint the table does not name contributes nothing.
+* **`required`.** For `Create`: the properties creating needs (6.6) and those the constraints require (`@NotNull`, `@NotBlank`, `@NotEmpty`). For `Update`: none, since a missing key means unchanged. For `Output`: the identity and, at polymorphic positions, the type key; what a caller may read is not known to a schema. An export option names further paths as required, the successor of `Projection.requiring`; a call to `write` that is given the same option writes those properties whatever its inclusion mode (8.2).
+* **Recursion and reuse.** A class that occurs more than once, or in itself, is defined once per selection under `$defs` and referenced with `$ref`.
+* **Direction.** `Create` and `Update` leave out what is not bound for input (read-only holders, computed values, `@JsonIgnore(input = true)`); `Output` leaves out what is not bound for output.
+* **Deterministic.** Properties are in the binding's order, so that a schema can be compared with a golden file.
+
+### 13.2 What a schema cannot say
+
+* **Access.** A schema is per type and view; access is per caller and object. A tool's schema is limited by its view, as today by its projection.
+* **Rules across properties**, beyond the three the table of Val. 9.5 maps experimentally. A rule object has no schema.
+* **Identity semantics**: that an `id` names an existing object and passes a resolver.
+
+### 13.3 The client's meta-model
+
+Today `SchemaHateoas.enhance(entity, schema)` sends, with every entity, per property its name, type, nested schema and `$links`; the UI builds forms from it and learns what the caller may do (2.2). The schema classes it reads are gone. What replaces it has two parts, and only the first is the mapper's alone:
+
+1. **What a type looks like** is static: `schema[T](view, use)` once per type and view, fetched and cached by the client, instead of a schema inside every document.
+2. **What this caller may change on this object** is the access control's answer and belongs to the data. **[E]** A write option adds, to every object, one field (by default `$access`) that lists the JSON names the caller may write on it: the mapper asks `mayWrite` for the bound, selected properties it writes anyway. On input the field is ignored. How a form reads it is designed with `scalajs-ui`.
+
+Part 2 is a proposal to be designed with the policy (XR-J5, item 9) and with the forms of `scalajs-ui`, and is not part of the frozen API before both exist. Links (`$links`) are the application's HATEOAS and stay an ordinary bound property.
+
+---
+
+## 14. Errors and results
+
+### 14.1 Problems
+
+**[P]** Everything a document does wrong is a `Problem`; all problems of a call are collected and reported together, as the old mapper's `ErrorRequest`s are **(src)**.
+
+```scala
+final class Problem(
+    val path: Vector[Any],               // JSON names and indices from the root: Vector("lines", 2, "quantity")
+    val code: String,                    // stable; the table of 14.2
+    val message: String,                 // for people and logs
+    val parameters: Map[String, Any],    // what the message was built from
+    val violation: Option[Violation])    // Validation's value, for the code `constraint`
+
+final class Problems(val all: Vector[Problem]):
+  def isEmpty: Boolean
+  def at(path: Any*): Vector[Problem]
+  def toJson: Json                       // 14.3
+```
+
+* **Paths are document positions**: JSON names, array indices, a map's key in its string form. The engine's canonical path plus indices gives the same position in member names (Prop. 23.7); the mapper reports JSON names because the client sent JSON names. Validation's `segments` have the same shape **[D]** (Val. 7.2).
+* **Order**: document order; within one object the decode problems before the violations.
+* **A problem holds no application object**, apart from the violation, whose `leaf` and `invalidValue` are dropped when it is rendered **[D]** (Val. 7.1, 7.3).
+
+### 14.2 Codes
+
+| Code | Meaning | Where |
+|---|---|---|
+| `syntax` | The text is not JSON, or exceeds a limit of the reader | 5.2 |
+| `type-mismatch` | A value of the wrong JSON type, out of range, an unknown enum name | 6.4, 9.2 |
+| `invalid-value` | A codec refused the value; the message is its reason | 6.5 |
+| `null-not-allowed` | `null` for a property that is not optional | 9.2 |
+| `required` | Creating an object needs a property the document does not give | 6.6 |
+| `unknown-property` | A key the binding does not know (strict) | 9.2 |
+| `not-accepted` | A property that is not bound for input or not selected by the view (strict) | 9.2 |
+| `denied` | The access control denies the write (strict) | 9.2, 11 |
+| `read-only`, `bound` | A value for a read-only or a bound property (strict) | 9.2 |
+| `missing-type`, `unknown-subtype`, `type-change` | The type key | 6.7 |
+| `identity-mismatch` | The root's id is not the target's | 6.8 |
+| `duplicate-identity` | One identity twice in one array | 9.5 |
+| `reference-refused` | The resolver refused an identity | 9.4 |
+| `construction-failed` | A constructor rejected its arguments | 6.6 |
+| `constraint` | A violation reported by Validation | 10 |
+| `not-described` | An object whose class Reflection does not describe | 8.1 |
+| `cycle` | A cycle through embedded objects | 8.5 |
+| `not-finite` | `NaN` or an infinity in output | 6.4 |
+
+The mapper's messages are English and written for developers; a client that shows them localises by code and parameters. Violations carry Validation's localised message. The default message of `reference-refused` does not say whether the object exists.
+
+### 14.3 The JSON form
+
+**[P]** An array of problems. A violation has exactly the form Val. 7.3 fixes **[D]**, with the code added:
+
+```json
+[
+  { "path": ["lines", 2, "quantity"], "code": "type-mismatch", "message": "expected a number, found a string", "parameters": { "expected": "number", "found": "string" } },
+  { "path": ["title"], "code": "constraint", "message": "darf nicht leer sein", "template": "{scalaee.validation.NotBlank.message}",
+    "constraint": "com.anjunar.scalaee.validation.constraints.NotBlank", "parameters": {} }
+]
+```
+
+This is the old form (`path`, `message`) with fields added, so that a client of today keeps working (Q-J7).
+
+### 14.4 Exceptions
+
+| Exception | When |
+|---|---|
+| `JsonSyntaxException` (the JSON layer) | `Json.parse`, with line and column. `Problems.of(e)` turns it into a problem with the code `syntax`, so that a glue can answer in one form |
+| `JsonMappingException(problems)` | `orThrow()`, and the calls that include it: `read`, `merge`, `patch`; `write`, for the three codes of output |
+| `BindingException` | A class cannot be bound, a view cannot be resolved: at startup with `preload`, else at first use (6.10) |
+| `StaleChangeException` | `apply()` found the target changed since phase 1 (9.7) |
+| `IllegalStateException` | A second `apply()`; a resolver that broke its contract (9.4) |
+
+Exceptions of application code propagate unchanged, as everywhere in the family (Refl. ADR-014): a constructor's other than `IllegalArgumentException`, a resolver's, an access control's, a codec's, and a listener's when the batch ends (Prop. 11.5).
+
+---
+
+## 15. Public API
+
+All of this section is **[P]**. Signatures show the shape; details are settled in the phase that builds them.
+
+### 15.1 The mapper
+
+A mapper is immutable and thread-safe: it is built once and shared (ADR-J12). It is a described trait, as `Validator` is, so that CDI can put it behind a client proxy (Val. 9.4).
+
+```scala
+package com.anjunar.scalaee.json.mapper
+
+@reflect trait JsonMapper:
+  // writing (8)
+  def write[T](value: T, view: View[T] = View.all[T], options: WriteOptions = WriteOptions.default)(using TypeToken[T]): Json
+
+  // creating the root from a document (6.6, 9.3)
+  def read[T](json: Json, view: View[T] = View.all[T], options: MergeOptions = MergeOptions.default)(using TypeToken[T]): T
+  def prepareNew[T](json: Json, view: View[T] = View.all[T], options: MergeOptions = MergeOptions.default)(using TypeToken[T]): PreparedChange[T]
+
+  // merging into an existing object (9)
+  def merge[T](json: Json, target: T, view: View[T] = View.all[T], options: MergeOptions = MergeOptions.default)(using TypeToken[T]): Applied[T]
+  def prepare[T](json: Json, target: T, view: View[T] = View.all[T], options: MergeOptions = MergeOptions.default)(using TypeToken[T]): PreparedChange[T]
+
+  // typed partial documents (9.8)
+  def patch[T](json: Json, view: View[T] = View.all[T])(using TypeToken[T]): Patch[T]
+  def prepare[T](patch: Patch[T], target: T)(using TypeToken[T]): PreparedChange[T]
+
+  // schema (13.1) and change tracking (12)
+  def schema[T](view: View[T] = View.all[T], use: SchemaFor = SchemaFor.Output, required: View[T] = View.none[T])(using TypeToken[T]): Json
+  def track[T](model: T, view: View[T] = View.all[T], always: View[T] = View.none[T])(using TypeToken[T]): Tracked[T]
+
+  // metadata and startup (6.1, 6.10, 7.3)
+  def bindingOf[T](using TypeToken[T]): Binding[T]
+  def propertyNames: PropertyNameProvider                 // JSON names for Validation's paths (10.4)
+  def preload(classes: ClassDescriptor[?]*): Unit
+  def preload(view: View[?], more: View[?]*): Unit
+
+  // a mapper for one caller (11.5)
+  def withAccess(access: AccessControl): JsonMapper
+  def withResolver(resolver: EntityResolver): JsonMapper
+
+object JsonMapper:
+  def builder: Builder
+  val permitAll: JsonMapper                               // AccessControl.permitAll, EntityResolver.contained, no validation
+```
+
+* `read` is `prepareNew(…).orThrow().apply().target`, and `merge` is `prepare(…).orThrow().apply()`. The two `prepare` calls return problems as a value; the two short forms throw `JsonMappingException`.
+* **The type argument is the declared type of the root.** It decides the applied type (`Data[BlogPost]`) and whether the root is a polymorphic position; the object's run-time class decides its binding (8.1).
+* **Every call has a second form that takes Reflection's `Type`** in place of the `TypeToken`, for glue that learns its types at run time (16.5).
+* **The mapper takes and gives trees.** Text is the JSON layer's: `Json.parse(text)`, `json.render`. A glue that streams bytes converts at its edge.
+* **`JsonMapper.permitAll`** is for the browser, tests and tools. Its name says what it does (6.2).
+
+### 15.2 Building one
+
+```scala
+val builder = JsonMapper.builder
+  .access(access)                        // required; AccessControl.permitAll has to be written out (6.2)
+  .resolver(references)                  // default: EntityResolver.contained (9.4)
+  .properties(propertyResolver)          // the engine's resolver; default: one of the mapper's own
+  .codec[Money](MoneyCodec)              // a form per type (6.5)
+  .identity[Entity](_.id)                // an identity without an annotation (6.8)
+  .bind[RestLink](_.name(_.href, "url").ignore(_.internal))     // what annotations say, for classes one cannot annotate (6.9)
+
+import com.anjunar.scalaee.json.mapper.validation.*   // scala-ee-json-mapper-validation (4.1)
+
+val factory = ValidatorFactory.builder
+  .names(builder.propertyNames)          // JSON names in violation paths (10.4)
+  .valueAccess(PropertyValueAccess.default)
+  .traversal(NoCascade)                  // the mapper's walk is the cascade (10.3)
+  .build()
+
+val mapper = builder.validation(factory).build()
+```
+
+* **`validation(factory)`** and **`propertyNames`** are extensions of the builder from `scala-ee-json-mapper-validation`, which plugs Validation in through the mapper's `ObjectValidator` SPI (15.3). `validation` takes the factory, not a validator: the mapper needs `factory.validator` for phase 1 and `factory.constraintsOf` for schemas. Without it nothing is validated and schemas carry no constraints. The factory is built with `traversal(NoCascade)`; with a cascading one the fallback of 10.3 applies, and with XR-J1's convenience the module would derive the non-cascading validator itself.
+* **`builder.propertyNames`** answers from the configuration the builder has when the mapper is built, so the order of the calls does not matter and the factory can be built first.
+* **`properties(resolver)`**: an application has one `PropertyResolver`, shared (Prop. 23.8). A mapper that works with a policy uses the same one, so that both hold the same logical property objects.
+
+| Option | On | Default | Section |
+|---|---|---|---|
+| `binding` | builder | `Binding.All` (Q-J14) | 6.2 |
+| `naming` | builder | member names | 6.3 |
+| `typeKey`; the type key on every object of a hierarchy | builder | `"@type"`; off | 6.7 |
+| `Long` as a string | builder | off | 6.4 |
+| `unwrapper` | builder | none | 8.1 |
+| `inclusion` | builder, `WriteOptions` | `Inclusion.All` (Q-J7) | 8.2 |
+| required paths | `WriteOptions`, schema export | none | 13.1 |
+| the access field | `WriteOptions` | off **[E]** | 13.3 |
+| `inputRules` | builder, `MergeOptions` | `InputRules.lenient` | 9.2 |
+| `target` | `MergeOptions` | `ObjectState.Existing` | 9.3 |
+| `groups`, `scope` | `MergeOptions` | `Default`, `ChangeScope.Affected` | 10.5 |
+
+### 15.3 SPIs
+
+| SPI | Asked for | Default | Section |
+|---|---|---|---|
+| `AccessControl` | whether the caller may read or write a property of an object | none: it must be named | 11.1 |
+| `EntityResolver` | what an identity in a document refers to | `EntityResolver.contained` | 9.4 |
+| `JsonCodec[T]` | the JSON form of a type or a property | — | 6.5 |
+| `NamingStrategy` | the JSON name of a member without `@JsonProperty`: `def name(owner: ClassDescriptor[?], member: String): String` | the member's name | 6.3 |
+| `ObjectValidator` | the problems of an object the document changes, given its changes, and of an object it creates (10.1) | none: nothing is validated. `scala-ee-json-mapper-validation` implements it on Scala EE Validation | 4.1, 10 |
+
+Draft 0.1 had the mapper take Validation's `Unwrapper` (`unwrap(value: AnyRef): AnyRef`, Val. 6.7) instead of defining a second trait of the same shape. With Validation in a module of its own (4.1) the core defines that one-method trait itself, and the validation module adapts Validation's to it, so that one object, or one bean, still serves both. A further SPI, for reference types such as the ORM's `Ref`, is described in 16.4 and not fixed in this draft.
+
+### 15.4 An example from end to end
+
+```scala
+@reflect final class Tag:
+  @JsonId val id        = Property(UUID.randomUUID())
+  @NotBlank val label   = Property("")
+
+@reflect final class BlogPost:
+  @JsonId val id        = Property(UUID.randomUUID())
+  val version           = Property(-1L)
+  @NotBlank @Size(max = 200)
+  val title             = Property("")
+  val content           = Property("")
+  val author            = Property[Option[User]](None)
+  val tags              = ListProperty[Tag]()
+  val heading           = computed { title().toUpperCase }     // written, never read back
+
+object BlogPost:
+  val list = View[BlogPost](_.title, _.heading, _.author.get.get.nickName, _.tags.each.label)   // holder, then Option (Prop. 23.3)
+  val full = list ++ View[BlogPost](_.content, _.version)
+```
+
+On the server:
+
+```scala
+// GET
+val body = mapper.write(post, BlogPost.full).render
+
+// PUT
+val change = mapper.prepare(Json.parse(text), post, BlogPost.full)
+if change.problems.isEmpty then
+  versions.check(post, change)       // the application's precondition: the version the client sent (16.5)
+  change.apply()                     // phase 2: one batch, one notification per property
+else respond(400, change.problems.toJson.render)
+```
+
+```json
+{ "id": "0193a5c0-…", "version": 3, "title": "", "heading": "X",
+  "tags": [ { "id": "0193a5c1-…", "label": "scala" }, { "label": "new" } ] }
+```
+
+With this document: `title` is a violation of `@NotBlank` at `["title"]`, so nothing is written. Without that, `heading` would be ignored and noted (read-only), the first tag matched by its id and left as it is, a second tag created, and `tags` written by one `setAll`. `author` and `content` are missing and stay.
+
+In the browser:
+
+```scala
+val mapper  = JsonMapper.permitAll
+val post    = mapper.read[BlogPost](JsJson.fromJs(response), BlogPost.full)
+val tracked = mapper.track(post, BlogPost.full, always = View[BlogPost](_.version))
+…
+if tracked.isChanged then send(JsJson.toJs(tracked.changes))
+```
+
+---
+
+## 16. Integration
+
+What the mapper does in this section is **[P]**; what the siblings fix is cited.
+
+### 16.1 The Property Framework
+
+The mapper is a consumer above the engine and keeps Prop. 13 to the letter:
+
+| The mapper | Uses |
+|---|---|
+| Finds logical properties | `PropertyResolver`, `PropertyModel`, the kinds `Scalar`, `ListOf`, `SetOf`, `MapOf`, `Plain` (Prop. 12.4) |
+| Reads | `get`, `instance(target)` and iteration: logical values, never the holder (Prop. 13.2) |
+| Checks before writing | `isWritable`, `isBound`, `visibility`, the logical types (Prop. 13.3) |
+| Writes | `set`; `setAll` on the writable collection; all inside `Property.batch` (Prop. 11, 13.3) |
+| Selects | `PropertyPath`, `PropertyPath.all`, `fromSteps`, `resolver.resolve(path)` (Prop. 23.3, 23.4) |
+| Never | replaces a holder, unbinds, downcasts a read-only holder, uses the core's internal package (Prop. 13.8) |
+
+The mapper needs no change to Property (**XR-J2**: none). The JSON pilot's one finding, the diff of `setAll`, is in the core since Q-P41; the policy pilot needed none **(doc)**. Q-J1 may add one.
+
+### 16.2 Validation
+
+| The mapper | Uses |
+|---|---|
+| Validates in phase 1 | `validateChanges(o, changes, scope, groups*)` and `validate(o, groups*)`, per object (10.1) |
+| Without cascading | a factory built with `traversal(NoCascade)`; the convenience **XR-J1** (10.3) |
+| Supplies JSON names | its `PropertyNameProvider`, installed on the factory (10.4) |
+| Renders violations | the JSON form of Val. 7.3 (14.3) |
+| Exports constraints | `factory.constraintsOf[T]`, the table of Val. 9.5 (13.1) |
+| Unwraps proxies | Validation's `Unwrapper`, adapted to the mapper's own trait (15.3) |
+
+**XR-J1, the request to Validation**, narrowed by J0 (E-J3, F-J5). (1) Optional: a non-cascading validator derived from an existing factory, beside `withLocale` and `withFailFast`; Validation's public `traversal` already gives the behaviour. (2) The wording of Val. 9.5, "decode the JSON into a change tree" and one `validateChanges(target, changes, scope = Affected)`, becomes "the mapper validates each object the document writes into" (10.1), if the owner accepts Q-J11. The change is additive. Whether it is part of Validation 1.0 or of a 1.1 is Q-J10.
+
+The application's factory reads holders as logical values (`PropertyValueAccess`, from `scala-ee-validation-property`), as any validation of property models does (Val. 9.3). The mapper's validation module depends on that module, which is to be published with Validation 1.0 (XR-J7; J0 carried a copy of its logic, F-J12). Everything in this section lives in `scala-ee-json-mapper-validation` (4.1).
+
+### 16.3 CDI
+
+**[P]** `scala-ee-json-mapper-cdi` follows `scala-ee-validation-cdi` (Val. 9.4):
+
+* **An extension adds a `JsonMapper` bean**, `@ApplicationScoped` and `@Default`, unless the application declares one. The module registers the trait's proxy shape, as Validation's does for `Validator`.
+* **It is built from beans.** An `AccessControl` bean is required: without one the deployment fails with a message that says to declare one, which may produce `AccessControl.permitAll`. An `EntityResolver`, a `NamingStrategy`, an `Unwrapper`, a `PropertyResolver` and a `ValidatorFactory` bean are used if they resolve. Everything else is set by `JsonMapperCustomizer` beans, which receive the builder last, as `ValidatorFactoryCustomizer` does.
+* **It contributes a `PropertyNameProvider` bean** with the JSON names, unless the application declares one; `scala-ee-validation-cdi` picks it up when it builds its factory **(src)**. The provider comes from the configured builder, not from the mapper, so that the factory does not wait for the mapper that waits for the factory.
+* **Request-bound beans** are reached through their client proxies (11.5) **[A]** (A-J9). A request-scoped bean needs an active request context when a mapper call reaches it.
+* **Nothing new is asked of CDI** (**XR-J3**: none). Extensions are found as Reflection's subtypes of `Extension`.
+
+### 16.4 The ORM
+
+The ORM is two undecided drafts (2.5). The mapper depends on neither; what meets it is an integration module that would live in the ORM's repository, as the draft plans for its `-validation` and `-cdi` (ORM 10.2). Requirement **XR-J4**, to the ORM's architecture:
+
+| Meeting point | With draft 0.2 | With draft 0.1 |
+|---|---|---|
+| Identity | `.identity[Entity](_.id)`; ids exist from construction, also in the browser, so elements match by id (ORM 3.3) | the same; generated ids must exist before the merge |
+| The resolver (9.4) | Over the session: an owned entity is `Existing(held)` or `New`; a root is loaded and authorised by the application, or `Refused` | The same, over its session |
+| References | `Ref[T]`: three cases, immutable (ORM 3.2). Written as its target, through the mapper, if resolved, else as its id (ORM 4.2) | Relation handles, loaded explicitly |
+| What is loaded | Fetch plans; a view derived from a plan, or beside it (Q-J2) | — |
+| `version` | An ordinary property. The merge writes the client's value into it, and `save` uses it as the guard (ORM 3.3) | The "expected version" of a command, read from the planned changes (9.7) |
+| After `apply()` | `save` writes the difference to the snapshot (ORM 4.3) and validates the aggregate again (ORM 8.3) | A sparse command built from `Applied.changes` (Q-J6) |
+| "New" | An entity without a snapshot (ORM 3.3): the integration passes `ObjectState.New` | the session's knowledge |
+| JSON text | The draft plans its own reader and writer for its wire format (ORM 6); `scala-ee-json` is offered instead (Q-J12) | — |
+
+**References need a fifth SPI, deliberately left open.** A codec would be the obvious way to give `Ref[T]` its form, and it would be wrong: a codec's value is a leaf that passes neither the resolver nor the access control, so a client could point a reference at any id. A reference type has to tell the mapper three things: the identity it carries, the target if it holds one, and how to build itself from what the resolver answered. Then a reference in a document is a `ReferenceRequest` like every identity (9.4), and a resolved one is written through the mapper with view and access control. Whether the resolver may accept an identity without loading its target, as "setting a reference never needs the target" suggests (ORM 3.2), is a question of authorisation that the ORM's architecture has to answer. Only draft 0.2 has such a type, so the SPI is designed with it and not before (R-J2).
+
+**Two validations.** With draft 0.2 a change is validated twice: by the mapper, the changed objects, before anything is written; by `save`, the whole aggregate. They do not replace each other: the first gives the client all problems of its document with document paths and leaves the model untouched; the second guards the database against every writer.
+
+### 16.5 The application's REST and MCP glue
+
+The glue stays in the application (3.3). What each part becomes:
+
+| Today **(src)** | With the new mapper |
+|---|---|
+| `MapperMessageBodyWriter`, `MapperMessageBodyReader` | `write` and `read`, in the forms that take a `Type` (15.1); the glue translates the method's Java type |
+| `@EntityGraph("BlogPost.full")` on a resource method | The glue names a view value. How is its design: an object as an annotation argument, which Reflection reads **[V]** (E-V2), or a call in the method body |
+| `PreparedChangeMessageBodyReader`; the parameter converter that loads by path id and prepares | `prepareNew`; load, then `prepare` |
+| `applyChanges()` in the process layer | `apply()` |
+| `EntityChanges`: read the client's `version`, compare, lock, prepare | Stays the application's until an ORM guards the version itself (16.4). It reads the version from `PreparedChange.changes` instead of from the JSON |
+| `referenceLoader`: `EntityManager.find` and `ReferenceAccess.canReference` | An `EntityResolver` bean, request-scoped, answering in bulk |
+| `ErrorRequestExceptionMapper` | A mapper for `JsonMappingException`: `problems.toJson`, status 400; for `JsonSyntaxException` the same form through `Problems.of` |
+| Schema classes, `AbstractEntitySchema`, `SchemaProvider` | Gone. Queries name members by canonical paths (Prop. 23.6) |
+| `VisibilityRule` classes | Rules of the Property Policy (XR-J5) |
+| `SchemaHateoas.enhance` | `schema[T]`, fetched once, and the access field (13.3) |
+| `JsonMapper.schema(...)` for MCP tools, `JsonPatch[T]` | `schema[T](view, use)`, `Patch[T]` |
+
+### 16.6 `scalajs-ui`
+
+The browser's mapper replaces `scalajs-ui-json` once `scalajs-ui` has moved to Scala EE Property (2.5). That move is its own project; the mapper's part:
+
+| `scalajs-ui-json` **(src)** | The new mapper |
+|---|---|
+| Always creates new instances | `read` creates; `merge` writes into the model the UI already shows, so that listeners and bindings survive |
+| `JsonId`, `JsonIgnore(serializable, deserializable)`, `JsonProperty(value, model)` | `@JsonId`, `@JsonIgnore(output, input)`, `@JsonProperty(name)`: close enough for a mechanical rewrite. The `@field` meta-annotation is no longer written **[A]** (A-J7) |
+| Methods are bound unless ignored | Methods opt in (6.2): the `@JsonIgnore` on a `def` disappears |
+| `JsonSubType`, `JsonSubTypes`, `JsonType` | Reflection's registry; `@JsonTypeName` for an alias |
+| An inlined map; a member of raw JSON | `@JsonInline`; a member of type `Json` |
+| Dirty properties | `track` (12) |
+| `js.Dynamic` | `JsJson.fromJs`, `JsJson.toJs` (5.4) |
+
+### 16.7 Migrating the application
+
+The mapper cannot be swapped alone: the backend's models are Hibernate entities and Java-style beans today, and the browser's models use the old holders. Three paths exist, and Q-J5 chooses between the last two:
+
+1. **The browser first.** After `scalajs-ui`'s move the browser can use the new mapper against the old server, since the wire format is kept (Q-J7). No policy and no ORM is needed.
+2. **The backend with the ORM.** The entities are rewritten on Scala EE Property for the ORM anyway; the new mapper and the policy arrive with that rewrite.
+3. **The backend before the ORM, on Hibernate entities** (Q-J5). The mapper then has to serve classes it was not designed for:
+
+   | Need | Answer |
+   |---|---|
+   | Proxies | An `Unwrapper` with `Hibernate.unproxy`, in the application: `Reflection.ofInstance` knows enum cases and Reflection's generated proxies only **(src)** |
+   | `java.util` collections | Bound from the engine's closed table (6.4), and changed in place instead of assigned, because Hibernate needs the instance kept |
+   | The other side of relations | The application's glue, over `Applied.changes` (9.6) |
+   | "New" | The caller says so (`version == -1`), through `MergeOptions` |
+   | Lazy loading | Reading a property may load (R-J9); a view limits what is read |
+
+   None of this brings a Hibernate or JPA type into the mapper. It is built last (J7) and only if the answer is yes.
+
+In numbers **[V]** (E-J2): 1,440 `@JsonbProperty` and 47 `@JsonbSubtype` disappear, 139 schema classes disappear, 19 rule classes become policy rules, 230 `@EntityGraph` uses name views, 174 `PreparedChange` uses keep their concept; in the browser 231 mapper calls and 381 annotations change.
+
+---
+
+## 17. Platforms
+
+| Platform | State in 1.0 | Notes |
+|---|---|---|
+| JVM (JDK 25) | supported | — |
+| Native image | supported, tested first | `--exact-reachability-metadata`, no metadata file: the mapper reaches classes only through Reflection's descriptors and dispatchers, and no class is looked up by a name from a document (6.7). J0 ran its whole conformance program so, `subtypesOf` included (A-J2, E-J3) |
+| Scala.js in the browser | supported | The shared reader, recommended, or the seam (5.4); bundle sizes measured in J0 (B-J4, E-J3) |
+| Scala.js on Node.js | supported | As the browser; the resolver is synchronous (9.4, R-J13) |
+| Scala Native | **[U]** | No rows in 1.0; nothing in the shared code prevents them (4.1) |
+
+What the shared code must not rely on, and what the mapper does instead **[P]**:
+
+* **Number text.** `Double.toString` gives `1.0` on the JVM and `1` in JavaScript. The writer writes `Float` and `Double` in one notation, ECMAScript's Number::toString, as the shortest text that reads back to the same value **[V]** (A-J3; E-J3, F-J1). Each platform has its own formatter. On the JVM and in a native image it is the JDK's shortest digits (`Double.toString`, Schubfach since JDK 19) in that notation, corrected where the JDK gives two digits and one suffices (`4.9E-324` is `5e-324`). On Scala.js it is `String(d)`, which is that notation, with negative zero kept as `-0`. Both are tested against one shared reference algorithm, which is correct but 18 times slower on the JVM and up to 1 700 times slower on Node.js. J0 found the same text on a million doubles on the JVM and on 120 000 on Node.js, and identical logs on all four targets.
+* **Hash order.** A plain `Set` or `Map` is written in its iteration order, which for more than a few elements with identity hash codes differs between platforms and runs **[V]** (E-P2). Set and map holders iterate in insertion order **[D]** (Prop. 7.2). Models that need a stable order use holders or sequences; the conformance programs do.
+* **`java.time`** exists on Scala.js only with `scala-java-time`; its codecs are in `-time` (4.1). `java.util.UUID`, `BigInt` and `BigDecimal` are part of the core.
+* **Locales.** `java.util.Locale` does not link on Scala.js without a further library **[V]** (E-V12); the core has no codec for it and formats nothing by locale.
+* **Threads.** A mapper is shared between threads; one call, a prepared change and a tracked model belong to one thread, as the models they touch do (Prop. 16). On Scala.js there is one thread.
+* **Regular expressions, reflection, class loading, services**: none is used.
+
+---
+
+## 18. Performance and budgets
+
+### 18.1 Concept
+
+**[P]** Everything that depends on types is computed once; a call only walks.
+
+| Computed once | Key | Holds |
+|---|---|---|
+| A binding | the class and its applied type | bound properties in order, names, forms, constructor plan, subtype table, identity |
+| A view's tree | the view and its root type | per node: the selected bound properties, the node below each |
+| The name index of a binding | the binding | JSON name to bound property, for input |
+| A schema | the type, the view, the use | the tree |
+
+* No cache holds an application object, and none grows with data: all grow with the number of classes, applied types and views a program names (Prop. 23.3 on caches).
+* A walk allocates the document it builds, or the plan it records, and nothing per property for binding, view and `permitAll` (B-J3). J0 measured it **[V]** (E-J3, F-J10): what its walk allocated beyond a tree built by hand was the tree's `VectorBuilder`s; the product builds each object's fields and each array at their exact size, which binding and view know.
+* Reading goes through the engine's logical properties and Reflection's dispatchers. That is one indirection more than the old mapper's reflective field access. J0's first numbers: `write` of a page of 50 posts takes 0.6 times the old mapper's time with about the same allocation, and the dispatchers cost some 8 µs per page over a tree built by hand **[V]** (E-J3; A-J1, R-J8). Read and merge are measured in J3.
+* A number's lexeme is converted once, to the type the binding asks for.
+* Phase 1 keeps, per changed object, its planned writes; the plan is proportional to the document, not to the target.
+
+### 18.2 Budgets
+
+All are set after their first measurement, as the siblings do; until then they are directions. The reference documents are the application's: a page of 50 posts in `BlogPost.list`, one post in `BlogPost.full`, and the largest document the survey finds in its tests.
+
+| | What | Direction | Phase |
+|---|---|---|---|
+| B-J1 | `write` of the reference documents on HotSpot | no slower than `json-mapper` 1.2.0; J0: 0.6 times on a page of 50 posts (E-J3) | J2 |
+| B-J2 | `prepare` and `apply` of the same documents | no slower than the old `deserialize` | J3 |
+| B-J3 | Binding lookup, view step and `permitAll` per property | no allocation; J0: none beyond the tree's builders (F-J10) | J2 |
+| B-J4 | The browser bundle of a mapper with ten model classes, with and without a validator (`fullLinkJS`, gzip) | information; J0: the mapper adds 1.16 MB raw and 145 kB gzip to ten models, a validator 55 kB gzip more (E-J3); compared with `scalajs-ui-json` in J6 | J0, J6 |
+| B-J5 | `JsJson.fromJs` after `JSON.parse` against `Json.parse`, on a document of 100 kB in the browser | information; J0: 0.32 ms against 0.49 ms on Node.js, and the reader is recommended for its key order (5.4) | J0 |
+| B-J6 | `preload` of the application's mapped classes | information | J2 |
+| B-J7 | `tracked.changes` on a form model | information, then a budget | J6 |
+
+Benchmarks live in `…-bench`, are run on demand and are not part of the build's verification, as in the siblings.
+
+---
+
+## 19. Decision records
+
+Each record states the decision and the alternatives that lost. Every record is in the state *Proposed*: none is accepted, and those that depend on an open question say so.
+
+**ADR-J01 — A successor, not a port.** *Proposed.*
+
+* **Decision.** A new project on Scala EE Reflection, the Property Framework's resolution engine and Scala EE Validation. The old mapper's concepts are kept (3.1): merging with identity kept, two phases, the prepared change, the loader as the authorisation boundary, collected errors with paths, `@type`. Its code is not ported.
+* **Rejected:**
+  * Porting `json-mapper` 1.2.0 to Scala 3.9 on Reflection, with its schema classes, rule classes and entity graphs. It would keep exactly what the request removes.
+  * Extending the frontend mapper to the server. It does not merge, validate or select (2.3).
+  * A codec library that derives encoders and decoders at compile time (circe, jsoniter-scala, uPickle). Such libraries build immutable values; they have no notion of writing into an existing object, of identity, or of a caller.
+* **Evidence.** A two-phase merge and a policy walk on the real engine (E-P39, E-P40, E-P64); the one change they led to, the minimal diff of `setAll`, is in Property's core (Q-P41).
+
+**ADR-J02 — A JSON tree, reader and writer of our own, in an artifact without dependencies.** *Proposed;* Q-J12.
+
+* **Decision.** `scala-ee-json` (5): an immutable tree, numbers as lexemes, a strict reader with limits, a deterministic writer, a seam to JavaScript values.
+* **Rejected:**
+  * An existing tree (uJson, circe). A dependency for every consumer on every platform, for about the code a parser has; and a mutable tree cannot be a baseline (12).
+  * The platform's parsers only. `JSON.parse` rounds numbers beyond 2^53; the JVM has none.
+  * A streaming reader. Two phases need the whole document before the first write (ADR-J04).
+
+**ADR-J03 — Bindings derived from the engine's models; state is bound by default; no schema classes.** *Proposed;* the default mode is Q-J14.
+
+* **Decision.** 6.1, 6.2: a binding per class and applied type, from the `PropertyModel`, the mapper annotations and the configuration. Public state is bound, code opts in, `@JsonIgnore` opts out.
+* **Rejected:**
+  * Opt-in per member as the only mode, as the old mapper. 1,440 annotations that say nothing. It remains available as `Binding.Annotated`.
+  * Schema classes. They restate every member; the owner's own review names it a weakness (2.1).
+  * Codecs generated per class by a macro. They would describe classes a second time beside Reflection, and a merge needs run-time models anyway.
+
+**ADR-J04 — Documents as trees, two phases, the prepared change as a value, new objects completed in phase 1.** *Proposed;* the last part depends on Q-J1.
+
+* **Decision.** 9.1, 9.3, 9.7.
+* **Rejected:**
+  * Writing while reading. Not all errors are known before the first write, and nothing can be validated as it would be afterwards.
+  * Writing, then undoing on error. Listeners have seen the changes; a batch is not a transaction (Prop. 11.6).
+  * Filling new objects in phase 2, as the pilot did. They could not be validated whole before anything is written.
+
+**ADR-J05 — Every identity a document names passes one resolver, in bulk.** *Proposed.*
+
+* **Decision.** 9.4: `EntityResolver`, asked once per round, answering "existing", "new" or "refused".
+* **Rejected:**
+  * `load(id, class)` per identity, as today. One query per id, and no way to say that an unknown id is a new object.
+  * Trusting an identity the target already holds. It would drop a property the old mapper guarantees.
+  * Matching by id inside the mapper only. That is the default resolver, `contained`; a server needs more.
+
+**ADR-J06 — Views are sets of canonical paths, compiled to trees; they select and never permit.** *Proposed;* Q-J2.
+
+* **Decision.** Section 7.
+* **Rejected:**
+  * JPA entity graphs (the request).
+  * Names as strings. Not checked, not refactored.
+  * View classes on members (`@JsonView`). A fixed set of views per class, decided by the class's author rather than by the use.
+  * No selection besides the policy: answer (c) of Q-J2.
+
+**ADR-J07 — Access control is an SPI of the mapper; the policy lives outside.** *Proposed;* Q-J3.
+
+* **Decision.** 11.1: `AccessControl`, `ObjectAccess`, `ObjectState`, with `permitAll`. The Property Policy implements it in a bridge module.
+* **Rejected:**
+  * Rules in the mapper, as `VisibilityRule` today. Forms and other API layers need the same rules (Prop. 23.5).
+  * A dependency of the mapper on the policy. The policy does not exist, and the browser does not need it.
+  * Rules as annotations on members. They cannot depend on the caller or the object.
+
+**ADR-J08 — Validation per written object, without cascading.** *Proposed;* Q-J11, XR-J1.
+
+* **Decision.** 10.1: the mapper's walk is the cascade.
+* **Rejected:**
+  * One call on the root with a change tree, as Val. 9.5 words it. It follows `@Valid` only, validates merged elements in their old state, and has no form for a merged element (10.3).
+  * `validateValue` per property, as today. It can evaluate no rule across properties (Val. 2.5).
+  * Validating after writing. It needs the undoing that ADR-J04 rejects.
+
+**ADR-J09 — No relation code in the mapper.** *Proposed;* required by the request, shaped by Q-J1.
+
+* **Decision.** 9.6: the mapper writes the properties a document names and nothing else.
+* **Rejected:**
+  * A relation SPI in the mapper. The knowledge would stay in the wrong place, as it is today, only behind an interface.
+  * Annotations of the mapper's own for the other side. The same, as metadata.
+
+**ADR-J10 — Change tracking by a baseline document.** *Proposed;* Q-J8.
+
+* **Decision.** Section 12.
+* **Rejected:**
+  * A dirty flag in the holders. Decided against in Property (Prop. 6.7, Q-P18).
+  * Listeners on every holder of a graph. Plain members have no events; registrations need disposal.
+  * Leaving it to `scalajs-ui`. The difference must follow the rules of `merge` (12.3).
+
+**ADR-J11 — Subtypes from Reflection's registry, the key `@type`, a closed world.** *Proposed.*
+
+* **Decision.** 6.7.
+* **Rejected:**
+  * Lists of subtypes in annotations, as today (47 entries).
+  * Class names in documents. A document must never choose a class by name.
+  * Guessing the subtype from the fields present.
+
+**ADR-J12 — An immutable mapper; what belongs to a request comes through CDI or a derived mapper.** *Proposed.*
+
+* **Decision.** 11.5, 15.1.
+* **Rejected:**
+  * A mapper per request, as `JsonMapper(validator, loader, inject)` today. Configuration and request are one object.
+  * The caller in a thread-local or a context parameter of every call. Hidden on the JVM, meaningless in the browser.
+
+---
+
+## 20. Risks, assumptions and open questions
+
+### 20.1 Risks
+
+| Id | Risk | Likelihood, impact | Mitigation |
+|---|---|---|---|
+| R-J1 | The Property Policy does not exist; the SPI of 11 is designed against a pilot of 193 lines | High, high | The SPI is small and speaks the engine's terms; phases J1 to J4 run with `permitAll`; the bridge is built before the API is frozen (A-J11); XR-J5 lists what the policy must bring; Q-J3 |
+| R-J2 | The ORM is two undecided drafts that differ in references, identity, loading and asynchrony | High, medium | The mapper depends on neither; the resolver and the identity registration serve both; the reference SPI is left open until one is decided (16.4); XR-J4 |
+| R-J3 | An application passes a cascading validator, or Q-J11 is answered with "along `@Valid` only" | Low, medium | The fallback of 10.3: the same calls with a cascading validator, an object's own call counting where a cascade reports too; what stays inexact is documented. Since J0, XR-J1 is no precondition (10.3) |
+| R-J4 | A prepared change goes stale between its two phases | Medium, medium | `apply()` checks every planned property before its first write and throws with nothing written; a prepared change belongs to one thread and one unit of work (9.7) |
+| R-J5 | Numbers in JavaScript: a `Long` beyond 2^53 is rounded by `JSON.parse` and by clients that do not use the mapper | Medium, medium | Numbers are lexemes; the shared reader is exact; the seam makes the loss an error (5.4); `Long` as a string by option (6.4) |
+| R-J6 | Binding by default exposes a member nobody meant to publish | Medium, high | The access control must be named (15.2); the policy's default and its check against bindings (XR-J5, items 7 and 8); `@JsonIgnore`; non-public members are never bound; `Binding.Annotated` (Q-J14) |
+| R-J7 | New objects are completed in phase 1: a constructor with side effects, or a property whose write changes another object, breaks "phase 1 changes nothing that exists" | Medium, medium | Under answer (a) of Q-J1 relation writes of new objects move to phase 2 (9.3); a model's constructor must not act outside its object, which the guide states |
+| R-J8 | Slower than the old mapper: the engine and the dispatchers are one indirection more | Medium, medium | Measured first in J0, with exit and kill criteria (21.1): `write` took 0.6 times the old mapper's time (E-J3); budgets B-J1 and B-J2; the caches of 18.1 |
+| R-J9 | Hibernate entities, if Q-J5 is answered with yes: proxies, loads during `write`, `java.util` collections | Medium, medium | 16.7; an `Unwrapper`; views limit what is read; built last, in J7 |
+| R-J10 | Existing clients and MCP tools see other documents: more values written, members bound by default | Medium, medium | `@type`, paths, the UUID form and the problem form are kept; `Inclusion.NonEmpty` and `Binding.Annotated` reproduce the old behaviour; the seven deviations are listed (2.7) and decided one by one (Q-J7); the application's documents as golden files in J7 |
+| R-J11 | A rule across properties that reads into a nested object sees the old state if the same document changes that object | Low, low | Documented (10.6); Validation has the same limit for live validation (Val. 5.9) |
+| R-J12 | Names collide: `@JsonProperty` and `@JsonIgnore` have the simple names of Jackson's, which the application still imports; `Property` already means two things in the family | Medium, low | Different packages; the mapper defines no type named `Property`; Q-J9 and Q-J13 |
+| R-J13 | A synchronous resolver on Node.js, if the ORM cannot offer direct style there (Q-O5) | Medium, medium | Phase 1 is built in rounds, so that an asynchronous `prepare` can be added without touching phase 2 (A-J10); decided with Q-O5 |
+| R-J14 | The API is frozen before its consumers exist: the policy, the ORM's integration, the forms of `scalajs-ui` | Medium, high | No freeze before J5; **[E]** on what is designed without its consumer (13.3, the reference SPI); the release is its own question (Q-J10) |
+
+### 20.2 Assumptions
+
+| Id | Assumption | Verified in |
+|---|---|---|
+| A-J1 | The engine's logical properties and Reflection's dispatchers are fast enough for B-J1 and B-J2 | J0: **verified** for `write`, 0.6 times the old mapper (18.1); J2, J3 |
+| A-J2 | `registry.subtypesOf` gives every concrete described subtype of an open hierarchy, under the application's discovery scope, on every platform | J0: **verified** on HotSpot, in a native image and on Node.js |
+| A-J3 | The same model gives the same text on HotSpot, in a native image and on Node.js, numbers included | J0: **verified**, with a formatter per platform (17); J1 for the JSON layer |
+| A-J4 | Validation per object without cascading reports what an application expects, and switching cascading off is a small change to Validation's engine | J0: **verified**, and switching cascading off needs no change at all (10.3); J4 |
+| A-J5 | Writing a form's model and comparing it with a baseline is cheap enough to ask on every change | J0: **verified** on Node.js (12.3); J6 |
+| A-J6 | A browser's mapper without a validator does not carry Validation's engine and catalogue in its bundle | J0: **refuted** for the catalogue's validators (4.1) |
+| A-J7 | A mapper annotation on a constructor parameter is found on the logical property without a meta-annotation such as `@field`. Validation left the same point unverified for its constraints (Val. 15.4, XR-V1) | J0: **verified** |
+| A-J8 | The application's documents need few resolution rounds | J3, on the reference documents |
+| A-J9 | The `JsonMapper` bean and a request-scoped `AccessControl` or `EntityResolver` bean work behind their generated client proxies on every platform | J5 |
+| A-J10 | Phase 1 in rounds admits an asynchronous entry point later without changing the synchronous API or phase 2 | J0: **verified** as a sketch; decided with Q-O5 |
+| A-J11 | The access SPI carries what a real policy needs: the owner passed down, "only while new", rules that read data | J0: **partly verified** against the pilot's `Policy`: the owner passed down and rules that read data; "only while new" is carried but untested (11.1); J5 against the policy |
+
+### 20.3 Questions for the owner
+
+None of these is decided. The first three shape the design and are written out; the others are in the table of 20.3.4. Each has options and a recommendation, on which the body was written as a working assumption, and says what depends on it.
+
+#### 20.3.1 Q-J1 — Who keeps both sides of a bidirectional relation consistent?
+
+**What is known.** The old mapper sets the other side itself after it writes a relation, from JPA's annotations (2.1); the request removes that and expects that "the Property Framework takes over". Property 1.0 has nothing that could: `bindBidirectional` keeps the values of two properties of one type equal, it does not relate `post.author` to `user.posts` (2.5). The application has 44 `mappedBy` relations **[V]** (E-J2); the ORM's survey reads its 45 `@OneToMany` as owned collections with cascade and orphan removal **[V]** (E-O8).
+
+**The options.**
+
+| | Option | What it takes | What it means for the mapper |
+|---|---|---|---|
+| (a) | **A relation feature in Property.** Two properties are declared as the two ends of one relation; a write to one changes the other, whoever writes: the mapper, a form, application code | A new feature in Property, designed in its document: the semantics for one-to-many, one-to-one and many-to-many, the events of the second change, batches, `setAll`, and above all the other side that is not loaded: adding one post must not load all posts of a user. That last point is an ORM matter that Property cannot see | No relation code (9.6). Relation writes of new objects move to phase 2 (9.3). Cycles in every view that selects both ends (8.5). The other side is not validated before the write (10.6) |
+| (a′) | **Only the way back from a contained child to its owner.** A child of an owning collection knows its owner; the collection sets it on add and remove | A small feature: one value, always present because the child is inside its owner, nothing to load. In Property, or in the ORM's base trait for entities | As (a), in the small: one back-reference per child |
+| (b) | **No inverse members.** A relation has one side; the other is a query ("the orders of a customer"). This is rule 3 of ORM draft 0.2 (ORM 3.1) | A change of the model, not of a framework: the 44 inverse members go, or become queries | Nothing. Documents are trees, cycles are rare |
+| (c) | **The ORM keeps them**, as JPA does: consistent after loading and after saving, the application's business in between | Nothing new in Property; the gap between merge and save stays, which is why the old mapper's code exists | Nothing in the mapper; the application's glue fills the gap (9.6) |
+
+**Recommendation.** (b) for the models that are rewritten for the ORM anyway, with (a′) where the way from a child to its owner is really needed; decided together with the ORM's model. The reasons: the hard cases of (a) are not Property's to solve; (b) removes the problem rather than moving it; and the mapper is the same under every answer, so nothing here waits for the decision.
+
+**If the answer is (a)**, it becomes a requirement on Property (XR-J2) and a section of Property's document; the mapper's part is limited to 9.3 and 8.5.
+
+**What depends on it.** Property (a new feature, or none). The ORM's model: rule 3, its owned collections, Q-O7. In this document: 8.5, 9.3, 9.6, 10.6 and ADR-J04's last part. The migration of the 44 relations. The shape of the browser's models.
+
+#### 20.3.2 Q-J2 — What replaces the entity graph?
+
+**What is known.** A JPA entity graph does two jobs today: it tells Hibernate what to fetch and the mapper what to write and accept (2.2). The request removes it from the mapper. 230 resource methods name one; there are 83 graphs with 73 subgraphs **[V]** (E-J2). The mapper needs a successor for selection in every case (7). ORM draft 0.2 proposes fetch plans and adds that "the plan can shape JSON as well" (ORM 4.2).
+
+**The options.**
+
+| | Option | Consequence |
+|---|---|---|
+| (a) | **Two values in one currency.** The mapper has `View[E]`, the ORM has its fetch plan; both are built from canonical paths. Where one should follow from the other, the ORM's integration derives it | Each does one job. A view can select scalar properties and whitelist input, which a fetch plan does not do: a plan names references to resolve, and "owned children are not part of a plan; they always come" (ORM 4.2). Two declarations where the two differ, one where they coincide |
+| (b) | **One object for both**, the ORM's fetch plan | One declaration. JSON then has no selection of its own: an aggregate is written whole, only references are shaped. Today's `BlogPost.list` against `BlogPost.full` has no successor, nor has the input whitelist; MCP tools keep a second mechanism |
+| (c) | **No selection.** The policy decides what a caller sees; everything loaded and readable is written | The least to learn. Large documents for lists; no input whitelist; no view for tools |
+
+**Recommendation.** (a), with the convenience of (b) as a derived view. The two jobs differ in kind, and the double use is what forced today's graphs to be written for fetching and reused for JSON (7.2, rule 8).
+
+**What depends on it.** Section 7 stays in every answer, because the mapper needs selection for tools and for input at least. 16.4 and the ORM's design of `Fetch` (Q-O2). How the 230 uses are rewritten: as a view, or as a plan and a derived view. Schema export per view (13.1).
+
+#### 20.3.3 Q-J3 — In which order are the mapper and the Property Policy designed and built?
+
+**What is known.** The request wants the policy to run "over the properties" in the backend. Property's document makes it a module of its own above the engine, used by the mapper, forms and API layers (Prop. 23.5, Q-P52). It exists as a pilot (E-P64). The mapper meets it at one place, the SPI of 11. The owner works on one repository at a time.
+
+**The options.**
+
+| | Option | Consequence |
+|---|---|---|
+| (a) | **The policy first**: its architecture and its build, then the mapper | Section 11 is written against a real API. The mapper waits, and the policy is built without the consumer that walks graphs for it |
+| (b) | **Together**: one architecture, the policy as a module of this project | One design. It contradicts Q-P52: forms and API layers would depend on the mapper's project to get the policy |
+| (c) | **In turn, in two projects**: the mapper fixes only the SPI; the policy gets a project and an architecture of its own | The mapper's phases J1 to J4 need no policy. The SPI is at risk until the policy exists (R-J1) |
+
+**Recommendation.** (c), in this order: (1) this document; (2) the policy's architecture on paper, after which section 11 is revised against it; (3) the mapper's J0 to J4; (4) the policy's build; (5) J5, the bridge. Both designs then exist before either API is frozen, and the mapper is usable in the browser after step 3.
+
+**What depends on it.** Section 11 and 13.3. The module `scala-ee-json-mapper-policy` and its name. The order of the roadmap (21.2). When the backend can go live: not on `permitAll`.
+
+#### 20.3.4 Further questions
+
+| Id | Question | Recommendation | Depends on it |
+|---|---|---|---|
+| Q-J4 | Is a policy evaluated in the browser? | No. The browser runs `permitAll`; the server sends what the caller may write as data (11.4, 13.3). The SPI allows the other answer later | 11.4, 13.3; whether the policy needs Scala.js rows |
+| Q-J5 | Must the mapper serve today's Hibernate entities, so that the backend can move before the ORM exists? | Only if the backend is to move before the ORM: then as a limited aid, built last (16.7). Otherwise no, and `java.util` collections stay unbound | 6.4, 16.7, J7; R-J9 |
+| Q-J6 | Does the mapper write into objects only, or also produce commands without writing (ORM draft 0.1's sparse command)? | Into objects only. The planned and applied changes are values an ORM can read (9.7); no command mode in 1.0 | 9.7, 16.4 |
+| Q-J7 | Which of the seven deviations from the old mapper (2.7) may existing clients and tools see? In particular: `Inclusion.All` or `NonEmpty` as the default (8.2), and a view that also limits new objects (7.2) | Keep the wire format: `@type`, paths, UUIDs, the problem form. Take each deviation as proposed for new clients; give the old clients a mapper configured with `Inclusion.NonEmpty` until they merge | 8.2, 7.2, 9.2, 14.3; R-J10 |
+| Q-J8 | What belongs to 1.0: the prepared change, schema export, `Patch[T]`, change tracking? | All four. The first three are used today (174, 21 and 4 uses); tracking replaces the frontend's dirty flag | 9.7, 9.8, 12, 13; the size of J3 to J6 |
+| Q-J9 | Annotations of the mapper's own (6.9), or shared with another member of the family? | Its own, in the mapper. No other member needs them; Property's core defines none (ADR-P11) | 6.9; R-J12 |
+| Q-J10 | The owner decided on 2026-12-05 that nothing is published until every member of the family is at 1.0 **[R]**. Does that rule include the mapper, which was not a project then? And does XR-J1 go into Validation 1.0 or into a 1.1? | The rule is the owner's, and this document does not reinterpret it. What it can say is the cost: the mapper's 1.0 follows J6 and needs the Property Policy (J5) and a form of `scalajs-ui` on Scala EE Property (J6), neither of which exists. The recommendation is to let the first release be the members that are at 1.0 and to add the mapper as a later member; XR-J1 is additive and can then be a Validation 1.1. If the mapper is included, XR-J1 belongs in Validation 1.0 | 21; Validation's release; when the finished members are published |
+| Q-J11 | Does the mapper validate every object a document writes into (10.1), or only along `@Valid`, as a single call on the root would (Val. 9.5)? | Every written object, as the old mapper does; it revises the wording of Val. 9.5. Since J0 it needs no change to Validation's engine (10.3) | 10, ADR-J08, XR-J1; R-J3 |
+| Q-J12 | A JSON layer of the family's own, `scala-ee-json`, also offered to the ORM for its wire format? | Yes (5.5). One reader and writer in the family instead of two | 4.1, 5, 16.4 |
+| Q-J13 | Names: project `scala-ee-json-mapper`, packages `com.anjunar.scalaee.json` and `com.anjunar.scalaee.json.mapper`, artifacts `scala-ee-json` and `scala-ee-json-mapper-*`? | Accept: they follow the family | everything that is published |
+| Q-J14 | Is public state bound by default (`Binding.All`), or only annotated members (`Binding.Annotated`), as today? | `Binding.All`, with the access control named and the policy's check against bindings (R-J6). The other mode stays available | 6.2, 11.2; R-J6; the migration of 1,440 annotations |
+
+### 20.4 Requirements on the sibling projects
+
+* **XR-J1 Validation**, narrowed by J0. Optional: a non-cascading validator derived from an existing factory; Validation's public `traversal` already gives the behaviour (10.3). And the wording of Val. 9.5 (16.2). Additive.
+* **XR-J6 Validation**, an alternative to RR-J2. `@Constraint` names its validators without referencing their objects from the annotation's arguments, so that reading annotations does not keep the catalogue in a browser (4.1; F-J3). Only if the owner finds the cost too high.
+* **XR-J7 Validation.** `scala-ee-validation-property` is published with Validation 1.0; the mapper's validation module depends on it (16.2). Already planned.
+* **XR-J2 Property.** Nothing. If Q-J1 is answered with (a), or with (a′) in Property, the relation feature becomes a request, designed in Property's document.
+* **XR-J3 CDI.** Nothing new (16.3).
+* **XR-J4 The ORM**, to its architecture, whichever draft is chosen: a resolver over its session, with the application's authorisation; the reference type's contract with the mapper (16.4); identities that exist before a merge; a view derived from a fetch plan, if Q-J2 is answered that way; `scala-ee-json` for its wire format, if Q-J12 is.
+* **XR-J5 The Property Policy**, to its architecture: the ten points of 11.3.
+* **RR-J1 Reflection.** The documented order of `properties`, own members before inherited ones. The mapper joins Validation's RR-V4, which Reflection's session has proposed to its owner for 1.0.1 **(doc)** (Val. 9.2).
+* **RR-J2 Reflection**, an alternative to XR-J6. The construction of annotations reachable per annotation class that a program asks for, not for every described class at once (4.1; F-J3).
+* **RR-J3 Reflection.** Its TASTy inspector stopped on a Scala.js source that calls the `js.JSON.stringify` facade ("undefined: scala.scalajs.js.JSON.stringify", R111); a reproduction, and a fix or a documented limit (F-J13).
+* **`scalajs-ui`** is no member of the family but a precondition for the browser: its move to Scala EE Property (2.5).
+
+---
+
+## 21. Roadmap and acceptance criteria
+
+All of this section is **[P]**.
+
+### 21.1 Proof of concept J0
+
+**Goal.** To verify the assumptions of 20.2 before the product is designed in detail, as Validation's AP0 did. J0 is throwaway code; its results revise this document.
+
+**Scope.**
+
+1. **Binding and creation** for six shapes of model: a class of holders; a class with constructor `var`s and defaults, as the browser's models are; an immutable case class; a sealed hierarchy and an open one; a generic `Data[T]`; an enum. Written and read back, with one conformance log on HotSpot, in a native image and on Node.js after `fastLinkJS` and `fullLinkJS` (A-J2, A-J3, A-J7).
+2. **A merge** in two phases with resolution rounds, matching by identity, a plan and its stale check (A-J10).
+3. **Validation per object** on Validation's real engine: the three findings of 10.3 as tests, and a prototype of the call without cascading on a private copy of the engine (A-J4). J0 needed no copy: Validation's public `traversal` was enough.
+4. **A view's tree and the access walk**: no allocation per property with `permitAll`; the pilot's `Policy` behind the SPI, with its inherited rule and its owner rule (A-J11, B-J3).
+5. **The browser**: bundle sizes with and without a validator; the seam against the shared reader (A-J6, B-J4, B-J5).
+6. **A baseline difference** on a model shaped like the browser's (A-J5).
+7. **First numbers** for `write` against `json-mapper` 1.2.0 on one reference document (A-J1).
+
+**Exit criteria.** The logs are identical on all targets. Per-object validation reports all three cases of 10.3 that a call on the root misses. The SPI carries the pilot's owner rule without the mapper knowing an owner. `write` is within three times the old mapper's time before any optimisation. Each assumption of 20.2 that names J0 is marked verified or refuted, with its evidence.
+
+**Kill criteria**, each of which sends the design back: Reflection cannot construct the browser's style of model on Scala.js; `subtypesOf` is incomplete in a native image; the engine's indirection costs more than ten times the old mapper with no way to remove it; a browser bundle that cannot drop the validator and exceeds what the owner accepts.
+
+**Result** (2026-12-06; `docs/j0/report.md`, E-J3). All four exit criteria are met: 18 scenarios give identical logs on HotSpot, in a native image and on Node.js after both links; the calls per object report all three cases of 10.3; the pilot's owner rule passes through the SPI; `write` takes 0.6 times the old mapper's time. Of the kill criteria the first three do not apply. The fourth is half met and the owner's call: a browser drops the validator and its engine, but keeps about 20 kB gzip of Validation's validators when the mapper reads annotations and Validation is on its class path (4.1). J0 ran before the policy's architecture was written, against the order Q-J3 recommends; it used the pilot, so A-J11 is verified only as far as the pilot reaches.
+
+### 21.2 Phases
+
+| Phase | Content | Needs | Acceptance |
+|---|---|---|---|
+| J0 | The proof of concept | Reflection 1.0, Property and Validation as published locally | 21.1; a report |
+| J1 | `scala-ee-json`: tree, reader, writer, limits, the seam | — | A conformance suite of accepted and rejected texts, identical on all targets; round trips; exact numbers; the scan finds no dependency |
+| J2 | Bindings, annotations, codecs, views, `write`, schemas without constraints, `preload` | J1 | Conformance programs; every startup error of 6.10 as a negative test; B-J1, B-J3, B-J6 |
+| J3 | `read`, `prepare` and `apply`, the resolver's rounds, collections, input rules, problems, `Patch` | J2 | The pilot's scenarios (E-P39); the old mapper's tests as a regression list; on random graphs, merging what was just written changes nothing and notifies nobody; B-J2 |
+| J4 | Validation, JSON names in paths, constraints in schemas, `-time` | J3; XR-J1 in Validation, or the fallback | The findings of 10.3 as tests; violations with document paths; schemas as golden files |
+| J5 | The CDI module; the policy's bridge | CDI 1.0; the Property Policy | A-J9, A-J11; the application's 19 rules expressed and asked through the SPI; request-scoped resolver and access control |
+| J6 | The client: `track`, `@JsonInline`, the access field; the API freeze, `apiCheck`, the guide | J5; a form of `scalajs-ui` on Scala EE Property | B-J4, B-J7; every **[E]** decided |
+| J7 | Migration aids, if Q-J5 asks for them; a pilot on one feature of the application | Q-J5; the application | The feature's documents equal the old ones but for the deviations accepted in Q-J7 |
+
+**J1 is done** **[V]** (E-J4): the conformance program of 11 scenarios prints the same 338 lines on HotSpot, in a native image and on Node.js after `fastLinkJS` and `fullLinkJS`, on Scala 3.9.0 (and on HotSpot and Node.js on 3.10.1); the scan finds the Scala library only.
+
+Phases J1 to J4 need neither the policy nor the ORM. The browser can use the mapper after J4, with what J6 adds for it; the backend after J5.
+
+### 21.3 Tests and conformance
+
+* **Conformance programs** are `main` programs whose logs are compared with golden files on HotSpot, in a native image and on Node.js, as in the siblings (4.4).
+* **Properties over random graphs**: `read(write(x))` equals `x`; merging what `write(x)` gave into `x` plans nothing; a merge keeps every holder's identity and delivers at most one notification per property; a failed `prepare` changes nothing.
+* **A scan of the sources** finds no `java.lang.reflect`, no internal package of a sibling, no `jakarta.` and no `javax.` (4.2).
+* **Security tests**: a document cannot name a class; an identity always reaches the resolver; the reader's limits hold; a property the caller may not read cannot be probed through strict errors (9.2).
+* **`apiCheck`** guards the public API from 1.0 on.
+* **The old mapper's review findings** (2.1) are a checklist: each has a test that shows it gone.
+
+---
+
+## Appendix A — Evidence
+
+| Id | Kind | What | Where |
+|---|---|---|---|
+| E-J1 | src, doc | The survey of 2026-12-05: `json-mapper` 1.2.0 (`cb3382d`), its use in `anjunar-stack` (`38b80ce8`), `scalajs-ui-json` (`scalajs-ui` 1.1.7, `bd67654`), the sibling documents; the gaps G1 to G12 | `docs/MATERIAL.md` |
+| E-J2 | code | Text counts in `anjunar-stack` and line counts of the two old mappers, with the patterns used. Counts are approximate: a pattern can match a comment, and the frontend's counts are limited to files that import the frontend mapper | `docs/evidence/E-J2-usage-counts.txt` |
+
+| E-J3 | code, run | The proof of concept J0 of 2026-12-06: its report with the findings F-J1 to F-J14; the conformance log of 18 scenarios on four targets, bundle sizes and their attribution, the browser probe, the JVM bench against `json-mapper` 1.2.0. The code is `j0/`, throwaway | `docs/j0/report.md`, `docs/j0/evidence/` |
+
+| E-J4 | code, run | Phase J1 of 2026-12-06: `scala-ee-json` built as a product; the conformance summaries on four targets (Scala 3.9.0) and two (3.10.1), the forbidden-API, source and dependency scans, the test run; the report lists the seven defects of J0's JSON layer it fixed (D1 to D7) | `docs/j1/report.md`, `docs/j1/evidence/` |
+
+Draft 0.1 ran no experiment; draft 0.2 adds E-J3, draft 0.3 E-J4. The siblings' evidence it relies on, by id: E-P2 (platform semantics, hash order), E-P39 and E-P40 (the JSON pilot), E-P63 (the cost of paths), E-P64 (the policy pilot and the final verification of phase 6); E-V2 (objects as annotation arguments), E-V12 (what does not link on Scala.js), E-V20 (the property order), E-V21 (`validateChanges`); E-O8 (the ORM's survey of the application).
+
+## Appendix B — Sources
+
+Read on 2026-12-05 and 2026-12-06, all in the owner's working directory; none was changed.
+
+| Source | Revision | Read |
+|---|---|---|
+| `scala-ee-property/docs/ARCHITECTURE.md` | draft 0.19 | 2.3, 6.7, 7.2, 7.4, 11, 12.4 to 12.9, 13, 14, 16, 23 |
+| `scala-ee-property`: `docs/phase4/report.md`, the pilots `json/JsonMapper.scala` and `policy/Policy.scala`, `resolution/ResolvedPath.scala` | working tree | whole |
+| `scala-ee-validation/docs/ARCHITECTURE.md` | draft 0.15 | 2.5, 5.8, 5.9, 6.1, 6.3, 6.7, 7, 9, 15 |
+| `scala-ee-validation`: `Validator.scala`, `spi/Spi.scala`, `internal/Engine.scala`, `metadata/Metadata.scala`, `Results.scala`, `PropertyValueAccess.scala`, `ValidationExtension.scala`, `build.sbt` | working tree | whole; the engine in the parts that select and cascade |
+| `scala-ee-reflection`: `Descriptors.scala`, `Reflection.scala`, `Annotations.scala`, `Type.scala` of `scala-ee-reflection-api` | 1.0, revision 15 | whole |
+| `scala-ee-cdi/docs/ARCHITECTURE.md` | draft 0.37 | 7.2, 10 |
+| `scala-ee-orm/docs/ARCHITECTURE.md`; `Scala-EE-ORM-Architecture.md` | draft 0.2 of 2026-12-03; draft 0.1 | 2.2, 3, 4, 6, 8.3, 10, 14; the sections on relations, merge and identity |
+| `json-mapper` | 1.2.0, `cb3382d` | `core` and `jpa`, see E-J1 |
+| `anjunar/anjunar-stack` | `38b80ce8` | the mapper's glue, schema and rule classes, one feature (blog) on both sides, see E-J1 |
+| `scalajs-ui` | 1.1.7, `bd67654` | `scalajs-ui-json`, see E-J1 |
+
+## Appendix C — Change log
+
+| Draft | Date | Change |
+|---|---|---|
+| 0.1 | 2026-12-06 | First draft, written from the survey `docs/MATERIAL.md` at the owner's request. Nothing is decided: fourteen questions are open, three of them the owner's decisions on which the design turns (Q-J1 to Q-J3). No experiment was run. |
+| 0.2 | 2026-12-06 | The results of the proof of concept J0 (E-J3), run at the owner's "wir können loslegen". Status, the executive summary and 2.5. 4.1 and 4.2: Validation moves to `scala-ee-json-mapper-validation`, since A-J6 is refuted (F-J3). 5.3 and 17: a number formatter per platform (F-J1). 5.4: the shared reader is recommended (F-J2). 6.8: rule 6, identity at polymorphic positions (F-J11). 9.2: refinement 1 for properties that hold objects (F-J8). 9.3: created objects that nothing places (F-J7). 10.3 and 16.2: no engine change, XR-J1 narrowed (F-J5). 11.1: `nested` receives `null` for a new object (F-J6). 12.3: the difference walks the bindings, and its cost (F-J9). 15.2 and 15.3: the builder's validation step comes from the validation module, through a new `ObjectValidator` SPI; the core has its own unwrapper trait. 16.2: the validation module. 18.1 and 18.2: first numbers (F-J10). 20.2: each J0 assumption marked. 20.4: XR-J6, XR-J7, RR-J2, RR-J3. 21.1: the result. Appendix A: E-J3. The owner's three questions are still open. |
+| 0.3 | 2026-12-06 | Phase J1, at the owner's "dann mal weiter" (E-J4). Status. 5.1: the shapes settled, the index built with the object, equality of numbers from the lexeme. 5.2: white space, byte order mark, duplicates where accepted, the stack. 5.3: lone surrogates refused. 5.4: what `fromJs` refuses, `__proto__` in `toJs`. 21.2: J1 done. Appendix A: E-J4. |

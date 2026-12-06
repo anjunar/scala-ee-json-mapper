@@ -1,0 +1,113 @@
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.scalasbt.ipcsocket.NativeLoader in an unnamed module (file:/C:/Program%20Files%20(x86)/sbt/bin/sbtn-x86_64-pc-win32.exe)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+[info] entering thin client - BEEP WHIRR
+[info] starting sbt server in the background
+[info] use 'sbt shutdown' to shutdown the server
+[info]  
+[info] welcome to sbt 2.1.2 (Oracle Corporation Java 25.0.4.1)
+[info] loading project definition from C:\Users\Patrick\IdeaProjects\scala-ee-json-mapper\project
+[info] set current project to scala-ee-json-mapper (in build file:/C:/Users/Patrick/IdeaProjects/scala-ee-json-mapper/)
+[success] elapsed time: 0 s, cache 0%, 5 onsite tasks
+[info] [scalaEeJson] compiling 6 Scala sources to C:\Users\Patrick\IdeaProjects\scala-ee-json-mapper\target\out\jvm\scala-3.9.0\scala-ee-json\classes ...
+[info] [scalaEeJsonJS] compiling 7 Scala sources to C:\Users\Patrick\IdeaProjects\scala-ee-json-mapper\target\out\sjs1\scala-3.9.0\scala-ee-json\classes ...
+[info] [scalaEeJson] done compiling
+[info] [scalaEeJsonJS] done compiling
+[info] [scalaEeJsonTests] compiling 2 Scala sources to C:\Users\Patrick\IdeaProjects\scala-ee-json-mapper\target\out\jvm\scala-3.9.0\scala-ee-json-tests\classes ...
+[info] [scalaEeJson] compiling 1 Scala source to C:\Users\Patrick\IdeaProjects\scala-ee-json-mapper\target\out\jvm\scala-3.9.0\scala-ee-json\test-classes ...
+[info] [scalaEeJsonJS] compiling 2 Scala sources to C:\Users\Patrick\IdeaProjects\scala-ee-json-mapper\target\out\sjs1\scala-3.9.0\scala-ee-json\test-classes ...
+[info] [scalaEeJsonTestsJS] compiling 2 Scala sources to C:\Users\Patrick\IdeaProjects\scala-ee-json-mapper\target\out\sjs1\scala-3.9.0\scala-ee-json-tests\classes ...
+[info] [scalaEeJson] done compiling
+[info] [scalaEeJsonTests] done compiling
+[info] [scalaEeJsonTestsJS] done compiling
+[info] [scalaEeJsonJS] done compiling
+[info] Fast optimizing C:\Users\Patrick\IdeaProjects\scala-ee-json-mapper\target\out\sjs1\scala-3.9.0\scala-ee-json-tests\scala-ee-json-tests-test-fastopt
+[info] Fast optimizing C:\Users\Patrick\IdeaProjects\scala-ee-json-mapper\target\out\sjs1\scala-3.9.0\scala-ee-json\scala-ee-json-test-fastopt
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by scala.runtime.LazyVals$ (file:/C:/Users/Patrick/.sbt/boot/scala-3.9.0/lib/scala-library.jar)
+WARNING: Please consider reporting this to the maintainers of class scala.runtime.LazyVals$
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+com.anjunar.scalaee.json.JsonSuite:
+  + parse and render a document 0.023s
+  + white space is dropped, document order is kept 0.001s
+  + a syntax error carries line, column and offset 0.033s
+  + small and large objects answer get with the last occurrence 0.031s
+  + large objects find every field, whatever the hashes 0.035s
+  + objects are equal whatever the order of their fields, with agreeing hashes 0.022s
+  + numbers are equal by decimal value 0.002s
+  + Num refuses what is not a number in RFC 8259's grammar 0.003s
+  + isValidLexeme agrees with the reader on random strings 0.207s
+  + the writer refuses lone surrogates and negative indents 0.015s
+  + renderTo appends 0.0s
+  + limits are checked when they are built 0.002s
+  + the reader throws nothing but JsonSyntaxException on mutated documents 0.412s
+[info] passed: total 1, failed 0, errors 0, passed 1, cached 0
+com.anjunar.scalaee.json.JsonSuite:
+  + parse and render a document 0.002s
+  + white space is dropped, document order is kept 0.000s
+  + a syntax error carries line, column and offset 0.000s
+  + small and large objects answer get with the last occurrence 0.001s
+  + large objects find every field, whatever the hashes 0.004s
+  + objects are equal whatever the order of their fields, with agreeing hashes 0.002s
+  + numbers are equal by decimal value 0.000s
+  + Num refuses what is not a number in RFC 8259's grammar 0.000s
+com.anjunar.scalaee.json.js.JsJsonSuite:
+  + fromJs after JSON.parse equals the shared reader for documents without integer-like keys 0.003s
+  + an integer beyond 2^53 arrives in exponent form, a safe one as digits 0.000s
+  + JSON.parse puts integer-like keys first; the shared reader keeps the document's order 0.001s
+  + values with no JSON form are refused with their place 0.000s
+  + fromJs applies the depth limit 0.000s
+  + toJs gives what JSON.stringify writes as the shared writer does 0.000s
+  + toJs makes __proto__ an own property, as JSON.parse does 0.000s
+  + toJs refuses a number beyond the range of a JavaScript number 0.000s
+  + isValidLexeme agrees with the reader on random strings 0.147s
+  + the writer refuses lone surrogates and negative indents 0.000s
+  + renderTo appends 0.000s
+  + limits are checked when they are built 0.000s
+  + the reader throws nothing but JsonSyntaxException on mutated documents 0.324s
+[info] passed: total 2, failed 0, errors 0, passed 2, cached 0
+[info] passed: total 3, failed 0, errors 0, passed 3, cached 0
+[success] elapsed time: 9 s, cache 4%, 2 disk cache hits, 43 onsite tasks
+[info] Forbidden-API scanner self-test: the conformance program's class files, which must contain violations
+[info] directory: classes; 6 class files, 415 references checked, 144 invokedynamic constants
+[info]   package com/anjunar/scalaee/json/conformance: 6 class files
+[info] packages referenced outside the own package: java/io, java/lang, java/lang/invoke, java/math, java/util, scala, scala/collection, scala/collection/immutable, scala/math, scala/runtime, scala/runtime/function, scala/runtime/java8
+[info] VIOLATION: com/anjunar/scalaee/json/conformance/Main$ -> scala/Predef$.println: console I/O
+[info] result: PASS (1 violations; at least one expected)
+[info] Forbidden-API scan (docs/ARCHITECTURE.md 21.3, 4.2) of the JSON layer's class files (JVM row)
+[info] directory: classes; 26 class files, 944 references checked, 29 invokedynamic constants
+[info]   package com/anjunar/scalaee/json: 26 class files
+[info] packages referenced outside the own package: java/io, java/lang, java/lang/invoke, java/math, java/util, scala, scala/collection, scala/collection/immutable, scala/collection/mutable, scala/deriving, scala/math, scala/runtime, scala/runtime/function, scala/util/hashing
+[info] result: PASS (0 violations)
+[info] Source and dependency scan (docs/ARCHITECTURE.md 21.3, 4.1, 4.2) of scala-ee-json
+[info] sources: 8 files under main
+[info] JVM compile dependencies: 2
+[info]   ok scala-library.jar
+[info]   ok scala3-library_3-3.9.0.jar
+[info] Scala.js compile dependencies: 6
+[info]   ok scala-library.jar
+[info]   ok scala3-library_3-3.9.0.jar
+[info]   ok scala3-library_sjs1_3-3.9.0.jar
+[info]   ok scalajs-javalib-1.23.0.jar
+[info]   ok scalajs-library_2.13-1.23.0.jar
+[info]   ok scalajs-scalalib_2.13-3.9.0.jar
+[info] result: PASS (0 violations)
+[success] elapsed time: 2 s, cache 70%, 7 disk cache hits, 3 onsite tasks, 1 error
+[info] Full optimizing C:\Users\Patrick\IdeaProjects\scala-ee-json-mapper\target\out\sjs1\scala-3.9.0\scala-ee-json-tests\scala-ee-json-tests-opt
+[info] Fast optimizing C:\Users\Patrick\IdeaProjects\scala-ee-json-mapper\target\out\sjs1\scala-3.9.0\scala-ee-json-tests\scala-ee-json-tests-fastopt
+[info] [conformance] jvm: exit 0, 338 lines, 672 ms
+[info] [conformance] js-fastLinkJS: exit 0, 338 lines, 1485 ms
+[info] [conformance] js-fullLinkJS: exit 0, 338 lines, 1333 ms
+[info] [conformance] native-image build: exit 0, 20781 ms
+[info] [conformance] native-image: exit 0, 338 lines, 261 ms
+[info] [conformance] Conformance check (docs/ARCHITECTURE.md 21.3): one program, its log per scenario compared with the golden files
+[info] [conformance] java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0; native-image: native-image 25.0.4.1 2026-08-18
+[info] [conformance] jvm: 11 scenarios (0 with per-platform golden files), 338 lines, identical to the golden files
+[info] [conformance] js-fastLinkJS: 11 scenarios (0 with per-platform golden files), 338 lines, identical to the golden files
+[info] [conformance] js-fullLinkJS: 11 scenarios (0 with per-platform golden files), 338 lines, identical to the golden files
+[info] [conformance] native-image: 11 scenarios (0 with per-platform golden files), 338 lines, identical to the golden files
+[info] [conformance] raw output identical to the JVM's: js-fastLinkJS, js-fullLinkJS, native-image (the [per-platform] scenarios differ by design)
+[info] [conformance] result: PASS
+[success] elapsed time: 28 s, cache 76%, 20 disk cache hits, 6 onsite tasks, 2 errors

@@ -1,0 +1,15 @@
+  note /nope ignored (unknown-property): nope is not a property of Customer
+  plan /name scalar: "Ada" -> "Ada L"
+  plan /tags list: ["a", "b"] -> ["a", "c"]
+  plan /scores map: {x: 1} -> {x: 1, y: 2}
+  plan /home/city scalar: "Berlin" -> "Paris"
+  plan /role scalar: Guest -> Editor
+  plan /balance scalar: Money(0.00, "EUR") -> Money(10, "EUR")
+  created Money(10, "EUR")
+  rounds 0, requests 0, empty false
+ok   phase 1 wrote nothing
+after apply: {"id":"00000000-0000-0000-0000-0000000003e9","name":"Ada L","email":"ada@example.org","role":"Editor","vip":false,"home":{"street":"Main St 1","city":"Paris","zip":null},"tags":["a","c"],"roles":[],"scores":{"x":1,"y":2},"balance":{"amount":10,"currency":"EUR"},"ratio":0.1,"version":0,"label":"Ada L <ada@example.org>"}
+notifications: name=1, tags=1, scores=1, city=1, role=1, balance=1
+ok   one notification per changed property, none for equal values
+ok   the same document again asks for nothing
+second apply: a prepared change is applied at most once

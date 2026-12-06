@@ -1,0 +1,46 @@
+Num("0"): 0
+Num("-0"): -0
+Num("1"): 1
+Num("10"): 10
+Num("1.5"): 1.5
+Num("1e5"): 1e5
+Num("1E+5"): 1E+5
+Num("1e-5"): 1e-5
+Num("-0.0e-0"): -0.0e-0
+Num("01"): IllegalArgumentException: not a JSON number: "01"
+Num("1."): IllegalArgumentException: not a JSON number: "1."
+Num(".1"): IllegalArgumentException: not a JSON number: ".1"
+Num("+1"): IllegalArgumentException: not a JSON number: "+1"
+Num("1e"): IllegalArgumentException: not a JSON number: "1e"
+Num(""): IllegalArgumentException: not a JSON number: ""
+Num("-"): IllegalArgumentException: not a JSON number: "-"
+Num("1 "): IllegalArgumentException: not a JSON number: "1 "
+Num(" 1"): IllegalArgumentException: not a JSON number: " 1"
+Num("Infinity"): IllegalArgumentException: not a JSON number: "Infinity"
+Num("NaN"): IllegalArgumentException: not a JSON number: "NaN"
+Num("0x1"): IllegalArgumentException: not a JSON number: "0x1"
+Num("\u0661"): IllegalArgumentException: not a JSON number: "\u0661"
+Num(Int.MinValue): -2147483648
+Num(Long.MinValue): -9223372036854775808
+Num(Long.MaxValue): 9223372036854775807
+Num(0.1): 0.1
+Num(-0.0): -0
+Num(1.0): 1
+Num(1e21): 1e+21
+Num(1e-7): 1e-7
+Num(0.1f): 0.1
+Num(16777217f): 16777216
+Num(BigInt): 123456789012345678901234567890
+Num(BigDecimal 1.50): 1.50
+Num(BigDecimal 1E+3): 1E+3
+Num(NaN): IllegalArgumentException: NaN has no JSON form
+Num(Infinity): IllegalArgumentException: Infinity has no JSON form
+Num(-Infinity f): IllegalArgumentException: -Infinity has no JSON form
+9007199254740993: toDouble 9007199254740992, toBigDecimal 9007199254740993, integer lexeme true
+1e400: toDouble Infinity, toBigDecimal 1E+400, integer lexeme false
+-1e400: toDouble -Infinity, toBigDecimal -1E+400, integer lexeme false
+1e-400: toDouble 0, toBigDecimal 1E-400, integer lexeme false
+0.1: toDouble 0.1, toBigDecimal 0.1, integer lexeme false
+123456789012345678901234567890: toDouble 1.2345678901234568e+29, toBigDecimal 123456789012345678901234567890, integer lexeme true
+toDouble of 1e400: true
+toBigDecimal of 1e9999999999: NumberFormatException

@@ -1,0 +1,8 @@
+after the call: done false, 1 round waiting
+after 2 turns of the loop: done true
+  plan /lines list: [<OrderLine 07d2>] -> [<OrderLine 07d2>, <OrderLine 07d3>]
+  plan /lines/0/product scalar: None -> Some(<Product 03e9>)
+  created <OrderLine 07d3>
+  rounds 2, requests 2, empty false
+ok   the plans are the same
+ok   applied

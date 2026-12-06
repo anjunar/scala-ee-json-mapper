@@ -1,0 +1,21 @@
+{"a":1,"b":[true,false,null],"c":{"d":"e\nf\u0001"},"n":9007199254740993,"x":0.10,"y":-0,"z":1E400} -> {"a":1,"b":[true,false,null],"c":{"d":"e\nf\u0001"},"n":9007199254740993,"x":0.10,"y":-0,"z":1E400}
+ok   render parses back to an equal tree
+["\u00e9\ud83d\ude00","tab\tquote\"back\\slash\/"] -> ["\u00e9\ud83d\ude00","tab\tquote\"back\\slash/"]
+ok   render parses back to an equal tree
+[ ] -> []
+ok   render parses back to an equal tree
+{} -> {}
+ok   render parses back to an equal tree
+"plain" -> "plain"
+ok   render parses back to an equal tree
+{"deep":{"er":{"est":[[[1]]]}}} -> {"deep":{"er":{"est":[[[1]]]}}}
+ok   render parses back to an equal tree
+{
+  "a": [
+    1,
+    {
+      "b": null
+    }
+  ],
+  "c": "d"
+}

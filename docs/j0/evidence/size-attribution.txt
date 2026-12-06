@@ -1,0 +1,105 @@
+Bytes of the fastLinkJS bundles attributed to classes and packages (scratch script attr.pl: each top-level line of
+main.js counts for the class whose definition precedes it; approximate). J0, 2026-12-06.
+
+### size-models -> size-mapper
+groups, bytes in B minus A (fastLinkJS):
+  com_anjunar_scalaee_json_mapper                       0    366715   +366715
+  com_anjunar_scalaee_reflection                   483369    761776   +278407
+  com_anjunar_scalaee_reflection_spi                38112    213727   +175615
+  s                                                106548    226017   +119469
+  java_math                                         15073    128500   +113427
+  ju                                               122564    226799   +104235
+  com_anjunar_scalaee_property_resolution               0    102514   +102514
+  com_anjunar_scalaee_reflection_runtime           129371    224072    +94701
+  com_anjunar_scalaee_validation_constraints            0     91639    +91639
+  com_anjunar_scalaee_validation_internal               0     79228    +79228
+  sci                                              540624    613361    +72737
+  com_anjunar_scalaee_validation                        0     70043    +70043
+  sc                                               194620    261170    +66550
+  com_anjunar_scalaee_json                              0     58406    +58406
+  com_anjunar_scalaee_validation_spi                    0     39489    +39489
+  sr                                                11760     48105    +36345
+  com_anjunar_scalaee_property_internal            117590    149444    +31854
+  scm                                              216753    245081    +28328
+  com_anjunar_scalaee_json_j                        24895     36529    +11634
+  com_anjunar_scalaee_property_path                     0      8459     +8459
+  com_anjunar_scalaee_property                      44173     22256    -21917
+classes, largest additions:
+  Lcom_anjunar_scalaee_reflection_TypeToken                                          +313559
+  Lcom_anjunar_scalaee_reflection_spi_ReflectionProvider                             +174069
+  Lcom_anjunar_scalaee_reflection_SubtypeCandidate                                   +137818
+  Lcom_anjunar_scalaee_json_mapper_Phase1                                            +107172
+  ju_regex_PatternCompiler                                                            +76777
+  Ljava_math_BigDecimal                                                               +54198
+  Lcom_anjunar_scalaee_json_JsonReader                                                +51619
+  Ljava_math_MathContext                                                              +51595
+  Lcom_anjunar_scalaee_reflection_TypeParameter                                       +50369
+  Lcom_anjunar_scalaee_validation_Validator                                           +47555
+  Lcom_anjunar_scalaee_json_mapper_DValue                                             +46734
+  Lcom_anjunar_scalaee_json_mapper_JsonMapper                                         +43689
+  Lcom_anjunar_scalaee_property_resolution_LogicalProperty                            +43669
+  Lcom_anjunar_scalaee_property_resolution_PropertyResolver                           +41806
+  Lcom_anjunar_scalaee_reflection_AnnotationInstanceUnavailable                       +36026
+  Lcom_anjunar_scalaee_validation_internal_validators_DecimalValidator                +35751
+  sc_Set                                                                              +35588
+  sr_ObjectRef                                                                        +35378
+  s_util_hashing_MurmurHash3                                                          +33666
+  Lcom_anjunar_scalaee_validation_spi_PreparingValidator                              +33182
+  Lcom_anjunar_scalaee_json_mapper_Bindings                                           +31551
+  s_math_BigInt                                                                       +27695
+  Lcom_anjunar_scalaee_validation_internal_validators_NumberValidator                 +24411
+  Lcom_anjunar_scalaee_property_internal_ScalarNode                                   +24183
+  s_math_ScalaNumericAnyConversions                                                   +23171
+  Lcom_anjunar_scalaee_json_mapper_Writer                                             +22927
+  Lcom_anjunar_scalaee_reflection_runtime_ArgumentChecks                              +21656
+
+### size-mapper -> size-validated
+groups, bytes in B minus A (fastLinkJS):
+  com_anjunar_scalaee_validation_internal           79228    458657   +379429
+  com_anjunar_scalaee_validation                    70043    155404    +85361
+  scm                                              245081    300363    +55282
+  sci                                              613361    652183    +38822
+  s                                                226017    246383    +20366
+  com_anjunar_scalaee_validation_spi                39489     59699    +20210
+  com_anjunar_scalaee_validation_metadata               0     18866    +18866
+  java_math                                        128500    144975    +16475
+  jl                                               126398    138514    +12116
+  com_anjunar_scalaee_reflection_spi               213727    224799    +11072
+  com_anjunar_scalaee_reflection                   761776    770507     +8731
+  com_anjunar_scalaee_json_mapper                  366715    374928     +8213
+classes, largest additions:
+  Lcom_anjunar_scalaee_validation_internal_Run                                        +51426
+  Lcom_anjunar_scalaee_validation_internal_MetadataBuilder                            +49266
+  Lcom_anjunar_scalaee_validation_internal_validators_DecimalValidator                +48998
+  Lcom_anjunar_scalaee_validation_internal_validators_DecimalBound                    +44819
+  Lcom_anjunar_scalaee_validation_internal_validators_Reading                         +37014
+  Lcom_anjunar_scalaee_validation_internal_ValidatorImpl                              +36037
+  Lcom_anjunar_scalaee_validation_internal_Attributes                                 +27643
+  Lcom_anjunar_scalaee_validation_internal_Interpolator                               +26681
+  sci_BitmapIndexedMapNode                                                            +25589
+  Lcom_anjunar_scalaee_json_mapper_PropertyValues                                     +24939
+  Lcom_anjunar_scalaee_validation_Violations                                          +22457
+  Lcom_anjunar_scalaee_validation_internal_validators_NumberValidator                 +17164
+  s_util_hashing_MurmurHash3                                                          +16961
+  Lcom_anjunar_scalaee_validation_internal_Engine                                     +16553
+  Ljava_math_BigDecimal                                                               +15170
+  Lcom_anjunar_scalaee_validation_internal_Selection                                  +14289
+  scm_ArrayDeque                                                                      +14130
+  Lcom_anjunar_scalaee_validation_GroupDefinitionException                            +13970
+  scm_ArrayDequeOps                                                                   +13380
+  Lcom_anjunar_scalaee_reflection_spi_ReflectionProvider                              +11072
+  Lcom_anjunar_scalaee_validation_ValidationException                                 +10234
+  Lcom_anjunar_scalaee_validation_Validator                                            +9629
+  sci_BitmapIndexedSetNode                                                             +8995
+  scm_Queue                                                                            +8758
+  scm_Buffer                                                                           +8235
+  Lcom_anjunar_scalaee_validation_spi_MessageFragment                                  +8086
+
+### Validation classes kept by the linker (fastLinkJS)
+size-models-annotated: 49 classes, 0 validators
+size-mapper: 183 classes, 39 validators
+size-validated: 270 classes, 58 validators
+size-models-annotated with one annotation read added (Reflection.ofInstance(user).properties.foreach(_.annotation[Size])), an
+experiment reverted afterwards: 108 classes, 39 validators; fullLinkJS 1626952 bytes against 1463915 without the read.
+The validators are reached from Min$$Reflection.prototype.annotationInstance, which builds
+new Constraint(Array(MinValidator$)) for the @Constraint meta-annotation on the class Min.

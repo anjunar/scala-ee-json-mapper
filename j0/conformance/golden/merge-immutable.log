@@ -1,0 +1,8 @@
+  plan /balance scalar: Money(3.00, "USD") -> Money(5, "USD")
+  created Money(5, "USD")
+  rounds 0, requests 0, empty false
+  plan /location plain: Point(1, 2) -> Point(3, 2)
+  created Point(3, 2)
+  rounds 0, requests 0, empty false
+ok   a missing key keeps the immutable value's part
+ok   an equal rebuilt value plans nothing

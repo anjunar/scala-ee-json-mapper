@@ -1,0 +1,7 @@
+B-J4: fullLinkJS bundles (main.js), bytes; gzip at level 9
+program                 raw       gzip   raw vs first  gzip vs first
+size-models         1340905     198694             +0             +0
+size-models-annotated    1463915     208577        +123010          +9883
+size-mapper         2502426     344178       +1161521        +145484
+size-annotated      2517748     345076       +1176843        +146382
+size-validated      2889287     399497       +1548382        +200803

@@ -1,0 +1,23 @@
+java 25.0.4.1, Java HotSpot(TM) 64-Bit Server VM; page of 50 posts
+json-mapper 1.2.0 writes 26610 chars: {"items":[{"id":"00000000-0000-1234-0000-000000000000","author":{"id":"00000000-0000-1234-0000-0000000003e8","nickName":"user0","firstName":"Ada","lastName":"Lo...
+the new mapper writes 22976 chars: {"items":[{"id":"00000000-0000-1234-0000-000000000000","author":{"id":"00000000-0000-1234-0000-0000000003e8","nickName":"user0","firstName":"Ada","lastName":"Lo...
+same document without @type: true
+holders write the same: true; the hand-built tree is the same: true
+task                                          us/op     bytes/op
+json-mapper 1.2.0 serialize (String)           78,8       258312
+new write, constructor vars (tree)             22,9       173376
+new write, constructor vars (String)           47,2       269632
+new write, holders (String)                    49,7       272048
+tree built by hand                             11,4       118577
+tree built by hand (String)                    35,7       214784
+formatDouble x 50 (JDK digits)                  5,3        35400
+exactDouble x 50                               71,7       338720
+tree by hand with VectorBuilders               14,9       172904
+B-J3: the walk allocates 54799 bytes per page more than the hand-built tree: 64,3 per property (852 properties)
+B-J3: of that, VectorBuilders instead of exact-size vectors: 54327 bytes per page
+A-J3: 1000000 doubles, formatDouble (the JDK's digits) differs from exactDouble in 0
+  4.9E-324: exactDouble 5e-324, formatDouble 5e-324
+  9.9E-324: exactDouble 1e-323, formatDouble 1e-323
+  1.0E23: exactDouble 1e+23, formatDouble 1e+23
+  2.0E-323: exactDouble 2e-323, formatDouble 2e-323
+  9.007199254740992E15: exactDouble 9007199254740992, formatDouble 9007199254740992

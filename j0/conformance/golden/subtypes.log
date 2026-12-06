@@ -1,0 +1,9 @@
+Shape sealed descendants: Circle, NoShape, Rect
+Shape subtypesOf: Circle, NoShape, Rect
+Payment sealed descendants: Card, Transfer
+Payment subtypesOf: Card, Transfer
+Media subtypesOf: Image, Photo, Video
+Entity subtypesOf: Member, MemberNote
+Gallery.items: candidates Image, Photo, Video; polymorphic true
+Gallery.shapes: candidates Circle, NoShape, Rect; polymorphic true
+Gallery.payments: candidates Card, Transfer; polymorphic true

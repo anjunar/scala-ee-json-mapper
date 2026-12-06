@@ -1,0 +1,28 @@
+== seam (B-J5)
+20 posts, 9 kB: equal trees true
+  read:  reader 0.075 ms; JSON.parse 0.019 ms; JSON.parse + fromJs 0.051 ms
+  write: render 0.030 ms; toJs + JSON.stringify 0.031 ms
+200 posts, 91 kB: equal trees true
+  read:  reader 0.471 ms; JSON.parse 0.164 ms; JSON.parse + fromJs 0.324 ms
+  write: render 0.274 ms; toJs + JSON.stringify 0.295 ms
+2000 posts, 926 kB: equal trees true
+  read:  reader 6.160 ms; JSON.parse 1.641 ms; JSON.parse + fromJs 3.503 ms
+  write: render 6.588 ms; toJs + JSON.stringify 3.368 ms
+== numbers (A-J3)
+random bit patterns: 20000 doubles, 0 differ; exactDouble 83.187 ms per 1000, String(d) 0.054 ms per 1000
+nextDouble: 20000 doubles, 0 differ; exactDouble 32.610 ms per 1000, String(d) 0.047 ms per 1000
+integers: 20000 doubles, 0 differ; exactDouble 2.473 ms per 1000, String(d) 0.031 ms per 1000
+large integers: 20000 doubles, 0 differ; exactDouble 8.331 ms per 1000, String(d) 0.044 ms per 1000
+cents: 20000 doubles, 0 differ; exactDouble 11.333 ms per 1000, String(d) 0.040 ms per 1000
+small: 20000 doubles, 0 differ; exactDouble 32.644 ms per 1000, String(d) 0.046 ms per 1000
+== tracking (A-J5)
+Profile with 10 contacts: isChanged 0.021 ms unchanged, 0.009 ms changed; changes 0.011 ms; write 0.007 ms
+Profile with 100 contacts: isChanged 0.056 ms unchanged, 0.040 ms changed; changes 0.046 ms; write 0.030 ms
+Profile with 1000 contacts: isChanged 0.341 ms unchanged, 0.237 ms changed; changes 0.293 ms; write 0.251 ms
+Customer (holders): isChanged 0.019 ms; changes 0.018 ms: {"id":"00000000-0000-0000-0000-0000000003ec","name":"Ada"}
+== key order
+document:             {"b":1,"2":2,"a":3,"1":4,"-1":5,"01":6}
+reader:               {"b":1,"2":2,"a":3,"1":4,"-1":5,"01":6}
+JSON.parse + fromJs:  {"1":4,"2":2,"b":1,"a":3,"-1":5,"01":6}
+a map read via the seam: 1, 2, b, a
+the same via the reader: b, 2, a, 1

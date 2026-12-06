@@ -1,0 +1,45 @@
+indent 0:
+|{"a":1,"b":[true,{"c":null,"d":[]},"x"],"e":{},"f":[[1,2],[]]}
+indent 2:
+|{
+|  "a": 1,
+|  "b": [
+|    true,
+|    {
+|      "c": null,
+|      "d": []
+|    },
+|    "x"
+|  ],
+|  "e": {},
+|  "f": [
+|    [
+|      1,
+|      2
+|    ],
+|    []
+|  ]
+|}
+indent 4:
+|{
+|    "a": 1,
+|    "b": [
+|        true,
+|        {
+|            "c": null,
+|            "d": []
+|        },
+|        "x"
+|    ],
+|    "e": {},
+|    "f": [
+|        [
+|            1,
+|            2
+|        ],
+|        []
+|    ]
+|}
+scalar indented: 1
+negative indent: IllegalArgumentException: indent must not be negative, not -1
+renderTo appends: prefix {"a":1,"b":[true,{"c":null,"d":[]},"x"],"e":{},"f":[[1,2],[]]}

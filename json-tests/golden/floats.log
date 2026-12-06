@@ -1,0 +1,15 @@
+0: 0
+80000000: -0
+3f800000: 1
+3dcccccd: 0.1
+3eaaaaab: 0.33333334
+4b800000: 16777216
+4b800000: 16777216
+7f7fffff: 3.4028235e+38
+1: 1e-45
+800000: 1.1754944e-38
+501502f9: 10000000000
+6258d727: 1e+21
+64078678: 1e+22
+NaN: IllegalArgumentException: NaN has no JSON form
+random bits: 10000 checked, 0 do not read back; checksum ada67c05

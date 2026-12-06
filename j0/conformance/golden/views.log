@@ -1,0 +1,15 @@
+list: View(Customer.name, Customer.home.city, Customer.tags)
+list compiled: {home: {city: *}, name: *, tags: *}
+full compiled: {balance: *, email: *, home: {city: *}, name: *, tags: *}
+write list: {"id":"00000000-0000-0000-0000-0000000003e9","name":"Ada","home":{"city":"Berlin"},"tags":["a","b"]}
+write full: {"id":"00000000-0000-0000-0000-0000000003e9","name":"Ada","email":"ada@example.org","home":{"city":"Berlin"},"tags":["a","b"],"balance":{"amount":0.00,"currency":"EUR"}}
+write none: {"id":"00000000-0000-0000-0000-0000000003e9"}
+write Gallery items.each.title: {"id":"00000000-0000-0000-0000-0000000003ea","items":[{"@type":"clip","id":"00000000-0000-0000-0000-0000000003eb","title":"intro"}]}
+a view as an input whitelist:
+  note /email ignored (not-accepted): not selected by the view
+  note /home/street ignored (not-accepted): not selected by the view
+  plan /name scalar: "Ada" -> "Ada L"
+  plan /home/city scalar: "Berlin" -> "Rome"
+  rounds 0, requests 0, empty false
+ok   equal views are equal
+a path that does not resolve fails when the view is compiled: PathResolutionException
