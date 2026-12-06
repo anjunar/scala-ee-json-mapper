@@ -10,3 +10,11 @@
   `@JsonIgnore`, `@JsonId`, `@JsonAlways`, `@JsonWith`, `@JsonInline`, `@JsonTypeName`, the SPIs `AccessControl`,
   `JsonCodec`, `NamingStrategy`, `Unwrapper`, `Problem` and `Problems`, `Inclusion`, `BindingMode`, `SchemaFor`,
   `WriteOptions`.
+* `scala-ee-json-mapper` (phase J3, `docs/j3/report.md`): reading documents into objects. `read`, `prepareNew`,
+  `merge`, `prepare` and `patch` on `JsonMapper`; `PreparedChange` with its problems, notes, planned changes, created
+  objects and `apply()` with a stale check inside one `Property.batch`; `PlannedChange`, `Applied`, `Patch`, `Note`,
+  `StaleChangeException`; `InputRules` (`lenient`, `strict`) and `MergeOptions`; the resolver SPI `EntityResolver` with
+  `ReferenceRequest`, `Resolution`, `EntityResolver.contained` and `.none`, asked a round at a time; `View.narrowAt`.
+  `JsonMappingException` is now an `IllegalArgumentException`. A `UUID` is read only with ASCII hexadecimal digits.
+* `scala-ee-json` (phase J3): `Json.Obj.distinctNames`, known without a search for objects the reader built while it
+  rejected duplicate keys and for `JsJson.fromJs`.

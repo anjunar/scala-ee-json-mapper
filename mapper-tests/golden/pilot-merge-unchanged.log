@@ -1,0 +1,4 @@
+prepared: ok, 0 changes, 0 notes, 0 created, 2 rounds, 6 identities
+ok   the plan is empty
+listener calls: 0
+ok   merging an object's own JSON changes nothing and notifies nobody (9.2)

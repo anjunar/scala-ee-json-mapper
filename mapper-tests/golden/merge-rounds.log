@@ -1,0 +1,13 @@
+prepared: ok, 6 changes, 0 notes, 2 created, 2 rounds, 6 identities
+  change  /number scalar: "A-1" -> "A-2"
+  change  /lines list: [<OrderLine 0ce8>, <OrderLine 0ce9>] -> [<OrderLine 0ce8>, <OrderLine 0ce9>, <OrderLine 0d47>]
+  change  /shipTo scalar: None -> Some(<Address>)
+  change  /lines/0/quantity scalar: 2 -> 3
+  change  /lines/1/article scalar: Some(<Article 0ce6>) -> Some(<Article 0ce7>)
+  change  /lines/2/article/name scalar: "Ink" -> "Ink (blue)"
+  round 1: OrderLine 0ce8 at /lines/0 (held), OrderLine 0ce9 at /lines/1 (held), OrderLine 0d47 at /lines/2
+  round 2: Article 0ce5 at /lines/0/article (held), Article 0ce7 at /lines/1/article, Article 0ce6 at /lines/2/article
+ok   two rounds: the lines, then their articles (9.4)
+ok   lines kept by identity, one created with the document's identity
+ok   an article merged into in the second round
+state: {"id":"00000000-0000-0000-0000-000000000cea","number":"A-2","lines":[{"id":"00000000-0000-0000-0000-000000000ce8","quantity":3,"article":{"id":"00000000-0000-0000-0000-000000000ce5","name":"Pen","price":{"amount":0,"currency":"EUR"}}},{"id":"00000000-0000-0000-0000-000000000ce9","quantity":1,"article":{"id":"00000000-0000-0000-0000-000000000ce7","name":"Pad","price":{"amount":0,"currency":"EUR"}}},{"id":"00000000-0000-0000-0000-000000000d47","quantity":5,"article":{"id":"00000000-0000-0000-0000-000000000ce6","name":"Ink (blue)","price":{"amount":0,"currency":"EUR"}}}],"remarks":{},"shipTo":{"street":"Dock 1","city":"Hamburg","zip":null}}

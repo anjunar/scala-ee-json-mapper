@@ -1,0 +1,12 @@
+prepared: rejected, 0 changes, 0 notes, 0 created, 2 rounds, 3 identities
+  problem /age type-mismatch: expected an integer (Int), found a string
+  problem /phone type-mismatch: expected a string, found a number
+  problem /email null-not-allowed: null for a property that is not optional
+  problem /addresses/1 type-mismatch: expected an object, found a number
+  problem /roles/1 type-mismatch: Boss is not a case of Role
+  problem /scores/math type-mismatch: expected an integer (Int), found a string
+  problem /tags type-mismatch: expected an array, found an object
+  problem /addresses/0/street type-mismatch: expected a string, found a number
+  problem /orders/0/lines/0/quantity type-mismatch: 99999999999 is out of the range of Int
+merge: JsonMappingException: [{"path":["age"],"code":"type-mismatch","message":"expected an integer (Int), found a string","parameters":{}},{"path":["phone"],"code":"type-mismatch","message":"expected a string, found a number","parameters":{}},{"path":["email"],"code":"null-not-allowed","message":"null for a property that is not optional","parameters":{}},{"path":["addresses",1],"code":"type-mismatch","message":"expected an object, found a number","parameters":{}},{"path":["roles",1],"code":"type-mismatch","message":"Boss is not a case of Role","parameters":{}},{"path":["scores","math"],"code":"type-mismatch","message":"expected an integer (Int), found a string","parameters":{}},{"path":["tags"],"code":"type-mismatch","message":"expected an array, found an object","parameters":{}},{"path":["addresses",0,"street"],"code":"type-mismatch","message":"expected a string, found a number","parameters":{}},{"path":["orders",0,"lines",0,"quantity"],"code":"type-mismatch","message":"99999999999 is out of the range of Int","parameters":{}}]
+ok   nothing was written: name is still Ann and nobody was notified (9.1, phase 1)

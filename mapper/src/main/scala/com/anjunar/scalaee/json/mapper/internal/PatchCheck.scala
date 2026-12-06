@@ -1,0 +1,103 @@
+package com.anjunar.scalaee.json.mapper.internal
+
+import scala.collection.mutable.ArrayBuffer
+
+import com.anjunar.scalaee.json.Json
+import com.anjunar.scalaee.json.mapper.{InputRules, Problem}
+
+/** The check of a typed partial document (docs/ARCHITECTURE.md 9.8): what can be known without a target and without
+  * the resolver. Names, forms, type keys and the view; whether a property is bound for input. Whether a value may be
+  * written to an object, and whether it equals the current one, needs the object: `prepare(patch, target)` decides it.
+  * The rules decide as they do in phase 1, except that what a lenient rule ignores is noted only there.
+  */
+private[mapper] final class PatchCheck(typeKey: String, rules: InputRules):
+  import BoundPropertyImpl.*
+
+  val problems     = ArrayBuffer.empty[Problem]
+  private val path = new java.util.ArrayList[Any]()
+
+  private def problem(code: String, message: String): Unit =
+    problems += new Problem(Vector.from(scala.collection.immutable.ArraySeq.unsafeWrapArray(path.toArray)), code, message)
+
+  private def at(k: Any)(body: => Unit): Unit =
+    path.add(k)
+    body
+    val _ = path.remove(path.size - 1)
+
+  def root(json: Json, form: Form, node: ViewNode): Unit = form match
+    case o: Form.Obj =>
+      json match
+        case jo: Json.Obj => obj(jo, o, node)
+        case other        => problem("type-mismatch", s"expected an object, found ${Form.found(other)}")
+    case other => value(json, other, node)
+
+  private def obj(o: Json.Obj, form: Form.Obj, node: ViewNode): Unit =
+    val named: BindingImpl | Null = o.get(typeKey) match
+      case Some(Json.Str(n)) =>
+        form.bindingNamed(n).orNull match
+          case null =>
+            at(typeKey)(problem("unknown-subtype", s"$n is no subtype of ${form.declaredClass.name} (6.7)"))
+            null
+          case b => b
+      case Some(other) =>
+        at(typeKey)(problem("type-mismatch", s"expected a string, found ${Form.found(other)}"))
+        null
+      case None => if form.polymorphic then null else form.onlyBinding
+    if named != null || !o.contains(typeKey) then
+      // Without a type key at a polymorphic position the class is the target's: a key is known if a candidate knows it.
+      val candidates = if named != null then Vector(named.nn) else form.candidateBindings
+      val nodeC      = if named != null then node.forClass(named.nn.descriptor) else node
+      for (k, v) <- o.fields if k != typeKey do
+        at(k) {
+          candidates.iterator.map(_.propertyImpl(k)).find(_ != null) match
+            case None => if rules.unknownProperty then problem("unknown-property", s"$k is not a property of ${form.declaredClass.name}")
+            case Some(p) =>
+              val bp = p.nn
+              if !(bp.isIdentity || bp.always || nodeC.selects(bp.memberName)) then
+                if rules.notAccepted then problem("not-accepted", s"${bp.name} is not selected by the view")
+              else if !bp.input then
+                if rules.notAccepted then problem("not-accepted", s"${bp.name} is not bound for input")
+              else if bp.isIdentity && (v == Json.Null || v == Json.Str("")) then ()
+              else property(v, bp, if bp.isIdentity then ViewNode.All else nodeC.below(bp.memberName))
+        }
+
+  private def property(j: Json, p: BoundPropertyImpl, node: ViewNode): Unit = p.kind match
+    case ListK | SetK =>
+      j match
+        case Json.Arr(es) => es.indices.foreach(i => at(i)(value(es(i), p.valueForm, node)))
+        case Json.Null    => if rules.nullCollection then problem("null-not-allowed", "null for a collection")
+        case other        => problem("type-mismatch", s"expected an array, found ${Form.found(other)}")
+    case MapK =>
+      j match
+        case o: Json.Obj => entries(o, p.keyForm.nn, p.valueForm, node)
+        case Json.Null   => if rules.nullCollection then problem("null-not-allowed", "null for a collection")
+        case other       => problem("type-mismatch", s"expected an object, found ${Form.found(other)}")
+    case _ => value(j, p.valueForm, node)
+
+  private def entries(o: Json.Obj, key: Form.Leaf, v: Form, node: ViewNode): Unit =
+    for (k, x) <- o.fields do
+      at(k) {
+        Reader.decodeKey(k, key) match
+          case Left((code, cause)) => problem(code, cause)
+          case Right(_)            => value(x, v, node)
+      }
+
+  private def value(j: Json, form: Form, node: ViewNode): Unit = form match
+    case o: Form.Opt => if j != Json.Null then value(j, o.inner, node)
+    case _ if j == Json.Null && (form ne Form.AnyJson) => problem("null-not-allowed", "null for a property that is not optional")
+    case l: Form.Leaf =>
+      l.decode(j) match
+        case Left((code, cause)) => problem(code, cause)
+        case Right(_)            => ()
+    case o: Form.Obj =>
+      j match
+        case jo: Json.Obj => obj(jo, o, node)
+        case other        => problem("type-mismatch", s"expected an object, found ${Form.found(other)}")
+    case c: Form.Coll =>
+      j match
+        case Json.Arr(es) => es.indices.foreach(i => at(i)(value(es(i), c.element, node)))
+        case other        => problem("type-mismatch", s"expected an array, found ${Form.found(other)}")
+    case m: Form.MapF =>
+      j match
+        case o: Json.Obj => entries(o, m.key, m.value, node)
+        case other       => problem("type-mismatch", s"expected an object, found ${Form.found(other)}")

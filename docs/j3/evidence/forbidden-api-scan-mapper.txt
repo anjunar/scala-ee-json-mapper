@@ -1,0 +1,12 @@
+Forbidden-API scan (docs/ARCHITECTURE.md 21.3, 4.2) of the mapper's class files (JVM row)
+exempt for these class files: com/anjunar/
+forbidden in addition: com/anjunar/scalaee/reflection/internal/, com/anjunar/scalaee/reflection/spi/, com/anjunar/scalaee/property/internal/
+forbidden: com/anjunar/ except com/anjunar/scalaee/reflection/, com/anjunar/scalaee/property/
+allowed references: com/anjunar/scalaee/property/internal/Context, com/anjunar/scalaee/property/internal/Context$, com/anjunar/scalaee/property/internal/Context$.MODULE$, com/anjunar/scalaee/property/internal/Context$.current, com/anjunar/scalaee/property/internal/Context$.enterBatch, com/anjunar/scalaee/property/internal/Context$.exitBatch, com/anjunar/scalaee/property/internal/Context$.failedInBatch, com/anjunar/scalaee/property/internal/Context.MODULE$, com/anjunar/scalaee/property/internal/Context.current, com/anjunar/scalaee/property/internal/Context.enterBatch, com/anjunar/scalaee/property/internal/Context.exitBatch, com/anjunar/scalaee/property/internal/Context.failedInBatch
+directory: classes; 131 class files, 5548 references checked, 307 invokedynamic constants
+  package com/anjunar/scalaee/json/mapper: 40 class files
+  package com/anjunar/scalaee/json/mapper/annotation: 9 class files
+  package com/anjunar/scalaee/json/mapper/internal: 56 class files
+  package com/anjunar/scalaee/json/mapper/spi: 26 class files
+packages referenced outside the own package: com/anjunar/scalaee/property, com/anjunar/scalaee/property/internal, com/anjunar/scalaee/property/path, com/anjunar/scalaee/property/resolution, com/anjunar/scalaee/reflection, java/io, java/lang, java/lang/invoke, java/math, java/util, java/util/concurrent, java/util/function, scala, scala/annotation, scala/collection, scala/collection/immutable, scala/collection/mutable, scala/deriving, scala/math, scala/reflect, scala/runtime, scala/runtime/function, scala/runtime/java8, scala/util, scala/util/hashing
+result: PASS (0 violations)

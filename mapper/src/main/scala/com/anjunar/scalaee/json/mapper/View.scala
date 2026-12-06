@@ -15,7 +15,7 @@ final class View[E] @scala.annotation.publicInBinary private (
     val root: TypeToken[E],
     val paths: Vector[PropertyPath[E, ?]],
     val isAll: Boolean,
-    val narrowings: Vector[(ClassDescriptor[?], View[?])]
+    val narrowings: Vector[View.Narrowing]
 ):
   /** Both selections. */
   def ++(other: View[E]): View[E] =
@@ -48,23 +48,42 @@ final class View[E] @scala.annotation.publicInBinary private (
     * the view's root.
     */
   def narrow[S <: E](sub: View[S])(using s: TypeToken[S]): View[E] =
-    new View(root, paths, isAll, (narrowings :+ (Reflection.of[S] -> sub)).distinct)
+    new View(root, paths, isAll, (narrowings :+ View.Narrowing(Vector.empty, Reflection.of[S], sub)).distinct)
+
+  /** Selections for the subtype `S`'s own properties at the position `at` reaches (7.2, rule 7): a property whose type
+    * is polymorphic, the elements of a collection of such a type, the values of a map. `at` is a path of this view,
+    * `_.cover.get.get` or `_.items.each`; only its member steps count. The narrowing applies to every object of class `S`
+    * or below it there, wherever the view selects that position and continues below it; where the view selects
+    * everything below the position, the subtype's properties are selected anyway (rule 3).
+    */
+  def narrowAt[S](at: PropertyPath[E, ?], sub: View[S])(using s: TypeToken[S]): View[E] =
+    new View(root, paths, isAll, (narrowings :+ View.Narrowing(members(at.steps), Reflection.of[S], sub)).distinct)
 
   private def members(steps: IndexedSeq[PathStep]): Vector[String] = steps.iterator.collect { case PathStep.Member(n) => n }.toVector
 
   override def equals(o: Any): Boolean = o match
     case v: View[?] =>
       v.isAll == isAll && v.root.tpe == root.tpe && v.paths.map(_.steps).toSet == paths.map(_.steps).toSet &&
-      v.narrowings.map((d, w) => d.id -> w).toSet == narrowings.map((d, w) => d.id -> w).toSet
+      v.narrowings.map(_.key).toSet == narrowings.map(_.key).toSet
     case _ => false
   override def hashCode: Int = (paths.map(_.steps).toSet, isAll, root.tpe).hashCode
   override def toString: String =
     if isAll then "View.all"
     else
-      val n = narrowings.map((d, w) => s"narrow[${d.name}]$w")
+      val n = narrowings.map(n => s"narrow[${n.subtype.name}${if n.at.isEmpty then "" else n.at.mkString(" at ", ".", "")}]${n.view}")
       (paths.map(_.render) ++ n).mkString("View(", ", ", ")")
 
 object View:
+  /** The selections `view` for objects of class `subtype` or below it at the position the members `at` reach (7.2,
+    * rule 7); at the root when `at` is empty.
+    */
+  final class Narrowing(val at: Vector[String], val subtype: ClassDescriptor[?], val view: View[?]):
+    private[mapper] def key: (Vector[String], Any, View[?]) = (at, subtype.id, view)
+    override def equals(o: Any): Boolean = o match
+      case n: Narrowing => n.key == key
+      case _            => false
+    override def hashCode: Int = key.hashCode
+
   /** Everything; the binding and the access control decide alone. */
   def all[E](using root: TypeToken[E]): View[E] = new View(root, Vector.empty, true, Vector.empty)
 

@@ -1,0 +1,30 @@
+InputErrorSpec, every error at once: /title type-mismatch, /content type-mismatch, /version type-mismatch, /tags type-mismatch, /author type-mismatch
+ok   InputErrorSpec: nothing is written while one property is invalid
+ok   InputErrorSpec: a root that is no object
+ok   InputErrorSpec: the exception is an IllegalArgumentException
+ok   EntityReferenceSpec: another identity replaces the reference; the old object is not modified
+ok   EntityReferenceSpec: the new reference is merged into
+ok   EntityReferenceSpec: an unchanged identity goes through the resolver
+ok   EntityReferenceSpec: a missing key keeps the reference
+ok   EntityReferenceSpec: null clears the reference
+ok   EntityReferenceSpec: a nested object without an identity is new
+ok   EntityReferenceSpec: a reference that cannot be found is reference-refused at the object
+ok   EntityReferenceSpec: the identity 42 is type-mismatch at author/id
+ok   EntityReferenceSpec: the identity 'not-a-uuid' is type-mismatch at author/id
+ok   EntityReferenceSpec: the identity {} is type-mismatch at author/id
+ok   EntityReferenceSpec (changed, 6.8 rule 4): null and "" are no identity yet, the object is new
+ok   EntityReferenceSpec: a resolver answering another class is an IllegalStateException
+ok   EntityReferenceSpec: the resolver's exception propagates
+ok   EntityReferenceSpec: a view that does not select the reference refuses it before the resolver
+ok   EntityReferenceSpec: inverse relations are the application's (9.6)
+ok   EntityReferenceSpec: references in a collection are resolved
+ok   EntityReferenceSpec: an empty array clears the collection
+ok   EntityReferenceSpec: a value that is no object for a reference is type-mismatch
+ok   EntityReferenceSpec: a DTO's elements are matched by identity and merged
+ok   SubtypeSpec: the type key chooses the subtype, also under its own name
+ok   SubtypeSpec: an unknown subtype is unknown-subtype
+ok   DecimalSpec: a BigDecimal keeps every digit
+ok   DecimalSpec: a number beyond 2^53 is exact in a Long
+ok   OrderingSpec: a list takes the document's order
+ok   OrderingSpec (changed, Prop. 7.5): a set keeps the elements it keeps in place and appends new ones in the document's order
+OrderingSpec: roles [Guest, Editor] merged with [Admin, Guest]: [Guest, Admin]

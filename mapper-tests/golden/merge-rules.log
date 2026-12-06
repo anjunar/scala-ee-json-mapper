@@ -1,0 +1,36 @@
+lenient, a document that asks for what the rules refuse:
+prepared: ok, 2 changes, 5 notes, 0 created, 0 rounds, 0 identities
+  note    /shoe unknown-property: shoe is not a property of Customer
+  note    /label read-only: label is read-only
+  note    /name bound: name is bound
+  note    /tags cleared: null for a collection: cleared
+  note    /version not-accepted: version is not selected by the view
+  change  /email scalar: "ada@example.org" -> "e@example.org"
+  change  /tags list: ["a", "b"] -> []
+lenient, the same properties with their current values (refinement 1):
+prepared: ok, 0 changes, 0 notes, 0 created, 0 rounds, 0 identities
+strict, a document that asks for what the rules refuse:
+prepared: rejected, 0 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  problem /shoe unknown-property: shoe is not a property of Customer
+  problem /label read-only: label is read-only
+  problem /name bound: name is bound
+  problem /tags null-not-allowed: null for a collection
+  problem /version not-accepted: version is not selected by the view
+strict, the same properties with their current values (refinement 1):
+prepared: ok, 0 changes, 0 notes, 0 created, 0 rounds, 0 identities
+denied, lenient and strict:
+prepared: ok, 1 changes, 1 notes, 0 created, 0 rounds, 0 identities
+  note    /email denied: email may not be written
+  change  /name scalar: "Ada" -> "N"
+prepared: rejected, 0 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  problem /email denied: email may not be written
+refinement 2, a property the caller may not read does not exist for the caller:
+prepared: rejected, 0 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  problem /email unknown-property: email is not a property of Customer
+another identity at the root: JsonMappingException: [{"path":["id"],"code":"identity-mismatch","message":"the document names another object than the target (6.8, rule 2)","parameters":{}}]
+the root's own identity is no change: PreparedChange(0 problems, 0 notes, 0 changes, 0 created)
+another class at the root: JsonMappingException: [{"path":["@type"],"code":"type-change","message":"the target is a User, the document names Admin (6.7)","parameters":{}}]
+an immutable root: JsonMappingException: [{"path":[],"code":"read-only","message":"Money is immutable: a merge has no place to put the rebuilt value; read creates one (6.6)","parameters":{}}]
+strict on the builder: JsonMappingException: [{"path":["shoe"],"code":"unknown-property","message":"shoe is not a property of Customer","parameters":{}}]
+lenient for one call: /shoe unknown-property: shoe is not a property of Customer
+rules as a value: InputRules(strict: unknownProperty, bound)

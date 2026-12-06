@@ -67,6 +67,11 @@ private[mapper] final class Writer(config: WriteConfig, required: ViewNode):
     if failed then throw JsonMappingException(new Problems(problems.result()))
     json
 
+  /** The value of `p` of `o` as `write` gives it under `node` (9.2, refinement 1); `null` if writing it fails. */
+  def propertyValue(o: AnyRef, p: BoundPropertyImpl, node: ViewNode, access: ObjectAccess): Json | Null =
+    val v = property(o, p, node, ViewNode.Nothing, access)
+    if failed then null else v
+
   def root(rootValue: Any, form: Form, node: ViewNode): Json =
     form match
       case o: Form.Obj =>

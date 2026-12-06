@@ -89,7 +89,7 @@ private[json] final class JsonReader private (text: String, limits: Limits):
           pos += 1
           more = false
         case _ => fail("expected ',' or '}'")
-    new Json.Obj(fields.result())
+    new Json.Obj(fields.result(), limits.rejectDuplicateKeys)
 
   private def arr(depth: Int): Json =
     checkDepth(depth)

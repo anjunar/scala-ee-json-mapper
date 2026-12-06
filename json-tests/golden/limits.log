@@ -16,5 +16,6 @@ minus and 511 digits: accepted (512 characters)
 1e9 with maxNumberLength 3: accepted (3 characters)
 duplicates accepted: {"a":1,"b":2,"a":3}; get(a) = Some(3); size 3
 duplicates in a large object: get(k5) = Some(99); get(k11) = Some(11); get(k12) = None
+distinct names: parsed true, parsed leniently with a duplicate false, large with a duplicate false, built true, built with a duplicate false, built large true
 maxDepth 0: IllegalArgumentException: requirement failed: maxDepth must be at least 1, not 0
 maxNumberLength 0: IllegalArgumentException: requirement failed: maxNumberLength must be at least 1, not 0

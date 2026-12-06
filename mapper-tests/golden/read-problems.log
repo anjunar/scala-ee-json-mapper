@@ -1,0 +1,25 @@
+all problems of a document at once, nothing created:
+prepared: rejected, 0 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  problem /name type-mismatch: expected a string, found a number
+  problem /age type-mismatch: expected an integer (Int), found a string
+  problem /nicknames/0 type-mismatch: expected a string, found a number
+  problem /location/x type-mismatch: expected a number, found a string
+  problem /location/y required: Point needs y (6.6)
+  problem /e_mail type-mismatch: expected a string, found a boolean
+  problem /big type-mismatch: expected an integer (Long), found 1.5
+not an object at the root: JsonMappingException: [{"path":[],"code":"type-mismatch","message":"expected an object, found an array","parameters":{}}]
+null at the root: JsonMappingException: [{"path":[],"code":"null-not-allowed","message":"null for the root, which is not optional","parameters":{}}]
+an unknown subtype: JsonMappingException: [{"path":["@type"],"code":"unknown-subtype","message":"Hexagon is no subtype of Shape (6.7)","parameters":{"name":"Hexagon"}}]
+no type key at a polymorphic position: JsonMappingException: [{"path":[],"code":"missing-type","message":"Shape needs @type here (6.7)","parameters":{}}]
+a type key that is no string: JsonMappingException: [{"path":["@type"],"code":"type-mismatch","message":"expected a string, found a number","parameters":{}}]
+a constructor parameter without a default: JsonMappingException: [{"path":["code"],"code":"required","message":"Coupon needs code (6.6)","parameters":{}}]
+with it: {"code":"X","percent":10}
+a constructor that refuses its arguments: JsonMappingException: [{"path":["rate"],"code":"construction-failed","message":"requirement failed: 150 is not a percentage","parameters":{}}]
+a holder as a constructor parameter: {"title":"T","tags":["a"]}
+and without it: JsonMappingException: [{"path":["title"],"code":"required","message":"Held needs title (6.6)","parameters":{}}]
+map keys of the wrong form: JsonMappingException: [{"path":["x"],"code":"type-mismatch","message":"x is not a key of the form Int","parameters":{}}]
+an unknown enum case: JsonMappingException: [{"path":[],"code":"type-mismatch","message":"Boss is not a case of Role","parameters":{}}]
+an Int out of range: JsonMappingException: [{"path":[],"code":"type-mismatch","message":"99999999999 is out of the range of Int","parameters":{}}]
+a null target: IllegalArgumentException: a merge needs a target; prepareNew creates one (9.1)
+a merge at a root that is no object: IllegalArgumentException: List[Int]: a merge needs a described class at the root, not List[Int] (9.1)
+applying a change with problems: JsonMappingException: [{"path":["code"],"code":"required","message":"Coupon needs code (6.6)","parameters":{}}]

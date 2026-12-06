@@ -7,7 +7,8 @@ import com.anjunar.scalaee.reflection.ClassDescriptor
 
 /** A node of a compiled view (docs/ARCHITECTURE.md 7.1, 7.2): everything, or the selected member names with the node
   * below each. Holders, `Option` and the steps into elements, keys and values are transparent. A lookup allocates
-  * nothing. The root node also carries the view's narrowings (rule 7), merged into it for an object of the subtype.
+  * nothing. A node carries the narrowings of the view at its position (rule 7: `narrow` at the root, `narrowAt` below it),
+  * merged into it for an object of the subtype.
   */
 private[mapper] final class ViewNode private (
     val all: Boolean,
@@ -70,24 +71,31 @@ private[mapper] object ViewNode:
           case e: BindingException => throw e
           case e: RuntimeException => throw BindingException(s"the view path ${p.render} cannot be resolved: ${e.getMessage}", e)
       }
-      val base = of(view.paths.map(_.steps))
-      if view.narrowings.isEmpty then base
-      else new ViewNode(base.all, base.children, view.narrowings.map((d, v) => d -> compile(v, resolver)))
+      of(view.paths.map(_.steps), view.narrowings.map(n => (n.at, n.subtype, compile(n.view, resolver))))
 
-  private def of(paths: Seq[Seq[PathStep]]): ViewNode =
+  /** The tree of rule 3, with each narrowing at the node its members reach (rule 7). A narrowing at a position the view
+    * does not select, or below which it selects everything, changes nothing and is dropped.
+    */
+  private def of(paths: Seq[Seq[PathStep]], narrowings: Seq[(Vector[String], ClassDescriptor[?], ViewNode)]): ViewNode =
     final class Draft:
       var all      = false
       val children = scala.collection.mutable.LinkedHashMap.empty[String, Draft]
+      val narrowed = Vector.newBuilder[(ClassDescriptor[?], ViewNode)]
       def freeze: ViewNode =
         if all then All
         else
           val m = new java.util.HashMap[String, ViewNode]()
           children.foreach((k, v) => m.put(k, v.freeze))
-          new ViewNode(false, m, Vector.empty)
+          new ViewNode(false, m, narrowed.result())
     val root = Draft()
     for steps <- paths do
       val members = steps.collect { case PathStep.Member(name) => name }
       var node    = root
       for name <- members do node = node.children.getOrElseUpdate(name, Draft())
       if members.nonEmpty then node.all = true
+    for (at, d, n) <- narrowings do
+      var node: Draft | Null = root
+      for name <- at do
+        if node != null then node = if node.nn.all then null else node.nn.children.getOrElse(name, null)
+      if node != null && !node.nn.all then node.nn.narrowed += d -> n
     root.freeze

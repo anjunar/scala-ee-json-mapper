@@ -1,0 +1,17 @@
+lenient:
+prepared: ok, 3 changes, 4 notes, 0 created, 0 rounds, 0 identities
+  note    /label read-only: label is read-only
+  note    /name bound: name is bound
+  note    /tags cleared: null for a collection: cleared
+  note    /shoeSize unknown-property: shoeSize is not a property of Customer
+  change  /nick scalar: "ann" -> "bobby"
+  change  /phone scalar: Some("555") -> None
+  change  /tags list: ["a", "b"] -> []
+  name From the directory (bound true), nick bobby, form bobby, phone None, tags [], email ann@example.org (missing key)
+strict:
+prepared: rejected, 0 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  problem /label read-only: label is read-only
+  problem /name bound: name is bound
+  problem /tags null-not-allowed: null for a collection
+  problem /shoeSize unknown-property: shoeSize is not a property of Customer
+  name From the directory (bound true), nick ann, form ann, phone Some(555), tags [a, b], email ann@example.org (missing key)

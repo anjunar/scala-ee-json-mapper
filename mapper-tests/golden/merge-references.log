@@ -1,0 +1,74 @@
+another identity replaces the reference; neither object is written:
+prepared: ok, 1 changes, 0 notes, 0 created, 1 rounds, 1 identities
+  change  /author scalar: Some(<User 07d1>) -> Some(<User 07d6>)
+  round 1: User 07d6 at /author
+ok   author is bob, ada and bob unchanged
+ok   inverse relations are not the mapper's (9.6): ada still lists the post
+the held identity goes to the resolver too, and is merged into:
+prepared: ok, 1 changes, 0 notes, 0 created, 1 rounds, 1 identities
+  change  /author/nickName scalar: "bob" -> "bobby"
+  round 1: User 07d6 at /author (held)
+a missing key keeps, null clears:
+prepared: ok, 1 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  change  /title scalar: "Hello" -> "Hello again"
+prepared: ok, 1 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  change  /author scalar: Some(<User 07d6>) -> None
+ok   author cleared
+an object without an identity is new (6.8, rule 3):
+prepared: ok, 1 changes, 0 notes, 1 created, 0 rounds, 0 identities
+  change  /author scalar: Some(<User 07d1>) -> Some(<User 07d8>)
+ok   a new User, ada unchanged
+null and the empty string are no identity yet (6.8, rule 4):
+prepared: ok, 1 changes, 0 notes, 1 created, 0 rounds, 0 identities
+  change  /author scalar: Some(<User 07d8>) -> Some(<User 07d9>)
+prepared: ok, 1 changes, 0 notes, 1 created, 0 rounds, 0 identities
+  change  /author scalar: Some(<User 07d9>) -> Some(<User 07da>)
+identities of the wrong form:
+prepared: rejected, 0 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  problem /author/id type-mismatch: expected a canonical UUID, found a number
+prepared: rejected, 0 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  problem /author/id type-mismatch: expected a canonical UUID, found a string
+prepared: rejected, 0 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  problem /author/id type-mismatch: expected a canonical UUID, found an object
+refused by the resolver:
+prepared: rejected, 0 changes, 0 notes, 0 created, 1 rounds, 1 identities
+  problem /author reference-refused: the reference was refused
+  round 1: User 0063 at /author
+prepared: rejected, 0 changes, 0 notes, 0 created, 1 rounds, 1 identities
+  problem /author reference-refused: the reference was refused
+  round 1: User 07d6 at /author
+collections of references:
+prepared: ok, 2 changes, 0 notes, 0 created, 1 rounds, 2 identities
+  change  /tags list: [<Tag 07d2>, <Tag 07d3>] -> [<Tag 07d3>, <Tag 07d7>]
+  change  /tags/1/label scalar: "scala.js" -> "scalajs"
+  round 1: Tag 07d3 at /tags/0 (held), Tag 07d7 at /tags/1
+ok   tags t2, t3; t1 unchanged
+prepared: ok, 1 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  change  /tags list: [<Tag 07d3>, <Tag 07d7>] -> []
+prepared: rejected, 0 changes, 0 notes, 0 created, 1 rounds, 1 identities
+  problem /tags/1 duplicate-identity: 00000000-0000-0000-0000-0000000007d2 occurs twice in one array (9.5)
+  round 1: Tag 07d2 at /tags/0
+a value that is no object for a reference:
+prepared: rejected, 0 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  problem /author type-mismatch: expected an object, found a string
+a view that does not select author: refused before the resolver is asked:
+prepared: ok, 1 changes, 1 notes, 0 created, 0 rounds, 0 identities
+  note    /author not-accepted: author is not selected by the view
+  change  /title scalar: "Hello again" -> "T"
+a class change at a polymorphic position (6.7):
+prepared: rejected, 0 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  problem /members/0/@type type-change: an object does not change its class: Admin named for a User (6.7)
+prepared: rejected, 0 changes, 0 notes, 0 created, 1 rounds, 1 identities
+  problem /members/0/@type type-change: an object does not change its class: Admin named for a User (6.7)
+  round 1: Admin 07d1 at /members/0
+prepared: rejected, 0 changes, 0 notes, 0 created, 1 rounds, 1 identities
+  problem /members/1 missing-type: Entity needs @type here (6.7)
+resolvers that break the contract (9.4, rule 6):
+another class: IllegalStateException: the resolver answered a com.anjunar.scalaee.json.mapper.conformance.model.Tag with the identity ? for ReferenceRequest(User 00000000-0000-0000-0000-0000000007d6 at /author) (9.4, rule 6)
+another identity: IllegalStateException: the resolver answered a com.anjunar.scalaee.json.mapper.conformance.model.User with the identity 00000000-0000-0000-0000-0000000007d1 for ReferenceRequest(User 00000000-0000-0000-0000-0000000007d6 at /author) (9.4, rule 6)
+too few answers: IllegalStateException: the resolver answered 0 for 1 requests (9.4)
+Existing(null): IllegalStateException: the resolver answered Existing(null) for ReferenceRequest(User 00000000-0000-0000-0000-0000000007d6 at /author) (9.4, rule 6)
+an exception propagates unchanged: UnsupportedOperationException: the database is down
+the resolver of the mapper: EntityResolver.contained; withResolver: EntityResolver.none
+prepared: rejected, 0 changes, 0 notes, 0 created, 1 rounds, 1 identities
+  problem /author reference-refused: the reference was refused

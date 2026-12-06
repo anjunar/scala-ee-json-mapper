@@ -14,11 +14,13 @@ doc match
   case _           => None
 ```
 
-**Status.** Phases J1 and J2 are done. J1: `scala-ee-json`, the tree, the strict reader (RFC 8259 with limits for
+**Status.** Phases J1 to J3 are done. J1: `scala-ee-json`, the tree, the strict reader (RFC 8259 with limits for
 depth, number length and duplicate keys), the writer and, on Scala.js, the seam to JavaScript values
 (`docs/j1/report.md`). J2: the mapper's bindings, annotations, codecs, views, `write` and JSON Schema without
-constraints (`docs/j2/report.md`). Both conformance programs print the same log on HotSpot, in a native image and on
-Node.js. Reading documents into objects follows in J3; the design is [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
+constraints (`docs/j2/report.md`). J3: reading documents into new and existing objects in two phases, `prepare` and
+`apply`, with the resolver's rounds, the input rules, problems and `Patch` (`docs/j3/report.md`). Both conformance
+programs print the same log on HotSpot, in a native image and on Node.js. Validation per object follows in J4; the
+design is [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
 tried first in the proof of concept J0 (`docs/j0/report.md`, `j0/`). Nothing is published yet: the Scala EE family goes to Maven Central together, once every
 member is at 1.0.
 
@@ -41,6 +43,7 @@ sbt forbiddenApiCheck     # class files, sources and dependencies of scala-ee-js
 sbt conformanceCheck      # the JSON layer's conformance program on HotSpot, Node.js and as a native image
 sbt mapperConformanceCheck  # the mapper's conformance program, likewise
 sbt mapperBench/run       # B-J1, B-J3, B-J6 against json-mapper 1.2.0
+sbt "mapperBench/runMain com.anjunar.scalaee.json.mapper.bench.ReadBench"   # B-J2
 ```
 
 ## Licence

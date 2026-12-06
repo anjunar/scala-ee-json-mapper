@@ -42,8 +42,22 @@ object Problems:
   def of(e: JsonSyntaxException): Problems =
     new Problems(Vector(new Problem(Vector.empty, "syntax", e.getMessage, Map("line" -> e.line, "column" -> e.column))))
 
-/** The problems of a call that throws (14.4); for `write`: `not-described`, `cycle`, `not-finite`, `invalid-value`. */
-final class JsonMappingException(val problems: Problems) extends RuntimeException(problems.toString)
+/** The problems of a call that throws (14.4): `orThrow()` and the calls that include it (`read`, `merge`, `patch`), and
+  * `write` for `not-described`, `cycle`, `not-finite` and `invalid-value`. An `IllegalArgumentException`, as the old
+  * mapper's `ErrorRequestException` is, so that handlers written for it keep catching it.
+  */
+final class JsonMappingException(val problems: Problems) extends IllegalArgumentException(problems.toString)
+
+/** What the input rules ignored (9.2, refinement 3), and what phase 1 created and nothing placed (9.3). A note is not a
+  * problem. `code` is the problem's code the strict rule would give (`unknown-property`, `not-accepted`, `denied`,
+  * `read-only`, `bound`), `cleared` for `null` given for a collection, or `not-placed`.
+  */
+final class Note(val path: Vector[Any], val code: String, val message: String):
+  def pathText: String          = if path.isEmpty then "/" else path.mkString("/", "/", "")
+  override def toString: String = s"$pathText $code: $message"
+
+/** `apply()` found a planned property changed or bound since phase 1 (9.7); nothing was written. */
+final class StaleChangeException(message: String) extends RuntimeException(message)
 
 /** A class that cannot be bound, a view that cannot be resolved (6.10): at startup with `preload`, else at first use. */
 final class BindingException(message: String, cause: Throwable | Null = null) extends RuntimeException(message, cause)

@@ -53,7 +53,7 @@ object JsJson:
               val k = keys(i)
               b += k -> convert(o(k), depth + 1, limits, s"$at.$k")
               i += 1
-            new Json.Obj(b.result())
+            new Json.Obj(b.result(), true) // the keys of a JavaScript object are distinct
         case other => throw IllegalArgumentException(s"$at: a JavaScript $other has no JSON form")
 
   /** A JavaScript number's lexeme: a safe integer as digits, an integral number beyond the safe range in exponent form,

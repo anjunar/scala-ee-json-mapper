@@ -1,0 +1,21 @@
+prepared: ok, 9 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  change  /name scalar: "Ada" -> "Ada L"
+  change  /vip scalar: true -> false
+  change  /home/city scalar: "Berlin" -> "London"
+  change  /home/zip scalar: Some("10115") -> None
+  change  /tags list: ["a", "b"] -> ["b", "c"]
+  change  /roles set: [Admin, Guest] -> [Guest, Editor]
+  change  /scores map: {"math": 3, "art": 1} -> {"math": 4}
+  change  /balance scalar: Money(12.50, "EUR") -> Money(13, "EUR")
+  change  /ratio scalar: 0.6666666666666666 -> 0.5
+ok   phase 1 notified nobody
+applied: 9 changes; listener calls: 10
+ok   one notification per changed property, and one for the derived label
+ok   home merged in place (9.5)
+ok   a missing key leaves the property: email
+ok   null clears an Option: zip
+ok   a set keeps the document's order
+ok   an immutable value is rebuilt with what the document omits: currency
+state: {"id":"00000000-0000-0000-0000-000000000c1d","name":"Ada L","email":"ada@example.org","role":"Editor","vip":false,"home":{"street":"Main St 1","city":"London","zip":null},"tags":["b","c"],"roles":["Guest","Editor"],"scores":{"math":4},"balance":{"amount":13,"currency":"EUR"},"ratio":0.5,"version":7,"label":"Ada L <ada@example.org>"}
+prepared: ok, 0 changes, 0 notes, 0 created, 0 rounds, 0 identities
+ok   merging what was just written plans nothing and notifies nobody

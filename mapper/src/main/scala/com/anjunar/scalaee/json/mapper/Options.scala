@@ -38,3 +38,51 @@ final case class WriteOptions(inclusion: Option[Inclusion] = None, required: Vie
 object WriteOptions:
   /** The mapper's inclusion mode, nothing required. */
   val default: WriteOptions = WriteOptions()
+
+/** The rules for input (docs/ARCHITECTURE.md 9.2): for each case whether it is reported as a problem (`strict`) or
+  * ignored and noted (`lenient`). Two presets; every case can be set on its own. Missing keys, `null` for an `Option`,
+  * `null` for a property that is not optional and values of the wrong type are the same in both.
+  *
+  * @param unknownProperty a key the binding does not know, or a property the caller may not read (`unknown-property`)
+  * @param notAccepted     a property that is not bound for input or not selected by the view (`not-accepted`)
+  * @param denied          a property the access control does not let the caller write (`denied`)
+  * @param readOnly        a read-only property: a read-only holder, a computed value, a `val` of an existing object
+  * @param bound           a writable property that is bound (`bound`); it is never unbound
+  * @param nullCollection  `null` for a list, set or map: cleared and noted, or `null-not-allowed`
+  */
+final case class InputRules(
+    unknownProperty: Boolean,
+    notAccepted: Boolean,
+    denied: Boolean,
+    readOnly: Boolean,
+    bound: Boolean,
+    nullCollection: Boolean
+):
+  override def toString: String =
+    if this == InputRules.lenient then "lenient"
+    else if this == InputRules.strict then "strict"
+    else
+      val strictOnes = Seq("unknownProperty" -> unknownProperty, "notAccepted" -> notAccepted, "denied" -> denied,
+        "readOnly" -> readOnly, "bound" -> bound, "nullCollection" -> nullCollection).collect { case (n, true) => n }
+      strictOnes.mkString("InputRules(strict: ", ", ", ")")
+
+object InputRules:
+  /** Everything a rule refuses is ignored and noted: the default, and what the old mapper does. */
+  val lenient: InputRules = InputRules(false, false, false, false, false, false)
+
+  /** Everything a rule refuses is a problem: for tools and tests. */
+  val strict: InputRules = InputRules(true, true, true, true, true, true)
+
+/** The options of one `read`, `prepareNew`, `prepare` or `merge` (15.2). `rules`: the mapper's own when `None`.
+  * `target`: whether the root given to `prepare` exists or was constructed by the caller for this call (9.3).
+  */
+final case class MergeOptions(rules: Option[InputRules] = None, target: spi.ObjectState = spi.ObjectState.Existing):
+  def withRules(r: InputRules): MergeOptions          = copy(rules = Some(r))
+  def withTarget(s: spi.ObjectState): MergeOptions    = copy(target = s)
+
+object MergeOptions:
+  /** The mapper's rules, an existing target. */
+  val default: MergeOptions = MergeOptions()
+
+  /** The root given to `prepare` is new: constructed by the caller and not yet reachable from anything that exists. */
+  val newTarget: MergeOptions = MergeOptions(target = spi.ObjectState.New)

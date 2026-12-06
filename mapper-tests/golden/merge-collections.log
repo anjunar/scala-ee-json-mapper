@@ -1,0 +1,28 @@
+embedded objects in a plain Vector, by position (9.5):
+prepared: ok, 3 changes, 0 notes, 1 created, 0 rounds, 0 identities
+  change  /contacts/0/value plain: "a@example.org" -> "b@example.org"
+  change  /contacts plain: [<Contact>, <Contact>] -> [<Contact>, <Contact>, <Contact>]
+  change  /settings plain: {"theme": "light"} -> {"theme": "dark", "lang": "de"}
+ok   the first two merged in place, the third created
+prepared: ok, 1 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  change  /contacts plain: [<Contact>, <Contact>, <Contact>] -> [<Contact>]
+ok   a shorter array drops the rest
+an embedded object in an Option, created and then merged in place:
+prepared: ok, 1 changes, 0 notes, 1 created, 0 rounds, 0 identities
+  change  /home plain: None -> Some(<Address>)
+prepared: ok, 1 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  change  /home/street scalar: "Elm 1" -> "Oak 2"
+embedded objects in a map's values, by key:
+prepared: ok, 2 changes, 0 notes, 1 created, 0 rounds, 0 identities
+  change  /remarks/gift/pinned plain: false -> true
+  change  /remarks map: {"gift": <Remark>, "old": <Remark>} -> {"gift": <Remark>, "call": <Remark>}
+ok   gift merged in place, old removed, call created
+sets and maps of values:
+prepared: ok, 0 changes, 0 notes, 0 created, 0 rounds, 0 identities
+prepared: ok, 2 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  change  /roles set: [Admin, Guest] -> [Guest, Editor]
+  change  /scores map: {"math": 3, "art": 1} -> {}
+one key twice in another spelling: the first value is created and not placed (9.3):
+prepared: ok, 1 changes, 1 notes, 1 created, 0 rounds, 0 identities
+  note    /slots/0 not-placed: created and not placed: <Remark>
+  change  /slots map: {} -> {0: <Remark>}

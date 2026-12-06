@@ -3,14 +3,15 @@ package com.anjunar.scalaee.json.mapper
 import java.util.concurrent.ConcurrentHashMap
 
 import com.anjunar.scalaee.json.Json
-import com.anjunar.scalaee.json.mapper.internal.{BindingConfig, Bindings, Form, SchemaWriter, ViewNode, WriteConfig, Writer}
-import com.anjunar.scalaee.json.mapper.spi.{AccessControl, JsonCodec, NamingStrategy, Unwrapper}
+import com.anjunar.scalaee.json.mapper.internal.{BindingConfig, Bindings, Form, PatchCheck, ReadConfig, Reader, SchemaWriter, Show, ViewNode, WriteConfig, Writer}
+import com.anjunar.scalaee.json.mapper.spi.{AccessControl, EntityResolver, JsonCodec, NamingStrategy, Unwrapper}
 import com.anjunar.scalaee.property.path.{PathStep, PropertyPath}
 import com.anjunar.scalaee.property.resolution.PropertyResolver
 import com.anjunar.scalaee.reflection.{ClassDescriptor, Reflection, Type, TypeToken}
 
-/** The mapper (docs/ARCHITECTURE.md 15.1), phase J2: bindings, views, `write`, schemas without constraints and startup
-  * checks. Immutable and thread-safe: built once and shared. Trees in, trees out; text is the JSON layer's.
+/** The mapper (docs/ARCHITECTURE.md 15.1), phases J2 and J3: bindings, views, `write`, schemas without constraints,
+  * startup checks; `read`, `prepare` and `apply`, the resolver's rounds, the input rules, `Patch`. Immutable and
+  * thread-safe: built once and shared. Trees in, trees out; text is the JSON layer's.
   *
   * Every call has a second form that takes Reflection's `Type` in place of the `TypeToken`, for glue that learns its
   * types at run time.
@@ -21,6 +22,37 @@ trait JsonMapper:
   def write[T](value: T, view: View[T])(using TypeToken[T]): Json
   def write[T](value: T, view: View[T], options: WriteOptions)(using TypeToken[T]): Json
   def write(value: Any, tpe: Type, view: View[?] | Null, options: WriteOptions): Json
+
+  // creating the root from a document (6.6, 9.3): `read` is `prepareNew(…).orThrow().apply().target`
+
+  def read[T](json: Json)(using TypeToken[T]): T
+  def read[T](json: Json, view: View[T])(using TypeToken[T]): T
+  def read[T](json: Json, view: View[T], options: MergeOptions)(using TypeToken[T]): T
+  def prepareNew[T](json: Json)(using TypeToken[T]): PreparedChange[T]
+  def prepareNew[T](json: Json, view: View[T])(using TypeToken[T]): PreparedChange[T]
+  def prepareNew[T](json: Json, view: View[T], options: MergeOptions)(using TypeToken[T]): PreparedChange[T]
+  def prepareNew(json: Json, tpe: Type, view: View[?] | Null, options: MergeOptions): PreparedChange[Any]
+
+  // merging into an existing object (9): `merge` is `prepare(…).orThrow().apply()`
+
+  def merge[T](json: Json, target: T)(using TypeToken[T]): Applied[T]
+  def merge[T](json: Json, target: T, view: View[T])(using TypeToken[T]): Applied[T]
+  def merge[T](json: Json, target: T, view: View[T], options: MergeOptions)(using TypeToken[T]): Applied[T]
+  def prepare[T](json: Json, target: T)(using TypeToken[T]): PreparedChange[T]
+  def prepare[T](json: Json, target: T, view: View[T])(using TypeToken[T]): PreparedChange[T]
+  def prepare[T](json: Json, target: T, view: View[T], options: MergeOptions)(using TypeToken[T]): PreparedChange[T]
+  def prepare(json: Json, target: Any, tpe: Type, view: View[?] | Null, options: MergeOptions): PreparedChange[Any]
+
+  // typed partial documents (9.8)
+
+  /** Checks the document against the binding of `T` without a target: a `JsonMappingException` with the problems, or
+    * the patch.
+    */
+  def patch[T](json: Json)(using TypeToken[T]): Patch[T]
+  def patch[T](json: Json, view: View[T])(using TypeToken[T]): Patch[T]
+  def patch(json: Json, tpe: Type, view: View[?] | Null): Patch[Any]
+  def prepare[T](patch: Patch[T], target: T): PreparedChange[T]
+  def prepare[T](patch: Patch[T], target: T, options: MergeOptions): PreparedChange[T]
 
   // schema (13.1)
   def schema[T](using TypeToken[T]): Json
@@ -43,8 +75,14 @@ trait JsonMapper:
   /** The same mapper, bindings and caches shared, for one caller (11.5). */
   def withAccess(access: AccessControl): JsonMapper
 
+  /** The same mapper with another resolver, for one session and caller (9.4, rule 7). */
+  def withResolver(resolver: EntityResolver): JsonMapper
+
   /** The access control this mapper asks. */
   def access: AccessControl
+
+  /** The resolver this mapper puts identities to. */
+  def resolver: EntityResolver
 
   /** The engine's resolver this mapper resolves models and paths with. */
   def properties: PropertyResolver
@@ -52,12 +90,16 @@ trait JsonMapper:
 object JsonMapper:
   def builder: Builder = new Builder
 
-  /** `AccessControl.permitAll`, default configuration: for the browser, tests and tools. Its name says what it does. */
+  /** `AccessControl.permitAll`, `EntityResolver.contained`, default configuration: for the browser, tests and tools. Its
+    * name says what it does.
+    */
   val permitAll: JsonMapper = builder.access(AccessControl.permitAll).build()
 
   /** A mapper's configuration (15.2). Not thread-safe; `build` copies what it has. */
   final class Builder private[JsonMapper] ():
     private var accessControl: AccessControl | Null = null
+    private var references: EntityResolver          = EntityResolver.contained
+    private var rules: InputRules                   = InputRules.lenient
     private var engine: PropertyResolver | Null     = null
     private var mode                                = BindingMode.All
     private var naming                              = NamingStrategy.identity
@@ -71,6 +113,12 @@ object JsonMapper:
 
     /** Required: `AccessControl.permitAll` has to be written out (6.2, R-J6). */
     def access(a: AccessControl): Builder = { accessControl = a; this }
+
+    /** What identities in documents refer to (9.4); default: `EntityResolver.contained`. */
+    def resolver(r: EntityResolver): Builder = { references = r; this }
+
+    /** The input rules a call uses unless its `MergeOptions` name others (9.2); default: `InputRules.lenient`. */
+    def inputRules(r: InputRules): Builder = { rules = r; this }
 
     /** The engine's resolver, shared with the application and its policy (Prop. 23.8); default: one of the mapper's own. */
     def properties(r: PropertyResolver): Builder = { engine = r; this }
@@ -122,7 +170,7 @@ object JsonMapper:
         key,
         longString
       )
-      new Impl(new Shared(new Bindings(config), key, keyEverywhere, unwrap, include), accessControl.nn)
+      new Impl(new Shared(new Bindings(config), key, keyEverywhere, unwrap, include, rules), accessControl.nn, references)
 
   /** What the mappers of one builder share, whatever their access control: bindings and compiled views. */
   private final class Shared(
@@ -130,9 +178,11 @@ object JsonMapper:
       val typeKey: String,
       val typeKeyEverywhere: Boolean,
       val unwrapper: Unwrapper | Null,
-      val inclusion: Inclusion
+      val inclusion: Inclusion,
+      val rules: InputRules
   ):
     private val views = new ConcurrentHashMap[View[?], ViewNode]()
+    val show          = new Show(bindings)
 
     def compiled(view: View[?]): ViewNode =
       if view.isAll then ViewNode.All
@@ -146,10 +196,81 @@ object JsonMapper:
 
     def rootForm(tpe: Type): Form = bindings.form(tpe, s"the root ${tpe.show}")
 
-  private final class Impl(shared: Shared, val access: AccessControl) extends JsonMapper:
+  private final class Impl(shared: Shared, val access: AccessControl, val resolver: EntityResolver) extends JsonMapper:
     import shared.*
 
     def properties: PropertyResolver = bindings.resolver
+
+    private def reader(options: MergeOptions): Reader =
+      new Reader(new ReadConfig(typeKey, typeKeyEverywhere, unwrapper, access, resolver, options.rules.getOrElse(rules), show))
+
+    private def node(view: View[?] | Null): ViewNode = if view == null then ViewNode.All else compiled(view)
+
+    // creating (6.6, 9.3)
+
+    def read[T](json: Json)(using t: TypeToken[T]): T                   = prepareNew(json).orThrow().apply().target
+    def read[T](json: Json, view: View[T])(using t: TypeToken[T]): T    = prepareNew(json, view).orThrow().apply().target
+    def read[T](json: Json, view: View[T], options: MergeOptions)(using t: TypeToken[T]): T =
+      prepareNew(json, view, options).orThrow().apply().target
+
+    def prepareNew[T](json: Json)(using t: TypeToken[T]): PreparedChange[T] =
+      prepareNew(json, t.tpe, null, MergeOptions.default).asInstanceOf[PreparedChange[T]]
+    def prepareNew[T](json: Json, view: View[T])(using t: TypeToken[T]): PreparedChange[T] =
+      prepareNew(json, t.tpe, view, MergeOptions.default).asInstanceOf[PreparedChange[T]]
+    def prepareNew[T](json: Json, view: View[T], options: MergeOptions)(using t: TypeToken[T]): PreparedChange[T] =
+      prepareNew(json, t.tpe, view, options).asInstanceOf[PreparedChange[T]]
+
+    def prepareNew(json: Json, tpe: Type, view: View[?] | Null, options: MergeOptions): PreparedChange[Any] =
+      val form = rootForm(tpe)
+      val r    = reader(options)
+      val d    = r.createRoot(json, form, node(view))
+      r.resolveRounds()
+      r.finish(() => r.realizeRoot(d))
+
+    // merging (9)
+
+    def merge[T](json: Json, target: T)(using t: TypeToken[T]): Applied[T]                = prepare(json, target).orThrow().apply()
+    def merge[T](json: Json, target: T, view: View[T])(using t: TypeToken[T]): Applied[T] = prepare(json, target, view).orThrow().apply()
+    def merge[T](json: Json, target: T, view: View[T], options: MergeOptions)(using t: TypeToken[T]): Applied[T] =
+      prepare(json, target, view, options).orThrow().apply()
+
+    def prepare[T](json: Json, target: T)(using t: TypeToken[T]): PreparedChange[T] =
+      prepare(json, target, t.tpe, null, MergeOptions.default).asInstanceOf[PreparedChange[T]]
+    def prepare[T](json: Json, target: T, view: View[T])(using t: TypeToken[T]): PreparedChange[T] =
+      prepare(json, target, t.tpe, view, MergeOptions.default).asInstanceOf[PreparedChange[T]]
+    def prepare[T](json: Json, target: T, view: View[T], options: MergeOptions)(using t: TypeToken[T]): PreparedChange[T] =
+      prepare(json, target, t.tpe, view, options).asInstanceOf[PreparedChange[T]]
+
+    def prepare(json: Json, target: Any, tpe: Type, view: View[?] | Null, options: MergeOptions): PreparedChange[Any] =
+      if target == null then throw IllegalArgumentException("a merge needs a target; prepareNew creates one (9.1)")
+      val form = rootForm(tpe) match
+        case o: Form.Obj => o
+        case other       => throw IllegalArgumentException(s"${tpe.show}: a merge needs a described class at the root, not ${other.label} (9.1)")
+      val r = reader(options)
+      r.mergeRoot(json, target.asInstanceOf[AnyRef], form, node(view), options.target)
+      r.resolveRounds()
+      r.finish(() => target)
+
+    // patches (9.8)
+
+    def patch[T](json: Json)(using t: TypeToken[T]): Patch[T]                = patch(json, View.all[T])
+    def patch[T](json: Json, view: View[T])(using t: TypeToken[T]): Patch[T] =
+      check(json, t.tpe, view)
+      new Patch[T](json, view, t.tpe)
+
+    def patch(json: Json, tpe: Type, view: View[?] | Null): Patch[Any] =
+      check(json, tpe, view)
+      val v = if view == null then View.all[Any](using new TypeToken[Any](tpe)) else view.asInstanceOf[View[Any]]
+      new Patch[Any](json, v, tpe)
+
+    private def check(json: Json, tpe: Type, view: View[?] | Null): Unit =
+      val c = new PatchCheck(typeKey, rules)
+      c.root(json, rootForm(tpe), node(view))
+      if c.problems.nonEmpty then throw JsonMappingException(new Problems(c.problems.toVector))
+
+    def prepare[T](patch: Patch[T], target: T): PreparedChange[T] = prepare(patch, target, MergeOptions.default)
+    def prepare[T](patch: Patch[T], target: T, options: MergeOptions): PreparedChange[T] =
+      prepare(patch.json, target, patch.tpe, patch.view, options).asInstanceOf[PreparedChange[T]]
 
     def write[T](value: T)(using t: TypeToken[T]): Json                    = write(value, t.tpe, null, WriteOptions.default)
     def write[T](value: T, view: View[T])(using t: TypeToken[T]): Json     = write(value, t.tpe, view, WriteOptions.default)
@@ -186,6 +307,7 @@ object JsonMapper:
           case _           => ()
       }
 
-    def withAccess(a: AccessControl): JsonMapper = new Impl(shared, a)
+    def withAccess(a: AccessControl): JsonMapper    = new Impl(shared, a, resolver)
+    def withResolver(r: EntityResolver): JsonMapper = new Impl(shared, access, r)
 
-    override def toString: String = s"JsonMapper($access)"
+    override def toString: String = s"JsonMapper($access, $resolver)"

@@ -86,10 +86,30 @@ object Json:
     *
     * Two objects are equal when their fields are the same pairs of name and value, whatever their order.
     */
-  final class Obj(val fields: Vector[(String, Json)]) extends Json:
+  final class Obj private[json] (val fields: Vector[(String, Json)], namesChecked: Boolean) extends Json:
     // An open-addressing table of field positions plus one (0 is empty), built eagerly so that the object stays
     // immutable and safely shared without a lazy val or a lock; null for small objects.
     private val table: Array[Int] = if fields.size > Obj.linearLimit then Obj.index(fields) else null
+
+    /** An object of these fields, in this order. */
+    def this(fields: Vector[(String, Json)]) = this(fields, false)
+
+    /** Whether every name occurs once. Known without a search for an object the reader built while it rejected
+      * duplicate keys ([[Limits.rejectDuplicateKeys]], the default) or that `JsJson.fromJs` built; searched otherwise.
+      */
+    def distinctNames: Boolean =
+      if namesChecked || fields.size < 2 then true
+      else if table != null then table.count(_ != 0) == fields.size
+      else
+        var i = 1
+        while i < fields.size do
+          val name = fields(i)._1
+          var j    = 0
+          while j < i do
+            if fields(j)._1 == name then return false
+            j += 1
+          i += 1
+        true
 
     /** The value of the field `name`, its last occurrence if there are several. */
     def get(name: String): Option[Json] =
@@ -128,16 +148,13 @@ object Json:
       case _      => false
 
     private def sameFields(o: Obj): Boolean =
-      if fields.forall((k, v) => o.get(k).contains(v)) && distinctKeys && o.distinctKeys then true
+      if fields.forall((k, v) => o.get(k).contains(v)) && distinctNames && o.distinctNames then true
       else
         // Duplicate names: the same pairs, counted (rare; quadratic).
         fields.forall { f =>
           fields.count(g => g._1 == f._1 && g._2 == f._2) == o.fields.count(g => g._1 == f._1 && g._2 == f._2)
         }
 
-    private def distinctKeys: Boolean =
-      val seen = new java.util.HashSet[String]()
-      fields.forall(f => seen.add(f._1))
 
     override def hashCode: Int =
       var h = 0

@@ -48,6 +48,17 @@ class MapperSuite extends munit.FunSuite:
     assert(b.propertyImpl("shout").nn.valueForm.isInstanceOf[Form.Codec])
   }
 
+  test("6.4: a UUID is read in its canonical form only, hexadecimal digits of ASCII in either case") {
+    val u = java.util.UUID.fromString("123e4567-e89b-12d3-a456-426614174000")
+    assertEquals(Form.Uuid.decode(Json.Str("123e4567-e89b-12d3-a456-426614174000")), Right(u))
+    assertEquals(Form.Uuid.decode(Json.Str("123E4567-E89B-12D3-A456-426614174000")), Right(u))
+    assertEquals(Form.Uuid.decode(Json.Str("ffffffff-ffff-ffff-ffff-ffffffffffff")), Right(new java.util.UUID(-1L, -1L)))
+    assertEquals(Form.Uuid.decode(Json.Str("00000000-0000-0000-0000-000000000000")), Right(new java.util.UUID(0L, 0L)))
+    for bad <- Seq("123e4567e89b12d3a456426614174000", "123e4567-e89b-12d3-a456-42661417400", "123e4567-e89b-12d3-a456-4266141740١٠",
+        "123e4567-e89b-12d3-a456_426614174000", "123e4567-e89b-12d3-a456-42661417400g")
+    do assert(Form.Uuid.decode(Json.Str(bad)).isLeft, bad)
+  }
+
   test("6.4: Long as a string on request") {
     val m = JsonMapper.builder.access(AccessControl.permitAll).longAsString(true).build()
     assertEquals(obj(m.write(Person(big = 9007199254740993L)))("big"), Json.Str("9007199254740993"))

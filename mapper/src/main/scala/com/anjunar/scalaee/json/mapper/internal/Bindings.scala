@@ -64,6 +64,69 @@ private[mapper] final class BoundPropertyImpl(
       if h == null then Iterator.empty else h.iterator
     case _ => Iterator.empty
 
+  /** What phase 1 compares and records as `before` (9.7): a scalar's or plain member's value, a list's or set's elements
+    * as a `Vector` in their order, a map's entries as a `VectorMap`.
+    */
+  def current(target: Any): Any = kind match
+    case ListK | SetK => elements(target).toVector
+    case MapK         => scala.collection.immutable.VectorMap.from(entries(target))
+    case _            => read(target)
+
+  /** Equal for planning and for the stale check: a set by its elements, a map by its entries, whatever their order. */
+  def same(a: Any, b: Any): Boolean = kind match
+    case SetK =>
+      val x = a.asInstanceOf[Vector[Any]]
+      val y = b.asInstanceOf[Vector[Any]]
+      x.size == y.size && x.toSet == y.toSet
+    case _ =>
+      (a, b) match
+        case (x: Array[Byte], y: Array[Byte]) => x.sameElements(y) // `bytes`: an array compares by reference
+        case _                                => a == b
+
+  /** Writable but bound: refuses writes (Prop. 12.4). Only a scalar holder can be bound. */
+  def isBound(target: Any): Boolean = logical match
+    case s: LogicalProperty.Scalar[Any] => s.isBound(target)
+    case _                              => false
+
+  /** Phase 2's write (9.1): scalar `set`, list, set and map one `setAll`, plain member `set`. */
+  def write(target: Any, value: Any): Unit = logical match
+    case s: LogicalProperty.Scalar[Any] => s.set(target, value)
+    case p: LogicalProperty.Plain[Any]  => p.set(target, value)
+    case l: LogicalProperty.ListOf[Any] => holder(l.writable(target)).setAll(value.asInstanceOf[Iterable[Any]])
+    case s: LogicalProperty.SetOf[Any]  => holder(s.writable(target)).setAll(value.asInstanceOf[Iterable[Any]])
+    case m: LogicalProperty.MapOf[Any]  => holder(m.writable(target)).setAll(value.asInstanceOf[Iterable[(Any, Any)]])
+
+  private def holder[H](h: Option[H]): H = h.getOrElse(throw UnsupportedOperationException(s"$name is read-only"))
+
+  /** A constructor parameter that is a holder receives a new holder with the value (6.6). */
+  def argument(value: Any): Any = kind match
+    case Plain => value
+    case ListK => com.anjunar.scalaee.property.ListProperty[Any](value.asInstanceOf[Iterable[Any]].toSeq*)
+    case SetK  => com.anjunar.scalaee.property.SetProperty[Any](value.asInstanceOf[Iterable[Any]].toSeq*)
+    case MapK  => com.anjunar.scalaee.property.MapProperty[Any, Any](value.asInstanceOf[Iterable[(Any, Any)]].toSeq*)
+    case _     => com.anjunar.scalaee.property.Property[Any](value)
+
+  /** Whether creating can do without a value: an `Option`, a collection or a map is `None` or empty (6.6). */
+  def emptyOnCreate: Option[Any] = kind match
+    case ListK | SetK => Some(Vector.empty)
+    case MapK         => Some(scala.collection.immutable.VectorMap.empty[Any, Any])
+    case _ =>
+      valueForm match
+        case _: Form.Opt  => Some(None)
+        case c: Form.Coll => Some(Form.build(c.kind, Vector.empty))
+        case _: Form.MapF => Some(scala.collection.immutable.VectorMap.empty[Any, Any])
+        case _            => None
+
+  /** The property's form holds described objects: on input it is merged, not just decoded (9.2, refinement 1). */
+  val holdsObjects: Boolean =
+    def objs(f: Form): Boolean = f match
+      case _: Form.Obj  => true
+      case o: Form.Opt  => objs(o.inner)
+      case c: Form.Coll => objs(c.element)
+      case m: Form.MapF => objs(m.value)
+      case _            => false
+    objs(valueForm)
+
   override def toString: String = s"$name: $form" + (if isIdentity then " (identity)" else "")
 
   /** The described positions inside this property's form: checked (6.10) whenever the property is written, also when
@@ -99,6 +162,32 @@ private[mapper] final class BindingImpl(
     val typeName: String
 ) extends Binding[Any]:
   val identityImpl: BoundPropertyImpl | Null = bound.find(_.isIdentity).orNull
+
+  /** The bound property each constructor parameter fills, by the parameter's name (6.6). */
+  private val byParam: Map[String, BoundPropertyImpl] = bound.iterator.flatMap(p => p.ctorParam.map(_.name -> p)).toMap
+  def forParameter(name: String): BoundPropertyImpl | Null = byParam.getOrElse(name, null)
+
+  /** The primary constructor's parameters in order (6.6), each with the bound property it fills or `null`, and what an
+    * omitted one without a default receives (`None` or empty, else nothing): creating fills them by position. Empty for
+    * an object or a class without a primary constructor.
+    */
+  val ctorParams: Array[Parameter] =
+    if descriptor.kind == ClassKind.Object then Array.empty
+    else descriptor.primaryConstructor.fold(Array.empty[Parameter])(_.parameters.toArray)
+  val ctorBound: Array[BoundPropertyImpl] = ctorParams.map(p => forParameter(p.name).asInstanceOf[BoundPropertyImpl])
+  val ctorEmpty: Array[Option[Any]]       = ctorBound.map(bp => if bp == null then None else bp.emptyOnCreate)
+
+  /** The positions of the parameters creating cannot do without (6.6): no default, and no bound property or one that
+    * has no empty value.
+    */
+  val ctorRequired: Array[Int] = ctorParams.indices.filter(i => !ctorParams(i).hasDefault && ctorEmpty(i).isEmpty).toArray
+
+  /** The object's identity as a value (6.8): `null` for an absent one, `None`, `""` or an unidentified class, the
+    * content of `Some` otherwise.
+    */
+  def identityOf(o: AnyRef): Any =
+    if identityImpl == null then null
+    else Bindings.identityValue(identityImpl.read(o))
 
   /** Output order (8.3): the identity, then the rest in Reflection's order. */
   val ordered: Array[BoundPropertyImpl] = (bound.filter(_.isIdentity) ++ bound.filterNot(_.isIdentity)).toArray
@@ -370,6 +459,14 @@ private[mapper] final class Bindings(val config: BindingConfig):
           case other => throw BindingException(s"$where: no JSON form for ${other.show}; a tuple, union, intersection or opaque type needs a codec (6.4, 6.10)")
 
 private[mapper] object Bindings:
+  /** `null` and `""` mean "no identity yet" (6.8, rule 4); an optional identity is its content. */
+  def identityValue(v: Any): Any = v match
+    case null    => null
+    case None    => null
+    case Some(x) => identityValue(x)
+    case ""      => null
+    case other   => other
+
   def isConcrete(d: ClassDescriptor[?]): Boolean =
     (d.kind == ClassKind.Class || d.kind == ClassKind.JavaClass || d.kind == ClassKind.Object || d.kind == ClassKind.EnumCase) &&
       !d.modifiers.isAbstract

@@ -1,0 +1,9 @@
+60 graphs; merging y into x: 1101 changes, 264 created, 144 notes, 112 rounds, 1204 notifications, 180 objects kept
+graphs where a set kept its own order of the elements it kept: 22
+ok   P1: merging what was just written plans nothing, notes nothing, notifies nobody
+ok   P2: write(read(write(x))) == write(x)
+ok   P3: after the merge write(x) == write(y), up to the order of sets
+ok   P3: objects matched by identity are kept
+ok   P4: phase 1 notifies nobody
+ok   P4: apply notifies every holder at most once
+ok   P5: a document with problems changes nothing

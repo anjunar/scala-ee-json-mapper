@@ -1,0 +1,6 @@
+a planned property changed since phase 1: StaleChangeException: /name changed since phase 1
+ok   nothing was written: vip unchanged
+a planned property bound since phase 1: StaleChangeException: /name is bound now
+applied twice: IllegalStateException: a prepared change is applied at most once (9.7)
+the same value written meanwhile is no change: Applied(1 changes)
+a set in another order is the same set: Applied(0 changes)

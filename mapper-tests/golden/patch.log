@@ -1,0 +1,16 @@
+patch: Patch({"name":"Patched","tags":["x"],"home":{"city":"Bonn"}}); toJson {"name":"Patched","tags":["x"],"home":{"city":"Bonn"}}
+prepared: ok, 3 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  change  /name scalar: "Ada" -> "Patched"
+  change  /tags list: ["a", "b"] -> ["x"]
+  change  /home/city scalar: "Berlin" -> "Bonn"
+prepared: ok, 3 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  change  /name scalar: "Ada" -> "Patched"
+  change  /tags list: ["a", "b"] -> ["x"]
+  change  /home/city scalar: "Berlin" -> "Bonn"
+problems found without a target: JsonMappingException: [{"path":["name"],"code":"type-mismatch","message":"expected a string, found a number","parameters":{}},{"path":["tags",0],"code":"type-mismatch","message":"expected a string, found a number","parameters":{}}]
+strict: JsonMappingException: [{"path":["shoe"],"code":"unknown-property","message":"shoe is not a property of Customer","parameters":{}},{"path":["roles"],"code":"null-not-allowed","message":"null for a collection","parameters":{}}]
+a view: JsonMappingException: [{"path":["content"],"code":"not-accepted","message":"content is not selected by the view","parameters":{}}]
+a polymorphic position without a type key: Patch({"members":[{"nickName":"n","permissions":["all"]},{"nope":1}]})
+with strict rules: JsonMappingException: [{"path":["members",0,"nope"],"code":"unknown-property","message":"nope is not a property of Entity","parameters":{}}]
+an unknown subtype: JsonMappingException: [{"path":["members",0,"@type"],"code":"unknown-subtype","message":"Robot is no subtype of Entity (6.7)","parameters":{}}]
+what the rules decide per object is decided at prepare: PreparedChange(1 problems, 0 notes, 0 changes, 0 created)

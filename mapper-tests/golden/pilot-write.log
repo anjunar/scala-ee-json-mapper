@@ -1,0 +1,3 @@
+{"id":1,"name":"Ann","email":"ann@example.org","nick":"ann","age":41,"vip":false,"phone":null,"home":{"id":10,"street":"Main St 1","city":"Springfield"},"addresses":[{"id":11,"street":"Elm St 2","city":"Shelbyville"},{"id":12,"street":"Oak St 3","city":"Capital City"}],"roles":["Editor"],"tags":["a","b"],"scores":{"math":90,"art":75},"orders":[{"id":100,"status":"new","lines":[{"id":1000,"product":"Pen","quantity":2,"cents":150},{"id":1001,"product":"Ink","quantity":1,"cents":300}],"tags":["gift"],"attributes":{"color":"blue"},"total":600}],"label":"Ann <ann@example.org>"}
+ok   parse(render(x)) == x
+ok   read(write(x)) writes the same

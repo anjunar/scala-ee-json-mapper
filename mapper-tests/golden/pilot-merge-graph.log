@@ -1,0 +1,38 @@
+prepared: ok, 12 changes, 0 notes, 2 created, 2 rounds, 7 identities
+  change  /name scalar: "Ann" -> "Ann Smith"
+  change  /nick scalar: "ann" -> "annie"
+  change  /vip scalar: false -> true
+  change  /addresses list: [<Address 11>, <Address 12>] -> [<Address 12>, <Address 13>]
+  change  /roles set: [Editor] -> [Editor, Admin]
+  change  /scores map: {"math": 90, "art": 75} -> {"math": 95, "art": 75, "music": 60}
+  change  /home/street scalar: "Main St 1" -> "Main St 9"
+  change  /addresses/0/city scalar: "Capital City" -> "Capital"
+  change  /orders/0/status scalar: "new" -> "paid"
+  change  /orders/0/lines list: [<OrderLine 1000>, <OrderLine 1001>] -> [<OrderLine 1000>, <OrderLine 1001>, <OrderLine 1002>]
+  change  /orders/0/attributes map: {"color": "blue"} -> {"color": "red"}
+  change  /orders/0/lines/0/quantity scalar: 2 -> 3
+ok   phase 1 wrote nothing: no listener ran
+15 listener calls, after the whole graph was written:
+  name Ann -> Ann Smith
+  nick ann -> annie
+  form field ann -> annie
+  vip false -> true
+  addresses removed at 0 [Address#11], inserted at 1 [Address#13]
+  roles +Admin -
+  scores Replaced(math,90,95), Added(music,60)
+  home.street Main St 1 -> Main St 9
+  address 12 city Capital City -> Capital
+  order status new -> paid
+  order lines inserted at 2 [OrderLine#1002]
+  order attributes Replaced(color,blue,red)
+  line 1000 quantity 2 -> 3
+  label Ann <ann@example.org> -> Ann Smith <ann@example.org>
+  order total 600 -> 1250
+ok   the first listener saw the whole graph (one batch, 9.7)
+ok   home merged in place: the same Address (9.5)
+ok   address 12 matched by identity and kept (9.5)
+ok   order 100 and lines 1000, 1001 kept
+ok   address 11 left the list and was not written
+ok   address 13 was created with the document's identity
+state: {"id":1,"name":"Ann Smith","email":"ann@example.org","nick":"annie","age":41,"vip":true,"phone":null,"home":{"id":10,"street":"Main St 9","city":"Springfield"},"addresses":[{"id":12,"street":"Oak St 3","city":"Capital"},{"id":13,"street":"New St 4","city":"Ogdenville"}],"roles":["Editor","Admin"],"tags":["a","b"],"scores":{"math":95,"art":75,"music":60},"orders":[{"id":100,"status":"paid","lines":[{"id":1000,"product":"Pen","quantity":3,"cents":150},{"id":1001,"product":"Ink","quantity":1,"cents":300},{"id":1002,"product":"Pad","quantity":1,"cents":500}],"tags":["gift"],"attributes":{"color":"red"},"total":1250}],"label":"Ann Smith <ann@example.org>"}
+ok   the bidirectional binding still works both ways

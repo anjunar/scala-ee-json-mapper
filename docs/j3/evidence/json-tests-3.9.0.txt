@@ -1,0 +1,38 @@
+The JSON layer's unit tests on HotSpot (JsonSuite) and on Node.js (JsonSuite, JsJsonSuite), Scala 3.9.0; on Node.js the two suites run at once and their lines interleave.
+com.anjunar.scalaee.json.JsonSuite:
+  + parse and render a document
+  + white space is dropped, document order is kept
+  + a syntax error carries line, column and offset
+  + small and large objects answer get with the last occurrence
+  + large objects find every field, whatever the hashes
+  + objects are equal whatever the order of their fields, with agreeing hashes
+  + numbers are equal by decimal value
+  + Num refuses what is not a number in RFC 8259's grammar
+  + isValidLexeme agrees with the reader on random strings
+  + the writer refuses lone surrogates and negative indents
+  + renderTo appends
+  + limits are checked when they are built
+  + the reader throws nothing but JsonSyntaxException on mutated documents
+com.anjunar.scalaee.json.JsonSuite:
+  + parse and render a document
+  + white space is dropped, document order is kept
+  + a syntax error carries line, column and offset
+  + small and large objects answer get with the last occurrence
+  + large objects find every field, whatever the hashes
+  + objects are equal whatever the order of their fields, with agreeing hashes
+  + numbers are equal by decimal value
+  + Num refuses what is not a number in RFC 8259's grammar
+com.anjunar.scalaee.json.js.JsJsonSuite:
+  + fromJs after JSON.parse equals the shared reader for documents without integer-like keys
+  + an integer beyond 2^53 arrives in exponent form, a safe one as digits
+  + JSON.parse puts integer-like keys first; the shared reader keeps the document's order
+  + values with no JSON form are refused with their place
+  + fromJs applies the depth limit
+  + toJs gives what JSON.stringify writes as the shared writer does
+  + toJs makes __proto__ an own property, as JSON.parse does
+  + toJs refuses a number beyond the range of a JavaScript number
+  + isValidLexeme agrees with the reader on random strings
+  + the writer refuses lone surrogates and negative indents
+  + renderTo appends
+  + limits are checked when they are built
+  + the reader throws nothing but JsonSyntaxException on mutated documents

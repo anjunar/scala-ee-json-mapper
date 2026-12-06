@@ -199,7 +199,13 @@ lazy val root = project
         selfTest = true, subject = "the conformance program's class files", own = "com/anjunar/scalaee/json/")
       ForbiddenApiScan.run((json.jvm(scalaV) / Compile / classDirectory).value, out / "forbidden-api-scan.txt", log)
       // The mapper (J2 on, 4.2): the siblings' public API only; no lazy val, no java.lang.reflect, no Jakarta.
+      // Property.batch is public and inline (Prop. 11): it compiles the members of Property's internal Context into its
+      // callers, `apply()` among them (J3), so exactly those references are allowed, as Property's own build does for
+      // its JavaFX bridge.
       val ___ = (mapper.jvm(scalaV) / Compile / compile).value
+      val ctx = "com/anjunar/scalaee/property/internal/Context"
+      val batchApi = Set(ctx, ctx + "$") ++
+        (for (c <- Seq(ctx, ctx + "$"); m <- Seq("current", "enterBatch", "exitBatch", "failedInBatch", "MODULE$")) yield s"$c.$m")
       ForbiddenApiScan.run(
         (mapper.jvm(scalaV) / Compile / classDirectory).value,
         (ThisBuild / baseDirectory).value / "target" / "j2" / "forbidden-api-scan-mapper.txt",
@@ -211,7 +217,8 @@ lazy val root = project
           "com/anjunar/scalaee/reflection/spi/"      -> "Reflection's SPI",
           "com/anjunar/scalaee/property/internal/"   -> "Property's internals"
         ),
-        restricted = Seq(("com/anjunar/", Seq("com/anjunar/scalaee/reflection/", "com/anjunar/scalaee/property/"), "only the siblings' public API (4.2)"))
+        restricted = Seq(("com/anjunar/", Seq("com/anjunar/scalaee/reflection/", "com/anjunar/scalaee/property/"), "only the siblings' public API (4.2)")),
+        allowed = batchApi
       )
       SourceScan.run(
         Seq((ThisBuild / baseDirectory).value / "json" / "src" / "main"),

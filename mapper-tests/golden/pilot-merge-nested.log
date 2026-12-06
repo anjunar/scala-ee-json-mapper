@@ -1,0 +1,6 @@
+prepared: ok, 1 changes, 0 notes, 0 created, 1 rounds, 1 identities
+  change  /home/city scalar: "Springfield" -> "Springfield West"
+same identity, merged: home.city Springfield -> Springfield West; same Address true
+prepared: ok, 1 changes, 0 notes, 1 created, 1 rounds, 1 identities
+  change  /home scalar: <Address 10> -> <Address 99>
+other identity, replaced: home 10 -> 99; same Address false; new home Far Rd 1, Ogdenville; old home untouched Main St 1, Springfield West

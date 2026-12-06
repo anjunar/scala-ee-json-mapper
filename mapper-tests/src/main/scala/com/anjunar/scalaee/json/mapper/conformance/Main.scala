@@ -37,11 +37,14 @@ object Main:
     schemas()
     startupErrors()
     preload()
+    InputScenarios.run()
+    PilotScenarios.run()
+    RandomGraphs.run()
 
   // -------------------------------------------------------------------------------------------------------------------
   // Helpers
 
-  private def ascii(s: String): String =
+  private[conformance] def ascii(s: String): String =
     val b = new java.lang.StringBuilder
     var i = 0
     while i < s.length do
@@ -51,35 +54,36 @@ object Main:
       i += 1
     b.toString
 
-  private def line(s: String): Unit                   = s.split("\n", -1).foreach(l => println(ascii(l)))
-  private def check(label: String, ok: Boolean): Unit = line((if ok then "ok   " else "FAIL ") + label)
-  private def section(name: String)(body: => Unit): Unit =
+  private[conformance] def line(s: String): Unit                   = s.split("\n", -1).foreach(l => println(ascii(l)))
+  private[conformance] def check(label: String, ok: Boolean): Unit = line((if ok then "ok   " else "FAIL ") + label)
+  private[conformance] def section(name: String)(body: => Unit): Unit =
     println(s"=== $name")
     try body
     catch case e: Throwable => line(s"FAIL exception ${e.getClass.getName}: ${e.getMessage}")
 
-  private def outcome(body: => Any): String =
+  private[conformance] def outcome(body: => Any): String =
     try
       body match
         case j: Json => j.render
         case other   => String.valueOf(other)
     catch
       case e: BindingException     => s"BindingException: ${e.getMessage}"
+      case e: StaleChangeException => s"StaleChangeException: ${e.getMessage}"
       case e: JsonMappingException => s"JsonMappingException: ${e.problems.toJson.render}"
       case e: IllegalStateException => s"IllegalStateException: ${e.getMessage}"
       case e: IllegalArgumentException => s"IllegalArgumentException: ${e.getMessage}"
 
-  private def j(s: String): Json = Json.parse(s.replace('\'', '"'))
+  private[conformance] def j(s: String): Json = Json.parse(s.replace('\'', '"'))
 
-  private val resolver         = new PropertyResolver
-  private val mapper: JsonMapper = JsonMapper.builder.properties(resolver).access(AccessControl.permitAll).build()
+  private[conformance] val resolver           = new PropertyResolver
+  private[conformance] val mapper: JsonMapper = JsonMapper.builder.properties(resolver).access(AccessControl.permitAll).build()
 
   private def describe[T](using t: TypeToken[T]): Unit = line(mapper.bindingOf[T].describe)
 
   // -------------------------------------------------------------------------------------------------------------------
   // Fixtures
 
-  private def customer(): Customer =
+  private[conformance] def customer(): Customer =
     val c = Customer()
     c.name.set("Ada"); c.email.set("ada@example.org"); c.role.set(Role.Editor); c.vip.set(true)
     c.home.get.street.set("Main St 1"); c.home.get.city.set("Berlin"); c.home.get.zip.set(Some("10115"))
@@ -87,7 +91,7 @@ object Main:
     c.balance.set(Money(BigDecimal("12.50"))); c.ratio.set(2.0 / 3); c.version.set(7L)
     c
 
-  private def blog(): (User, BlogPost, BlogPost) =
+  private[conformance] def blog(): (User, BlogPost, BlogPost) =
     Ids.reset(2000)
     val u = User(); u.nickName.set("ada"); u.email.set("ada@example.org")
     val t1 = Tag(); t1.label.set("scala")

@@ -1,0 +1,30 @@
+an immutable value is rebuilt from the current one and the document (6.6):
+prepared: ok, 1 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  change  /location plain: Point(1, 2) -> Point(5, 2)
+rebuilt equal, it is the current one: nothing planned
+prepared: ok, 0 changes, 0 notes, 0 created, 0 rounds, 0 identities
+a value whose constructor refuses the document:
+prepared: rejected, 0 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  problem /rate construction-failed: requirement failed: 101 is not a percentage
+prepared: rejected, 0 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  problem /coupons/1/code required: Coupon needs code (6.6)
+a val in the constructor of a mutable class is read-only (6.6):
+prepared: ok, 1 changes, 1 notes, 0 created, 0 rounds, 0 identities
+  note    /kind read-only: kind is read-only
+  change  /count plain: 0 -> 3
+prepared: rejected, 0 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  problem /kind read-only: kind is read-only
+an Option identity, None until assigned (6.8, rule 4):
+prepared: ok, 2 changes, 0 notes, 3 created, 0 rounds, 0 identities
+  change  /current scalar: None -> Some(<Draft>)
+  change  /drafts list: [] -> [<Draft>, <Draft>]
+prepared: ok, 1 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  change  /current/text plain: "first" -> "edited"
+prepared: ok, 1 changes, 0 notes, 1 created, 0 rounds, 0 identities
+  change  /current scalar: Some(<Draft 004d>) -> Some(<Draft>)
+prepared: ok, 1 changes, 0 notes, 0 created, 1 rounds, 1 identities
+  change  /current/text plain: "first" -> "edited"
+read creates an immutable root: {"amount":5,"currency":"EUR"}
+prepared: ok, 2 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  change  /title scalar: "t" -> "T2"
+  change  /tags list: [] -> ["x"]

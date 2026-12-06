@@ -1,0 +1,27 @@
+prepared: ok, 0 changes, 1 notes, 2 created, 0 rounds, 0 identities
+  note    /label read-only: label is read-only
+ok   Customer: write(read(write(x))) == write(x)
+Person: {"id":"00000000-0000-0000-0000-000000000001","name":"Grace","age":85,"e_mail":"grace@example.org","nicknames":["amazing"],"location":{"x":1.5,"y":-2},"big":9007199254740993,"shownOnly":"out"}; takenOnly taken
+ok   the document's identity on a created object (6.8, rule 3)
+Shape: {"@type":"Rect","corner":{"x":1,"y":1},"width":2,"height":3}
+ok   a case object is its instance
+Gallery: 6 created, 1 rounds, 5 identities
+ok   Gallery: write(read(write(x))) == write(x)
+Option at the root: None {"x":1,"y":2}
+List at the root: List(Admin, Guest)
+Map at the root: VectorMap(a -> 1, b -> 2)
+ok   Forms, every form of 6.4: write(read(write(x))) == write(x)
+ok   Data[Customer]: write(read(write(x))) == write(x)
+ok   Page[Person]: write(read(write(x))) == write(x)
+Node: a -> Some(b)
+Labelled: inlined maps are read from phase J6 on; until then their keys are unknown:
+prepared: ok, 0 changes, 2 notes, 1 created, 0 rounds, 0 identities
+  note    /color unknown-property: color is not a property of Labelled
+  note    /weight unknown-property: weight is not a property of Labelled
+a view takes only what it selects:
+prepared: ok, 0 changes, 1 notes, 1 created, 0 rounds, 0 identities
+  note    /email not-accepted: email is not selected by the view
+prepared: ok, 2 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  change  /id scalar: 00000000-0000-0000-0000-000000000bc9 -> 00000000-0000-0000-0000-000000000002
+  change  /name scalar: "" -> "N"
+ok   a target declared new takes the document's identity (9.3)

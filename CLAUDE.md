@@ -7,10 +7,13 @@ classes described by Scala EE Reflection to JSON, reads documents into existing 
 properties, validates with Scala EE Validation and asks an access-control SPI (the Property Policy) per property. It
 runs on the JVM, in a GraalVM native image and on Scala.js.
 
-State (2026-12-06): architecture draft 0.4. J0, the proof of concept, is done (`docs/j0/report.md`, code in `j0/`,
-throwaway, its own build). J1, `scala-ee-json`, and J2, the mapper's bindings, views, `write` and schemas, are
-implemented and verified (`docs/j1/report.md`, `docs/j2/report.md`). Next: J3 (`read`, `prepare`, `apply`). Open owner
-questions: Q-J1 to Q-J3 (20.3), Q-J14, the validator's bundle cost (F-J3 of the J0 report), F-J2-4 of the J2 report.
+State (2026-12-06): architecture draft 0.5. J0, the proof of concept, is done (`docs/j0/report.md`, code in `j0/`,
+throwaway, its own build). J1, `scala-ee-json`, J2, the mapper's bindings, views, `write` and schemas, and J3, `read`,
+`prepare`, `apply`, the resolver's rounds and `Patch`, are implemented and verified (`docs/j1/report.md`,
+`docs/j2/report.md`, `docs/j3/report.md`); B-J2 is met. Next: J4 (validation per object, `-time`). Open owner
+questions: Q-J1 to Q-J3 (20.3), Q-J14, Q-J15 (reordering set holders), Q-J16 (one new identity at two places), the
+validator's bundle cost (F-J3 of the J0 report). Decided by the owner: mapper annotations on private members stay
+unsupported, public members only (F-J2-4, 6.10).
 
 Everything starts from `docs/ARCHITECTURE.md`. Cite its sections, records (ADR-Jnn), questions (Q-Jn), assumptions
 (A-Jn), risks (R-Jn), budgets (B-Jn), requests (XR-Jn to siblings, RR-Jn to Reflection) and evidence (E-Jn) by id.
@@ -22,6 +25,11 @@ Everything starts from `docs/ARCHITECTURE.md`. Cite its sections, records (ADR-J
   mapper's class files.
 * No `lazy val` in library code, the mapper included (the scan forbids `LazyVals`); what is found on first use goes into
   a `ConcurrentHashMap`. The tree is immutable and shared between threads.
+* The mapper may reference `com/anjunar/scalaee/property/internal/Context`'s batch entry points only, which the inlined
+  `Property.batch` expands to (`allowed` in `build.sbt`); nothing else of Property's `internal`.
+* Phase 1 (`Reader`) is the hot path of B-J2: no identity hashing of the objects it creates or reads, no per-object
+  maps, constructor arguments by position from the binding's precomputed `ctorParams`. Measure with
+  `sbt "mapperBench/runMain com.anjunar.scalaee.json.mapper.bench.ReadBench"` after changing it.
 * The mapper's models for tests live in `mapper-tests/…/conformance/model/` (described through `reflectionInclude`);
   classes that must fail at startup in `model/bad/`. Run sbt only from PowerShell, never through `powershell.exe` from
   Git Bash (the server socket fails there).
@@ -45,6 +53,6 @@ GraalVM 25.3.4.1 (JDK 25), Scala 3.9.0 and 3.10.1, sbt 2.1.2, Node.js 26.4.0. Ru
 
 ## Repository and commits
 
-A local git repository since 2026-12-06 (branch `master`, first commit `e7b2ada` with J1, then J2; at the owner's
-request), no remote.
+A local git repository since 2026-12-06 (branch `master`, first commit `e7b2ada` with J1, then a commit per phase; at
+the owner's request), no remote.
 Commit only when the owner asks; never push, tag or add a remote without his word. Nothing is published before the family's joint release; the owner signs and uploads.

@@ -108,13 +108,30 @@ private[mapper] object Form:
   object Uuid extends Leaf("UUID"):
     def encode(v: Any): Json = Json.Str(v.toString)
     def decode(j: Json) = j match
-      case Json.Str(s) if canonical(s) => Right(UUID.fromString(s))
-      case _                           => mismatch("a canonical UUID", j)
-    private def canonical(s: String): Boolean =
-      s.length == 36 && s.indices.forall { i =>
+      case Json.Str(s) =>
+        val u = parse(s)
+        if u == null then mismatch("a canonical UUID", j) else Right(u)
+      case _ => mismatch("a canonical UUID", j)
+
+    /** The canonical form, 8-4-4-4-12 hexadecimal digits of ASCII in either case, or `null`. */
+    private def parse(s: String): UUID | Null =
+      if s.length != 36 then return null
+      var msb = 0L
+      var lsb = 0L
+      var i   = 0
+      while i < 36 do
         val c = s.charAt(i)
-        if i == 8 || i == 13 || i == 18 || i == 23 then c == '-' else Character.digit(c, 16) >= 0
-      }
+        if i == 8 || i == 13 || i == 18 || i == 23 then
+          if c != '-' then return null
+        else
+          val h =
+            if c >= '0' && c <= '9' then c - '0'
+            else if c >= 'a' && c <= 'f' then c - 'a' + 10
+            else if c >= 'A' && c <= 'F' then c - 'A' + 10
+            else return null
+          if i < 18 then msb = (msb << 4) | h else lsb = (lsb << 4) | h
+        i += 1
+      new UUID(msb, lsb)
 
   object Bytes extends Leaf("Array[Byte]"):
     def encode(v: Any): Json = Json.Str(java.util.Base64.getEncoder.encodeToString(v.asInstanceOf[Array[Byte]]))
@@ -147,6 +164,12 @@ private[mapper] object Form:
 
   enum CollKind:
     case List, Vector, Seq, IndexedSeq, Iterable, Set
+
+  /** A plain collection of this kind from decoded elements, in the document's order (9.5). */
+  def build(kind: CollKind, elements: Vector[Any]): Any = kind match
+    case CollKind.List => elements.toList
+    case CollKind.Set  => scala.collection.immutable.ListSet.from(elements)
+    case _             => elements
 
   /** A plain collection (`var tags: Seq[String]`). */
   final class Coll(val kind: CollKind, val element: Form) extends Form:
@@ -255,6 +278,9 @@ private[mapper] object Form:
     def identity: BoundPropertyImpl | Null = declaredBinding.identityImpl
 
     def bindingNamed(typeName: String): Option[BindingImpl] = byName.get(typeName)
+
+    /** The one class a position that is not polymorphic admits. */
+    def onlyBinding: BindingImpl = once(3)(candidateBindings.head)
     def candidateBindings: Vector[BindingImpl] =
       check()
       candidates.map(bindingOfCandidate)

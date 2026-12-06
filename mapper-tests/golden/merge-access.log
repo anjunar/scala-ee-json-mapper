@@ -1,0 +1,19 @@
+prepared: ok, 4 changes, 2 notes, 2 created, 1 rounds, 1 identities
+  note    /content denied: content may not be written
+  note    /author/email unknown-property: email is not a property of User
+  change  /title scalar: "Hello" -> "T"
+  change  /author scalar: Some(<User 07d1>) -> Some(<User 07d6>)
+  change  /tags list: [<Tag 07d2>, <Tag 07d3>] -> [<Tag 07d2>, <Tag 07d7>]
+  change  /tags/0/label scalar: "scala" -> "S"
+  root: BlogPost, Existing
+  nested author: null, New
+  nested tags: null, New
+  nested tags: Tag, Existing
+created objects are asked with the value null and the state New; the root of read too:
+prepared: ok, 0 changes, 0 notes, 2 created, 0 rounds, 0 identities
+  root: null, New
+  nested author: null, New
+a target declared new:
+prepared: ok, 1 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  change  /title scalar: "" -> "T"
+  root: BlogPost, New

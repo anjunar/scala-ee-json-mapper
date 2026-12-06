@@ -1,0 +1,4 @@
+applied: /email scalar: "ann@example.org" -> "ANN@EXAMPLE.ORG"
+email ann@example.org -> ANN@EXAMPLE.ORG; email ANN@EXAMPLE.ORG -> ann@example.org; email now ann@example.org
+merge threw IllegalStateException: a listener failed
+name Bob, age 50, other listener: age 41 -> 50

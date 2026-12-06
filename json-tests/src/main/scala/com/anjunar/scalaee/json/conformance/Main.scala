@@ -168,6 +168,10 @@ object Main:
     val bigText = ((0 until 12).map(i => s"\"k$i\":$i") :+ "\"k5\":99").mkString("{", ",", "}")
     val big     = Json.parse(bigText, lenient).asInstanceOf[Json.Obj]
     println(s"duplicates in a large object: get(k5) = ${big.get("k5").map(_.render)}; get(k11) = ${big.get("k11").map(_.render)}; get(k12) = ${big.get("k12")}")
+    val built = Json.Obj((0 until 12).map(i => s"k$i" -> Json.Num(i))*)
+    println(s"distinct names: parsed ${Json.parse("{\"a\":1,\"b\":2}").asInstanceOf[Json.Obj].distinctNames}, parsed leniently with a duplicate ${dup.distinctNames}, " +
+      s"large with a duplicate ${big.distinctNames}, built ${Json.Obj("a" -> Json.Num(1), "b" -> Json.Num(2)).distinctNames}, " +
+      s"built with a duplicate ${Json.Obj("a" -> Json.Num(1), "a" -> Json.Num(2)).distinctNames}, built large ${built.distinctNames}")
     println(s"maxDepth 0: ${attempt(Limits(maxDepth = 0).toString)}")
     println(s"maxNumberLength 0: ${attempt(Limits(maxNumberLength = 0).toString)}")
 
