@@ -35,14 +35,18 @@ object RandomGraphs:
         i -= 1
       a.toSeq.asInstanceOf[Seq[T]]
 
+  /** A customer whose home may be one of its addresses: one object per identity, as a document names one (9.4, Q-J16);
+    * an order's lines are its own (order 100 has lines 1000 to 1003, order 101 lines 1010 to 1013).
+    */
   private def customer(d: Draw): Customer =
+    val addresses = scala.collection.mutable.HashMap.empty[Long, Address]
     def address(id: Long): Address =
-      val a = Address(); a.id.set(id); a.street.set(d.word()); a.city.set(d.word()); a
+      addresses.getOrElseUpdate(id, { val a = Address(); a.id.set(id); a.street.set(d.word()); a.city.set(d.word()); a })
     def orderLine(id: Long): OrderLine =
       val l = OrderLine(); l.id.set(id); l.product.set(d.word()); l.quantity.set(d.int(5)); l.cents.set(d.int(1000).toLong); l
     def order(id: Long): Order =
       val o = Order(); o.id.set(id); o.status.set(d.pick(Seq("new", "paid", "sent")))
-      o.lines.setAll(d.subset(Seq(1000L, 1001L, 1002L, 1003L)).map(orderLine))
+      o.lines.setAll(d.subset(Seq(0L, 1L, 2L, 3L)).map(k => orderLine(id * 10 + k)))
       o.tags.setAll(d.subset(Seq("gift", "rush", "bulk")))
       o.attributes.setAll(d.subset(Seq("color", "size")).map(k => k -> d.word()))
       o
@@ -59,7 +63,7 @@ object RandomGraphs:
 
   private def observables(c: Customer): Seq[Observable] =
     Seq(c.id, c.name, c.email, c.nick, c.age, c.vip, c.phone, c.home, c.addresses, c.roles, c.tags, c.scores, c.orders, c.label) ++
-      (c.home.get +: c.addresses.snapshot).flatMap(a => Seq(a.id, a.street, a.city)) ++
+      (c.home.get +: c.addresses.snapshot).distinct.flatMap(a => Seq(a.id, a.street, a.city)) ++
       c.orders.snapshot.flatMap(o =>
         Seq(o.id, o.status, o.lines, o.tags, o.attributes, o.total) ++ o.lines.snapshot.flatMap(l => Seq(l.id, l.product, l.quantity, l.cents)))
 

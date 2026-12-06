@@ -65,6 +65,7 @@ object InputScenarios:
     mergeHolders()
     mergeRules()
     mergeReferences()
+    mergeIdentities()
     mergeRounds()
     mergeCollections()
     mergeValues()
@@ -290,6 +291,74 @@ object InputScenarios:
     line(s"an exception propagates unchanged: ${try { failing.prepare(doc, p); "no exception" } catch case e: UnsupportedOperationException => s"UnsupportedOperationException: ${e.getMessage}"}")
     line(s"the resolver of the mapper: ${mapper.resolver}; withResolver: ${mapper.withResolver(EntityResolver.none).resolver}")
     show(mapper.withResolver(EntityResolver.none).prepare(doc, p))
+  }
+
+  /** One object per class and identity in a call (9.4, Q-J16, decided by the owner): the places of an identity agree or
+    * the document has the problem `identity-conflict`; a later place gives what an earlier one lacks.
+    */
+  private def mergeIdentities(): Unit = section("merge-identities") {
+    import com.anjunar.scalaee.json.mapper.conformance.model.pilot
+    val pm = PilotScenarios.mapper
+    def addresses(c: pilot.Customer): String =
+      s"home ${c.home.get.id.get} ${c.home.get.street.get} ${c.home.get.city.get}; addresses " +
+        c.addresses.snapshot.map(a => s"${a.id.get} ${a.street.get} ${a.city.get}").mkString(", ")
+    line("a new identity at two places is one object; the second place names only the identity:")
+    val c1 = PilotScenarios.customer()
+    val r1 = pm.prepare(j("{'home': {'id': 20, 'street': 'New St 7', 'city': 'Ogdenville'}, 'addresses': [{'id': 11}, {'id': 20}]}"), c1)
+    show(r1)
+    r1.apply()
+    line(addresses(c1))
+    check("home and the second address are one new object", c1.home.get eq c1.addresses(1))
+    line("the places agree, and the second gives a name the first does not:")
+    val c2 = PilotScenarios.customer()
+    val r2 = pm.prepare(j("{'home': {'id': 20, 'street': 'New St 7'}, 'addresses': [{'id': 20, 'street': 'New St 7', 'city': 'Ogdenville'}]}"), c2)
+    show(r2)
+    r2.apply()
+    line(addresses(c2))
+    check("one object, with the city of the second place", (c2.home.get eq c2.addresses(0)) && c2.home.get.city.get == "Ogdenville")
+    line("the places contradict each other: identity-conflict at the later place, naming the earlier one:")
+    val c3 = PilotScenarios.customer()
+    show(pm.prepare(j("{'home': {'id': 20, 'street': 'New St 7'}, 'addresses': [{'id': 20, 'street': 'Old Rd 9'}]}"), c3))
+    show(pm.prepare(j("{'addresses': [{'id': 11, 'street': 'Elm St 2'}], 'home': {'id': 11, 'street': 'Elm Street 2'}}"), c3))
+    line("the target holds an identity at one place and not at another: contained answers Existing there and New here; the")
+    line("object held is the object of both places:")
+    val c4  = PilotScenarios.customer()
+    val elm = c4.addresses(0)
+    val r4  = pm.prepare(j("{'home': {'id': 11}, 'addresses': [{'id': 11, 'street': 'Elm St 2b'}, {'id': 12}]}"), c4)
+    show(r4)
+    r4.apply()
+    line(addresses(c4))
+    check("home is the address 11 the customer held; nothing is created", (c4.home.get eq elm) && elm.street.get == "Elm St 2b" && r4.created.isEmpty)
+
+    val (u, p, p2) = Main.blog()
+    val t3         = Tag(); t3.label.set("scala.js")
+    p2.tags.setAll(Seq(t3))
+    val store = Store.of(u, p2)
+    def merge(doc: String): Unit =
+      show(mapper.withResolver(store).prepare(j(doc), p))
+      store.log.foreach(l => line(s"  $l"))
+      store.log.clear()
+    line("a place below the root that names the root's identity is the root (the store does not know the post):")
+    merge(s"{'title': 'Hello', 'author': {'id': '${id(u)}', 'posts': [{'id': '${id(p)}'}, {'id': '${id(p2)}'}]}}")
+    merge(s"{'title': 'Hello', 'author': {'id': '${id(u)}', 'posts': [{'id': '${id(p)}', 'title': 'Hi'}, {'id': '${id(p2)}'}]}}")
+    line("contained answers New where the target does not hold an identity and Existing where it does; once a round has")
+    line("created the object, a later round's Existing is identity-conflict:")
+    show(mapper.prepare(j(s"{'tags': [{'id': '${id(t3)}'}], 'author': {'id': '${id(u)}', 'posts': [{'id': '${id(p2)}', 'tags': [{'id': '${id(t3)}'}]}]}}"), p))
+
+    line("new objects that refer to each other through properties written after construction:")
+    val made = mapper.prepareNew[User](j(
+      "{'id': '00000000-0000-0000-0000-000000000e01', 'nickName': 'neo', 'posts': [{'id': '00000000-0000-0000-0000-000000000e02', 'title': 'Hi', 'author': {'id': '00000000-0000-0000-0000-000000000e01'}}]}"))
+    show(made)
+    val neo = made.apply().target
+    check("the post's author is the user created", neo.posts(0).author.get.exists(_ eq neo))
+    line("new objects that refer to each other through constructor parameters cannot be constructed:")
+    show(mapper.prepareNew[Chain](j("{'id': 1, 'label': 'a', 'next': {'id': 2, 'label': 'b', 'next': {'id': 1}}}")))
+    line("a later place gives a constructor parameter the first lacks; required waits for every place:")
+    val chains = mapper.prepareNew[List[Chain]](j("[{'id': 1}, {'id': 2, 'label': 'b', 'next': {'id': 1, 'label': 'a'}}]"))
+    show(chains)
+    val cs = chains.apply().target
+    check("one Chain 1, labelled a, the next of Chain 2", cs(0).label == "a" && cs(1).next.exists(_ eq cs(0)))
+    show(mapper.prepareNew[List[Chain]](j("[{'id': 3, 'next': {'id': 4, 'label': 'd'}}]")))
   }
 
   private def mergeRounds(): Unit = section("merge-rounds") {

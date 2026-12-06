@@ -29,7 +29,7 @@ private[mapper] final class DSome(val inner: D) extends D
 /** Elements and how to build their collection; `dedups` if the build drops elements equal to an earlier one (a set). */
 private[mapper] final class DSeq(val elements: Array[D], val build: Vector[Any] => Any, val dedups: Boolean) extends D
 private[mapper] final class DMap(val keys: Array[Any], val values: Array[D], val build: Vector[(Any, Any)] => Any) extends D
-private[mapper] final class DPending(val request: ReferenceRequest) extends D:
+private[mapper] final class DPending(val request: ReferenceRequest, val form: Form.Obj, val places: Places) extends D:
   var answer: D = DFailed
 
 /** An object the document adds, or the rebuild of the immutable value `base` (6.6). Constructed after the rounds. */
@@ -37,6 +37,7 @@ private[mapper] final class DNew(val binding: BindingImpl, at: Array[AnyRef], va
   val fields               = ArrayBuffer.empty[(BoundPropertyImpl, D)]
   var built: AnyRef | Null = null
   var done                 = false
+  var building             = false // while its constructor arguments are realized
   var placed               = false
 
   def path: Vector[Any] = Vector.from(ArraySeq.unsafeWrapArray(at))
@@ -49,6 +50,19 @@ private[mapper] final class DNew(val binding: BindingImpl, at: Array[AnyRef], va
       i += 1
     -1
 private[mapper] object DFailed extends D
+
+/** The places of one class and identity in a document (9.4, Q-J16): one object in a call. `d` is that object once a
+  * place is decoded into it, `bound` the places decoded into it, whose names a later place does not decode again, and
+  * `early` an object that an answer of the current round names for it.
+  */
+private[mapper] final class Places(first: Json.Obj, at: Array[AnyRef]):
+  val docs                  = ArrayBuffer.empty[Json.Obj]
+  val paths                 = ArrayBuffer.empty[Array[AnyRef]]
+  var d: D | Null           = null
+  var bound: List[Json.Obj] = Nil
+  var early: AnyRef | Null  = null
+  docs += first
+  paths += at
 
 /** A write phase 1 may plan: decided once the resolver has answered and new objects exist (9.2). */
 private[mapper] final class Candidate(
@@ -77,6 +91,10 @@ private[mapper] final class Reader(config: ReadConfig):
   private var newRoot: D = DFailed // what createRoot decoded
   private var rounds     = 0
   private var requests   = 0
+  // One object per class and identity in a call (9.4, Q-J16); created only for a document with an identity.
+  private var places: java.util.HashMap[(BindingImpl, Any), Places] | Null = null
+  private val waiting = ArrayBuffer.empty[DNew] // new objects with an identity: `required` once every place is decoded
+  private var cyclic  = false
 
   // The document position of what is decoded: a stack, materialized only for a problem, a note, an object's path or a
   // request, so that decoding a property allocates no path.
@@ -152,7 +170,12 @@ private[mapper] final class Reader(config: ReadConfig):
                   if docId != b.identityOf(t) then problem("identity-mismatch", "the document names another object than the target (6.8, rule 2)")
               pop()
             }
-          mergeInto(t, b, o, node.forClass(b.descriptor), config.access.root(t, b.model, state), state == ObjectState.New)
+          // A place below that names the root's identity is the root (Q-J16).
+          val ps = rootPlaces(b, o, if state == ObjectState.Existing then b.identityOf(t) else documentIdentity(b, o))
+          if ps != null then
+            ps.d = new DExisting(t)
+            ps.bound = o :: Nil
+          mergeInto(t, b, o, node.forClass(b.descriptor), config.access.root(t, b.model, state), state == ObjectState.New, Nil)
       case other => problem("type-mismatch", s"expected an object, found ${Form.found(other)}")
 
   /** Creating the root from the document (6.6). A root object is not resolved (9.4, rule 2): it takes the document's
@@ -165,24 +188,104 @@ private[mapper] final class Reader(config: ReadConfig):
         json match
           case o: Json.Obj =>
             val b = bindingByKey(o, f, null)
-            if b == null then DFailed else createNew(o, b, node, null, null, null)
+            if b == null then DFailed else createNew(o, b, node, null, null, null, rootPlaces(b, o, documentIdentity(b, o)))
           case Json.Null => problem("null-not-allowed", "null for the root, which is not optional")
           case other     => problem("type-mismatch", s"expected an object, found ${Form.found(other)}")
       case other => decodeForm(json, other, null, node, null, null, null, ownerNew = true)
     newRoot
 
   // ---------------------------------------------------------------------------------------------------------------
+  // One object per class and identity (9.4, Q-J16)
+
+  private def placesMap(): java.util.HashMap[(BindingImpl, Any), Places] =
+    if places == null then places = new java.util.HashMap[(BindingImpl, Any), Places]()
+    places.nn
+
+  /** The identity a root object's document gives, decoded; `null` without one or with one of the wrong form, which
+    * decoding the root reports.
+    */
+  private def documentIdentity(b: BindingImpl, o: Json.Obj): Any =
+    val idp = b.identityImpl
+    if idp == null then null
+    else
+      o.get(idp.name) match
+        case Some(j) =>
+          identityOf(idp, j, report = false) match
+            case Bad => null
+            case x   => x
+        case None => null
+
+  /** The places of the root's identity: the root is the first (9.4, rule 2, is unchanged: it is not resolved). */
+  private def rootPlaces(b: BindingImpl, o: Json.Obj, id: Any): Places | Null =
+    if id == null then null
+    else
+      val ps = new Places(o, at())
+      placesMap().put((b, id), ps)
+      ps
+
+  /** The places of `b`'s identity `id` with the one at the current path added, or `null` after the problem
+    * `identity-conflict` if this place gives a value that an earlier place gives otherwise.
+    */
+  private def register(b: BindingImpl, id: Any, o: Json.Obj, idName: String): Places | Null =
+    val map = placesMap()
+    val key = (b, id)
+    val ps  = map.get(key)
+    if ps == null then
+      val first = new Places(o, at())
+      map.put(key, first)
+      first
+    else
+      var k = 0
+      while k < ps.docs.size do
+        val rel = disagreement(ps.docs(k), o, idName)
+        if rel != null then
+          val first = text(Vector.from(ArraySeq.unsafeWrapArray(ps.paths(k))) ++ rel)
+          rel.foreach(push)
+          problem("identity-conflict", s"$first gives ${b.typeName} $id another value: one identity is one object (9.4)", Map("id" -> id, "first" -> first))
+          rel.foreach(_ => pop())
+          return null
+        k += 1
+      ps.docs += o
+      ps.paths += at()
+      ps
+
+  /** A place of an identity whose object exists: the first is decoded into it, a later one gives only the names no
+    * earlier one gives (they agree, `register` checked that).
+    */
+  private def bindExisting(v: AnyRef, vb: BindingImpl, o: Json.Obj, node: ViewNode, acc: ObjectAccess | Null, p: BoundPropertyImpl | Null, ps: Places): D =
+    val e = ps.d match
+      case x: DExisting => x
+      case _ =>
+        val x = new DExisting(v)
+        ps.d = x
+        x
+    val skip = ps.bound
+    ps.bound = o :: skip
+    mergeInto(v, vb, o, node.forClass(vb.descriptor), accessFor(acc, p, v, vb, ObjectState.Existing), isNew = false, skip)
+    e
+
+  /** A later place of an identity the document adds: the names no earlier place gives, for the same new object. */
+  private def bindNew(n: DNew, o: Json.Obj, b: BindingImpl, node: ViewNode, acc: ObjectAccess | Null, p: BoundPropertyImpl | Null, ps: Places): D =
+    val skip = ps.bound
+    ps.bound = o :: skip
+    if b.descriptor.kind != ClassKind.Object then
+      newFields(n, o, b, node.forClass(b.descriptor), accessFor(acc, p, null, b, ObjectState.New), null, skip)
+    n
+
+  // ---------------------------------------------------------------------------------------------------------------
   // Decoding
 
-  /** The keys of an existing object (9.2): a missing key leaves the property, the rules decide on the others. */
-  private def mergeInto(o: AnyRef, b: BindingImpl, json: Json.Obj, node: ViewNode, acc: ObjectAccess, isNew: Boolean): Unit =
+  /** The keys of an existing object (9.2): a missing key leaves the property, the rules decide on the others. Names
+    * that a place in `skip` gives are decoded there (Q-J16).
+    */
+  private def mergeInto(o: AnyRef, b: BindingImpl, json: Json.Obj, node: ViewNode, acc: ObjectAccess, isNew: Boolean, skip: List[Json.Obj]): Unit =
     val ownerPath = here()
     val fields    = json.fields
     val distinct  = json.distinctNames
     var i         = 0
     while i < fields.size do
       val (key, jv) = fields(i)
-      if key != typeKey && (distinct || isLast(fields, i)) then
+      if key != typeKey && (distinct || isLast(fields, i)) && !givenBy(skip, key) then
         push(key)
         val p = b.propertyImpl(key)
         // Refinement 2: what the caller may not read does not exist for the caller.
@@ -464,50 +567,80 @@ private[mapper] final class Reader(config: ReadConfig):
           else if docId != null then
             if h != null && (form.bindingFor(h) ne b) then
               problemAt(typeKey, "type-change", s"an object does not change its class: ${b.typeName} named for a ${h.getClass.getSimpleName} (6.7)")
-            else request(o, form, b, docId, h, node, acc, p, owner, ownerNew)
+            else
+              val ps = register(b, docId, o, idp.nn.name)
+              if ps == null then DFailed else request(o, form, b, docId, h, node, acc, p, owner, ownerNew, ps)
           else if current != null && (form.bindingFor(current) eq b) then
             if b.identityImpl != null && b.identityOf(current) != null then
-              createNew(o, b, node, acc, p, null) // rule 3: an object without an identity is new
-            else if b.immutableValue then createNew(o, b, node, acc, p, if element then null else current)
+              createNew(o, b, node, acc, p, null, null) // rule 3: an object without an identity is new
+            else if b.immutableValue then createNew(o, b, node, acc, p, if element then null else current, null)
             else
               val state = if ownerNew then ObjectState.New else ObjectState.Existing
               val a     = accessFor(acc, p, current, b, state)
-              mergeInto(current, b, o, node.forClass(b.descriptor), a, ownerNew)
+              mergeInto(current, b, o, node.forClass(b.descriptor), a, ownerNew, Nil)
               new DExisting(current)
-          else createNew(o, b, node, acc, p, null)
+          else createNew(o, b, node, acc, p, null, null)
       case Json.Null => problem("null-not-allowed", "null for a property that is not optional")
       case other     => problem("type-mismatch", s"expected an object, found ${Form.found(other)}")
 
-  /** An identity for the resolver (9.4); decoding below it continues with its answer, in the next round. */
-  private def request(o: Json.Obj, form: Form.Obj, b: BindingImpl, id: Any, held: AnyRef | Null, node: ViewNode, acc: ObjectAccess | Null, p: BoundPropertyImpl | Null, owner: AnyRef | Null, ownerNew: Boolean): D =
+  /** An identity for the resolver (9.4); decoding below it continues with its answer, in the next round. Every place
+    * is asked (rule 1); the places of one class and identity are one object (Q-J16): one that an answer names as
+    * existing, else the one the first `New` creates.
+    */
+  private def request(o: Json.Obj, form: Form.Obj, b: BindingImpl, id: Any, held: AnyRef | Null, node: ViewNode, acc: ObjectAccess | Null, p: BoundPropertyImpl | Null, owner: AnyRef | Null, ownerNew: Boolean, ps: Places): D =
     val req = new ReferenceRequest(form.declaredClass, b.descriptor, id, Option(held), Option(owner), if p == null then None else Some(p.logical), here())
-    val pending = new DPending(req)
+    val pending = new DPending(req, form, ps)
+    def typeChange(vb: BindingImpl): D =
+      problemAt(typeKey, "type-change", s"an object does not change its class: ${b.typeName} named for a ${vb.typeName} (6.7)")
+    def existing(v: AnyRef): D =
+      // The contract is the declared class and the identity; a class other than the one named is `type-change`.
+      val vb = form.bindingFor(v).nn
+      if o.contains(typeKey) && (vb ne b) then typeChange(vb)
+      else bindExisting(v, vb, o, node, acc, p, ps)
     queue += pending -> { (answer: Resolution) =>
       setPath(req.path)
       pending.answer = answer match
         case Resolution.Existing(found) =>
-          if found == null then throw IllegalStateException(s"the resolver answered Existing(null) for $req (9.4, rule 6)")
-          val v  = unwrap(found)
-          val vb = form.bindingFor(v)
-          // The contract is the declared class and the identity; a class other than the one named is `type-change`.
-          if vb == null || !form.declaredClass.isInstance(v) || vb.identityOf(v) != id then
-            throw IllegalStateException(s"the resolver answered a ${v.getClass.getName} with the identity ${if vb == null then "?" else String.valueOf(vb.identityOf(v))} for $req (9.4, rule 6)")
-          if o.contains(typeKey) && (vb ne b) then
-            problemAt(typeKey, "type-change", s"an object does not change its class: ${b.typeName} named for a ${vb.typeName} (6.7)")
-          else
-            mergeInto(v, vb, o, node.forClass(vb.descriptor), accessFor(acc, p, v, vb, ObjectState.Existing), isNew = false)
-            new DExisting(v)
-        case Resolution.New             => createNew(o, b, node, acc, p, null)
+          val v = checked(found, req, form)
+          ps.d match
+            case n: DNew =>
+              val first = text(n.path)
+              problem("identity-conflict", s"${b.typeName} $id is new at $first and existing here: one identity is one object (9.4)", Map("id" -> id, "first" -> first))
+            case e: DExisting if !(e.obj eq v) =>
+              // Another object than an earlier answer named: the resolver's, merged into on its own.
+              val vb = form.bindingFor(v).nn
+              if o.contains(typeKey) && (vb ne b) then typeChange(vb)
+              else
+                mergeInto(v, vb, o, node.forClass(vb.descriptor), accessFor(acc, p, v, vb, ObjectState.Existing), isNew = false, Nil)
+                new DExisting(v)
+            case _ => existing(v)
+        case Resolution.New =>
+          ps.d match
+            case n: DNew      => bindNew(n, o, b, node, acc, p, ps)
+            case e: DExisting => existing(e.obj)
+            case _ =>
+              val early = ps.early
+              if early != null then existing(early) else createNew(o, b, node, acc, p, null, ps)
         case Resolution.Refused(reason) => problem("reference-refused", "the reference was refused", Map("reason" -> reason))
         case null                       => throw IllegalStateException(s"the resolver answered null for $req (9.4)")
       clearPath()
     }
     pending
 
+  /** The object of an answer `Existing`, unwrapped; an `IllegalStateException` if it breaks the contract (9.4, rule 6). */
+  private def checked(found: AnyRef | Null, req: ReferenceRequest, form: Form.Obj): AnyRef =
+    if found == null then throw IllegalStateException(s"the resolver answered Existing(null) for $req (9.4, rule 6)")
+    val v  = unwrap(found)
+    val vb = form.bindingFor(v)
+    if vb == null || !form.declaredClass.isInstance(v) || vb.identityOf(v) != req.id then
+      throw IllegalStateException(s"the resolver answered a ${v.getClass.getName} with the identity ${if vb == null then "?" else String.valueOf(vb.identityOf(v))} for $req (9.4, rule 6)")
+    v
+
   /** A new object (6.6, 9.3), or the rebuild of the immutable value `base`: what the document gives, checked by the
-    * rules; constructed after the rounds, children first.
+    * rules; constructed after the rounds, children first. With `ps` it is the object of an identity's places (Q-J16),
+    * whose later places add what they give: its required properties are checked after the rounds.
     */
-  private def createNew(o: Json.Obj, b: BindingImpl, node: ViewNode, parent: ObjectAccess | Null, p: BoundPropertyImpl | Null, base: AnyRef | Null): D =
+  private def createNew(o: Json.Obj, b: BindingImpl, node: ViewNode, parent: ObjectAccess | Null, p: BoundPropertyImpl | Null, base: AnyRef | Null, ps: Places | Null): D =
     if !b.creatable then
       return problem(
         "construction-failed",
@@ -516,14 +649,24 @@ private[mapper] final class Reader(config: ReadConfig):
     val state = if base == null then ObjectState.New else ObjectState.Existing
     val a     = accessFor(parent, p, base, b, state)
     val n     = new DNew(b, at(), base)
+    if ps != null then
+      ps.d = n
+      ps.bound = o :: ps.bound
     if b.descriptor.kind == ClassKind.Object then return n
-    val nodeC  = node.forClass(b.descriptor)
+    newFields(n, o, b, node.forClass(b.descriptor), a, base, Nil)
+    if base == null then
+      if ps == null then required(n) else waiting += n
+      if !b.immutableValue then created += n
+    n
+
+  /** The properties a new object takes from the document at one place, but for the names a place in `skip` gives. */
+  private def newFields(n: DNew, o: Json.Obj, b: BindingImpl, nodeC: ViewNode, a: ObjectAccess, base: AnyRef | Null, skip: List[Json.Obj]): Unit =
     val fields   = o.fields
     val distinct = o.distinctNames
     var i        = 0
     while i < fields.size do
       val (key, jv) = fields(i)
-      if key != typeKey && (distinct || isLast(fields, i)) then
+      if key != typeKey && (distinct || isLast(fields, i)) && !givenBy(skip, key) then
         push(key)
         val bp = b.propertyImpl(key)
         if bp == null || !a.mayRead(bp.logical) then
@@ -545,17 +688,18 @@ private[mapper] final class Reader(config: ReadConfig):
               case _           => ignored(rules.denied, "denied", s"${bp.name} may not be written")
         pop()
       i += 1
-    if base == null then
-      val required = b.ctorRequired
-      var j        = 0
-      while j < required.length do
-        val bp = b.ctorBound(required(j))
-        if bp == null || n.indexOf(bp) < 0 then
-          val name = if bp == null then b.ctorParams(required(j)).name else bp.name
-          problemAt(name, "required", s"${b.typeName} needs $name (6.6)")
-        j += 1
-      if !b.immutableValue then created += n
-    n
+
+  /** `required` for each constructor parameter without a default that the document does not give (6.6). */
+  private def required(n: DNew): Unit =
+    val b        = n.binding
+    val required = b.ctorRequired
+    var j        = 0
+    while j < required.length do
+      val bp = b.ctorBound(required(j))
+      if bp == null || n.indexOf(bp) < 0 then
+        val name = if bp == null then b.ctorParams(required(j)).name else bp.name
+        problemAt(name, "required", s"${b.typeName} needs $name (6.6)")
+      j += 1
 
   /** Why a property of an object being created may not be taken from the document, or 0 (6.6, 9.2). */
   private def createRefusal(p: BoundPropertyImpl, node: ViewNode, acc: ObjectAccess): Int =
@@ -580,11 +724,29 @@ private[mapper] final class Reader(config: ReadConfig):
       val answers = config.resolver.resolve(batch.map(_._1.request))
       if answers == null || answers.size != batch.size then
         throw IllegalStateException(s"the resolver answered ${if answers == null then "null" else answers.size.toString} for ${batch.size} requests (9.4)")
-      val it = answers.iterator
-      var i  = 0
+      val as = answers.toIndexedSeq
+      // An identity that an answer of the round names as existing is that object at each of its places (Q-J16), also
+      // at one answered `New` before it.
+      var i = 0
       while i < batch.size do
-        batch(i)._2(it.next())
+        as(i) match
+          case Resolution.Existing(found) =>
+            val pd = batch(i)._1
+            val ps = pd.places
+            if ps.d == null && ps.early == null then ps.early = checked(found, pd.request, pd.form)
+          case _ => ()
         i += 1
+      i = 0
+      while i < batch.size do
+        batch(i)._2(as(i))
+        i += 1
+    // The places of an identity are all decoded: what a new object still lacks is missing.
+    var k = 0
+    while k < waiting.size do
+      setPath(waiting(k).path)
+      required(waiting(k))
+      k += 1
+    clearPath()
 
   private def realize(d: D): Any = d match
     case v: DValue    => v.v
@@ -612,38 +774,47 @@ private[mapper] final class Reader(config: ReadConfig):
     case DFailed => throw IllegalStateException("a failed decode was realized")
 
   /** Constructs a new object (6.6): constructor parameters from the document, else their defaults, else `None` or
-    * empty; then the rest, written into the new object directly. A rebuilt value equal to its base is the base.
+    * empty; then the rest, written into the new object directly. A rebuilt value equal to its base is the base. The
+    * rest is realized once the object exists, so that a cycle through it closes on the object; a cycle through a
+    * constructor parameter cannot be constructed: the problem `cycle` (Q-J16).
     */
   private def construct(n: DNew): AnyRef | Null =
-    if n.done then return n.built
+    if n.done then
+      if n.building then cycle(n)
+      return n.built
     n.done = true
     val b = n.binding
     if b.descriptor.kind == ClassKind.Object then
       n.built = b.descriptor.asInstanceOf[ObjectDescriptor[Any]].instance.asInstanceOf[AnyRef]
       return n.built
     val k      = n.fields.size
-    val values = new Array[Any](k)
-    val passed = new Array[Boolean](k)
-    var i      = 0
-    while i < k do
-      values(i) = realize(n.fields(i)._2)
-      i += 1
-    // By position: a parameter without a value takes its default (Reflection 7.3).
     val params = b.ctorParams
-    val args   = new Array[Any](params.length)
+    val passed = new Array[Boolean](k)
     var j      = 0
     while j < params.length do
-      val param = params(j)
-      val bp    = b.ctorBound(j)
-      val f     = if bp == null then -1 else n.indexOf(bp)
+      val bp = b.ctorBound(j)
+      if bp != null then
+        val f = n.indexOf(bp)
+        if f >= 0 && (bp.kind == Plain || !params(j).hasDefault || !bp.writable) then passed(f) = true
+      j += 1
+    val values = new Array[Any](k)
+    n.building = true
+    var i = 0
+    while i < k do
+      if passed(i) then values(i) = realize(n.fields(i)._2)
+      i += 1
+    n.building = false
+    if cyclic then return null
+    // By position: a parameter without a value takes its default (Reflection 7.3).
+    val args = new Array[Any](params.length)
+    j = 0
+    while j < params.length do
+      val bp = b.ctorBound(j)
+      val f  = if bp == null then -1 else n.indexOf(bp)
       args(j) =
-        if f >= 0 then
-          if bp.kind == Plain || !param.hasDefault || !bp.writable then
-            passed(f) = true
-            bp.argument(values(f))
-          else Arguments.Omitted
+        if f >= 0 then if passed(f) then bp.argument(values(f)) else Arguments.Omitted
         else if n.base != null && bp != null then bp.argument(bp.current(n.base))
-        else if !param.hasDefault && b.ctorEmpty(j).isDefined then bp.argument(b.ctorEmpty(j).get)
+        else if !params(j).hasDefault && b.ctorEmpty(j).isDefined then bp.argument(b.ctorEmpty(j).get)
         else Arguments.Omitted
       j += 1
     val obj =
@@ -655,12 +826,23 @@ private[mapper] final class Reader(config: ReadConfig):
           clearPath()
           null
     if obj != null then
+      n.built = obj
       i = 0
-      while i < k do
-        if !passed(i) then n.fields(i)._1.write(obj, values(i))
+      while i < k && !cyclic do
+        if !passed(i) then
+          val v = realize(n.fields(i)._2)
+          if !cyclic then n.fields(i)._1.write(obj, v)
         i += 1
-      n.built = if n.base != null && obj == n.base then n.base else obj
+      if cyclic then return null
+      if n.base != null && obj == n.base then n.built = n.base
     n.built
+
+  private def cycle(n: DNew): Unit =
+    if !cyclic then
+      cyclic = true
+      setPath(n.path)
+      problem("cycle", s"a new ${n.binding.typeName} refers to itself through constructor parameters: it cannot be constructed (9.4)")
+      clearPath()
 
   /** The plan (9.2, 9.7): per candidate the value the document asks for; equal to the current one, it asks for nothing.
     * Then what was created and nothing places (9.3).
@@ -761,6 +943,46 @@ private[mapper] object Reader:
       if keys(j) == keys(i) then return true
       j += 1
     false
+
+  /** Whether a place in `docs` gives the name `key` (Q-J16). */
+  def givenBy(docs: List[Json.Obj], key: String): Boolean =
+    var rest = docs
+    while rest.nonEmpty do
+      if rest.head.contains(key) then return true
+      rest = rest.tail
+    false
+
+  /** Where two places of one identity disagree (9.4, Q-J16), as a path below them, or `null` if they agree: objects on
+    * the names both give (the identity's, `skip`, aside, which both name), arrays element by element and of the same
+    * length, values by equality.
+    */
+  def disagreement(a: Json, b: Json, skip: String | Null): List[Any] | Null = (a, b) match
+    case (x: Json.Obj, y: Json.Obj) =>
+      val fields   = x.fields
+      val distinct = x.distinctNames
+      var i        = 0
+      while i < fields.size do
+        val (k, v) = fields(i)
+        if (skip == null || k != skip) && (distinct || isLast(fields, i)) then
+          y.get(k) match
+            case Some(w) =>
+              val d = disagreement(v, w, null)
+              if d != null then return k :: d
+            case None => ()
+        i += 1
+      null
+    case (Json.Arr(xs), Json.Arr(ys)) =>
+      if xs.size != ys.size then Nil
+      else
+        var i = 0
+        while i < xs.size do
+          val d = disagreement(xs(i), ys(i), null)
+          if d != null then return i :: d
+          i += 1
+        null
+    case _ => if a == b then null else Nil
+
+  def text(path: Vector[Any]): String = if path.isEmpty then "/" else path.mkString("/", "/", "")
 
   /** Whether `i` is the last field of its name: where a tree has a name twice, the last counts, as `get` answers. */
   def isLast(fields: Vector[(String, Json)], i: Int): Boolean =

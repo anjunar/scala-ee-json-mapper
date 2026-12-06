@@ -7,13 +7,14 @@ classes described by Scala EE Reflection to JSON, reads documents into existing 
 properties, validates with Scala EE Validation and asks an access-control SPI (the Property Policy) per property. It
 runs on the JVM, in a GraalVM native image and on Scala.js.
 
-State (2026-12-06): architecture draft 0.5. J0, the proof of concept, is done (`docs/j0/report.md`, code in `j0/`,
+State (2026-12-06): architecture draft 0.6. J0, the proof of concept, is done (`docs/j0/report.md`, code in `j0/`,
 throwaway, its own build). J1, `scala-ee-json`, J2, the mapper's bindings, views, `write` and schemas, and J3, `read`,
 `prepare`, `apply`, the resolver's rounds and `Patch`, are implemented and verified (`docs/j1/report.md`,
 `docs/j2/report.md`, `docs/j3/report.md`); B-J2 is met. Next: J4 (validation per object, `-time`). Open owner
-questions: Q-J1 to Q-J3 (20.3), Q-J14, Q-J15 (reordering set holders), Q-J16 (one new identity at two places), the
-validator's bundle cost (F-J3 of the J0 report). Decided by the owner: mapper annotations on private members stay
-unsupported, public members only (F-J2-4, 6.10).
+questions: Q-J1 to Q-J3 (20.3), Q-J14, the validator's bundle cost (F-J3 of the J0 report). Decided by the owner:
+mapper annotations on private members stay unsupported, public members only (F-J2-4, 6.10); a set has no order, a set
+holder keeps its order (Q-J15, 9.5); one object per class and identity in a call, places that contradict each other are
+`identity-conflict` (Q-J16, 9.4 rule 9).
 
 Everything starts from `docs/ARCHITECTURE.md`. Cite its sections, records (ADR-Jnn), questions (Q-Jn), assumptions
 (A-Jn), risks (R-Jn), budgets (B-Jn), requests (XR-Jn to siblings, RR-Jn to Reflection) and evidence (E-Jn) by id.
@@ -28,7 +29,8 @@ Everything starts from `docs/ARCHITECTURE.md`. Cite its sections, records (ADR-J
 * The mapper may reference `com/anjunar/scalaee/property/internal/Context`'s batch entry points only, which the inlined
   `Property.batch` expands to (`allowed` in `build.sbt`); nothing else of Property's `internal`.
 * Phase 1 (`Reader`) is the hot path of B-J2: no identity hashing of the objects it creates or reads, no per-object
-  maps, constructor arguments by position from the binding's precomputed `ctorParams`. Measure with
+  maps, constructor arguments by position from the binding's precomputed `ctorParams`. The places of an identity are
+  kept by class and identity value (Q-J16), never by object. Measure with
   `sbt "mapperBench/runMain com.anjunar.scalaee.json.mapper.bench.ReadBench"` after changing it.
 * The mapper's models for tests live in `mapper-tests/…/conformance/model/` (described through `reflectionInclude`);
   classes that must fail at startup in `model/bad/`. Run sbt only from PowerShell, never through `powershell.exe` from

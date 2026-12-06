@@ -1,0 +1,47 @@
+a new identity at two places is one object; the second place names only the identity:
+prepared: ok, 2 changes, 0 notes, 1 created, 1 rounds, 3 identities
+  change  /home scalar: <Address 10> -> <Address 20>
+  change  /addresses list: [<Address 11>, <Address 12>] -> [<Address 11>, <Address 20>]
+home 20 New St 7 Ogdenville; addresses 11 Elm St 2 Shelbyville, 20 New St 7 Ogdenville
+ok   home and the second address are one new object
+the places agree, and the second gives a name the first does not:
+prepared: ok, 2 changes, 0 notes, 1 created, 1 rounds, 2 identities
+  change  /home scalar: <Address 10> -> <Address 20>
+  change  /addresses list: [<Address 11>, <Address 12>] -> [<Address 20>]
+home 20 New St 7 Ogdenville; addresses 20 New St 7 Ogdenville
+ok   one object, with the city of the second place
+the places contradict each other: identity-conflict at the later place, naming the earlier one:
+prepared: rejected, 0 changes, 0 notes, 0 created, 1 rounds, 1 identities
+  problem /addresses/0/street identity-conflict: /home/street gives Address 20 another value: one identity is one object (9.4)
+prepared: rejected, 0 changes, 0 notes, 0 created, 1 rounds, 1 identities
+  problem /home/street identity-conflict: /addresses/0/street gives Address 11 another value: one identity is one object (9.4)
+the target holds an identity at one place and not at another: contained answers Existing there and New here; the
+object held is the object of both places:
+prepared: ok, 2 changes, 0 notes, 0 created, 1 rounds, 3 identities
+  change  /home scalar: <Address 10> -> <Address 11>
+  change  /addresses/0/street scalar: "Elm St 2" -> "Elm St 2b"
+home 11 Elm St 2b Shelbyville; addresses 11 Elm St 2b Shelbyville, 12 Oak St 3 Capital City
+ok   home is the address 11 the customer held; nothing is created
+a place below the root that names the root's identity is the root (the store does not know the post):
+prepared: ok, 0 changes, 0 notes, 0 created, 2 rounds, 3 identities
+  round 1: User 07d1 at /author (held)
+  round 2: BlogPost 07d4 at /author/posts/0 (held), BlogPost 07d5 at /author/posts/1 (held)
+prepared: rejected, 0 changes, 0 notes, 0 created, 2 rounds, 2 identities
+  problem /author/posts/0/title identity-conflict: /title gives BlogPost 00000000-0000-0000-0000-0000000007d4 another value: one identity is one object (9.4)
+  round 1: User 07d1 at /author (held)
+  round 2: BlogPost 07d5 at /author/posts/1 (held)
+contained answers New where the target does not hold an identity and Existing where it does; once a round has
+created the object, a later round's Existing is identity-conflict:
+prepared: rejected, 0 changes, 0 notes, 0 created, 3 rounds, 4 identities
+  problem /author/posts/0/tags/0 identity-conflict: Tag 00000000-0000-0000-0000-0000000007d6 is new at /tags/0 and existing here: one identity is one object (9.4)
+new objects that refer to each other through properties written after construction:
+prepared: ok, 0 changes, 0 notes, 2 created, 2 rounds, 2 identities
+ok   the post's author is the user created
+new objects that refer to each other through constructor parameters cannot be constructed:
+prepared: rejected, 0 changes, 0 notes, 0 created, 2 rounds, 2 identities
+  problem / cycle: a new Chain refers to itself through constructor parameters: it cannot be constructed (9.4)
+a later place gives a constructor parameter the first lacks; required waits for every place:
+prepared: ok, 0 changes, 0 notes, 2 created, 2 rounds, 3 identities
+ok   one Chain 1, labelled a, the next of Chain 2
+prepared: rejected, 0 changes, 0 notes, 0 created, 2 rounds, 2 identities
+  problem /0/label required: Chain needs label (6.6)

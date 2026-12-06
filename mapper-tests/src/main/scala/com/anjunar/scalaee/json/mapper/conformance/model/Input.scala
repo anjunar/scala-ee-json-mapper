@@ -62,3 +62,8 @@ final class Notebook:
 /** A map with `Int` keys: `"0"` and `"-0"` are one key; the value of the first is created and not placed (9.3). */
 final class Agenda:
   val slots = MapProperty[Int, Remark]()
+
+/** An identity, a required label and a reference as constructor `val`s (9.4, Q-J16): a later place of an identity may
+  * give the label the first lacks; new chains that refer to each other in a cycle cannot be constructed (`cycle`).
+  */
+final class Chain(@JsonId val id: Long, val label: String, val next: Option[Chain] = None, var note: String = "")

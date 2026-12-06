@@ -16,5 +16,8 @@
   `StaleChangeException`; `InputRules` (`lenient`, `strict`) and `MergeOptions`; the resolver SPI `EntityResolver` with
   `ReferenceRequest`, `Resolution`, `EntityResolver.contained` and `.none`, asked a round at a time; `View.narrowAt`.
   `JsonMappingException` is now an `IllegalArgumentException`. A `UUID` is read only with ASCII hexadecimal digits.
+  One call has one object per class and identity: the places of an identity agree, or the document has the problem
+  `identity-conflict` and nothing is written; a later place adds what an earlier one lacks; new objects may refer to
+  each other through properties written after construction (a cycle through constructor parameters is `cycle`).
 * `scala-ee-json` (phase J3): `Json.Obj.distinctNames`, known without a search for objects the reader built while it
   rejected duplicate keys and for `JsJson.fromJs`.

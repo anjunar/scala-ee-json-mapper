@@ -18,7 +18,8 @@ doc match
 depth, number length and duplicate keys), the writer and, on Scala.js, the seam to JavaScript values
 (`docs/j1/report.md`). J2: the mapper's bindings, annotations, codecs, views, `write` and JSON Schema without
 constraints (`docs/j2/report.md`). J3: reading documents into new and existing objects in two phases, `prepare` and
-`apply`, with the resolver's rounds, the input rules, problems and `Patch` (`docs/j3/report.md`). Both conformance
+`apply`, with the resolver's rounds, the input rules, problems and `Patch`, and one object per class and identity in a
+call (`docs/j3/report.md`). Both conformance
 programs print the same log on HotSpot, in a native image and on Node.js. Validation per object follows in J4; the
 design is [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
 tried first in the proof of concept J0 (`docs/j0/report.md`, `j0/`). Nothing is published yet: the Scala EE family goes to Maven Central together, once every
