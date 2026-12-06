@@ -1,0 +1,21 @@
+E-J9, report section 3.5: what J5b costs in a linked Scala.js program
+
+Setup: Windows 11, Scala 3.9.0, Scala.js 1.23, fullLinkJS, 2026-12-06, after the run of
+  sbt "test; forbiddenApiCheck; conformanceCheck; mapperConformanceCheck; cdiConformanceCheck; policyConformanceCheck"
+Size of .../<program>-opt/main.js and `gzip -9 -c main.js | wc -c`.
+
+The mapper's conformance program (mapper-tests), the program J5a measured
+                                                     raw bytes   gzip -9 bytes   gzip difference
+J5a, as committed (725ef77; docs/j5/evidence)        6,309,127   807,916         -
+J5b                                                  6,330,566   810,617         +2,701   (raw +21,439)
+
+The difference holds everything J5b adds to what a program that links the mapper pays: the descriptors of Found and
+Reach, which AccessControl's described signature now reaches (Reflection's generator on the core: classes=18, J5a 16),
+the turn after each resolver round in the reader, the write-only path of refinement 2 and PlannedChange.undisclosed;
+and the program's own five new lines (merge-rules). The walker `Reaches` is linked although the program never asks for
+a reach: Found's descriptor makes `Found.reach` callable by reflection, which keeps it (fastLinkJS of the same program:
+`internal_Reaches$`, `Reach$$Reflection` and `spi_Found$$Reflection` are present). Finding F-J5b-1.
+
+The other programs, for reference (not comparable with an earlier phase):
+scala-ee-json-mapper-policy-tests (the bridge's program, with the policy)   2,888,558   412,587
+scala-ee-json-mapper-cdi-tests (unchanged program, J5b core)                 4,678,002   625,057

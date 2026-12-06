@@ -13,6 +13,12 @@ import com.anjunar.scalaee.reflection.annotation.reflect
   /** The access to the root object of one call. */
   def root(target: AnyRef, model: PropertyModel[?], state: ObjectState): ObjectAccess
 
+  /** A turn after each round of the resolver (11.6, point 2): the objects the round's answers name as existing, in the
+    * order of the requests, before any of them is asked about. An access control that loads facts per call, such as
+    * the Property Policy's bridge, loads those of these objects here, in one batch; the others do nothing.
+    */
+  def found(objects: Seq[Found]): Unit = ()
+
 /** The answers for one object (11.1): asked once per property that binding and view let through. */
 trait ObjectAccess:
   def mayRead(property: LogicalProperty[?]): Boolean

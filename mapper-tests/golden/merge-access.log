@@ -1,6 +1,5 @@
-prepared: ok, 4 changes, 2 notes, 2 created, 1 rounds, 1 identities
+prepared: ok, 4 changes, 1 notes, 2 created, 1 rounds, 1 identities
   note    /content denied: content may not be written
-  note    /author/email unknown-property: email is not a property of User
   change  /title scalar: "Hello" -> "T"
   change  /author scalar: Some(<User 07d1>) -> Some(<User 07d6>)
   change  /tags list: [<Tag 07d2>, <Tag 07d3>] -> [<Tag 07d2>, <Tag 07d7>]

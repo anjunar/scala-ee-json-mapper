@@ -14,7 +14,7 @@ doc match
   case _           => None
 ```
 
-**Status.** Phases J1 to J4 and the first half of J5 are done. J1: `scala-ee-json`, the tree, the strict reader (RFC 8259 with limits for
+**Status.** Phases J1 to J5 are done. J1: `scala-ee-json`, the tree, the strict reader (RFC 8259 with limits for
 depth, number length and duplicate keys), the writer and, on Scala.js, the seam to JavaScript values
 (`docs/j1/report.md`). J2: the mapper's bindings, annotations, codecs, views, `write` and JSON Schema without
 constraints (`docs/j2/report.md`). J3: reading documents into new and existing objects in two phases, `prepare` and
@@ -23,9 +23,11 @@ call (`docs/j3/report.md`). J4: validation of every object a document writes int
 JSON names in violation paths and constraints in schemas (`scala-ee-json-mapper-validation`), and the codecs of
 `java.time` (`scala-ee-json-mapper-time`) (`docs/j4/report.md`). J5a: the mapper as a CDI bean built from beans, with
 request-scoped access control and resolver, and Validation under CDI with JSON names (`scala-ee-json-mapper-cdi`,
-`scala-ee-json-mapper-validation-cdi`, `docs/j5/report.md`). The three conformance programs print the same log on
-HotSpot, in a native image and on Node.js. Next is the Property Policy's architecture, then the policy and the
-mapper's bridge to it (J5b); the design is [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
+`scala-ee-json-mapper-validation-cdi`, `docs/j5/report.md`). J5b: the bridge to Scala EE Property's policy
+(`scala-ee-json-mapper-policy`), and in the core properties that may be written and not read, a turn for the access
+control after each round of the resolver, and the reach of a view (`docs/j5b/report.md`). The four conformance
+programs print the same log on HotSpot, in a native image and on Node.js. The design is
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
 tried first in the proof of concept J0 (`docs/j0/report.md`, `j0/`). Nothing is published yet: the Scala EE family goes to Maven Central together, once every
 member is at 1.0.
 
@@ -39,7 +41,7 @@ member is at 1.0.
 | `scala-ee-json-mapper-time` | JVM, Scala.js (with `scala-java-time`) | the mapper |
 | `scala-ee-json-mapper-cdi` | JVM, Scala.js | the mapper, Scala EE CDI's API |
 | `scala-ee-json-mapper-validation-cdi` | JVM, Scala.js | `-cdi`, `-validation`, Scala EE CDI's API |
-| the policy's bridge | JVM, Scala.js | after the Property Policy (J5b, ARCHITECTURE 4.1) |
+| `scala-ee-json-mapper-policy` | JVM, Scala.js | the mapper, `scala-ee-property-policy` |
 
 ```scala
 import com.anjunar.scalaee.json.mapper.JsonMapper
@@ -66,6 +68,23 @@ the JSON names. Its factory has to read Property's holders as values:
 @ApplicationScoped class Members(mapper: JsonMapper)   // one @Singleton mapper per container
 ```
 
+With the Property Policy, one property resolver serves mapper and policy; the access control of a request is the
+policy's session for its caller, and the facts a call needs are loaded before it:
+
+```scala
+import com.anjunar.scalaee.json.mapper.policy.PolicyAccess
+
+val properties = new PropertyResolver
+val policy     = Policy.build(properties, Access)(users, posts)
+val mapper     = JsonMapper.builder.access(AccessControl.permitAll).properties(properties).build()
+mapper.preload(Reflection.of[User], Reflection.of[Post])
+PolicyAccess.check(policy, mapper)          // at startup: the same resolver, every bound class covered
+
+val access = PolicyAccess(policy.session(caller).using(Access.sharing, store), mapper)
+access.prepare(user, view, Mode.Read)       // Mode.Input before prepare or merge
+mapper.withAccess(access).write(user, view)
+```
+
 ## Building
 
 sbt 2.1, Scala 3.9.0 (3.10.1 with `SCALA_EE_SCALA_VERSION=3.10.1`), JDK 25 (GraalVM with `native-image` for the native
@@ -77,6 +96,7 @@ sbt forbiddenApiCheck     # class files, sources and dependencies of scala-ee-js
 sbt conformanceCheck      # the JSON layer's conformance program on HotSpot, Node.js and as a native image
 sbt mapperConformanceCheck  # the mapper's conformance program, likewise
 sbt cdiConformanceCheck   # the CDI modules' program in CDI's test kit, likewise
+sbt policyConformanceCheck  # the policy bridge's program with a real policy, likewise
 sbt mapperBench/run       # B-J1, B-J3, B-J6 against json-mapper 1.2.0
 sbt "mapperBench/runMain com.anjunar.scalaee.json.mapper.bench.ReadBench"   # B-J2
 ```

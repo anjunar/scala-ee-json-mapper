@@ -5,7 +5,7 @@ import scala.collection.mutable.ArrayBuffer
 
 import com.anjunar.scalaee.json.{Json, Numbers}
 import com.anjunar.scalaee.json.mapper.{Inclusion, InputRules, Note, PlannedChange, PreparedChange, Problem, Problems, ValidationScope}
-import com.anjunar.scalaee.json.mapper.spi.{AccessControl, EntityResolver, ObjectAccess, ObjectState, ObjectValidator, ReferenceRequest, Resolution, Unwrapper}
+import com.anjunar.scalaee.json.mapper.spi.{AccessControl, EntityResolver, Found, ObjectAccess, ObjectState, ObjectValidator, ReferenceRequest, Resolution, Unwrapper}
 import com.anjunar.scalaee.reflection.{Arguments, ClassKind, ObjectDescriptor}
 
 /** What one call of phase 1 is configured with. */
@@ -32,7 +32,7 @@ private[mapper] final class DSome(val inner: D) extends D
 /** Elements and how to build their collection; `dedups` if the build drops elements equal to an earlier one (a set). */
 private[mapper] final class DSeq(val elements: Array[D], val build: Vector[Any] => Any, val dedups: Boolean) extends D
 private[mapper] final class DMap(val keys: Array[Any], val values: Array[D], val build: Vector[(Any, Any)] => Any) extends D
-private[mapper] final class DPending(val request: ReferenceRequest, val form: Form.Obj, val places: Places) extends D:
+private[mapper] final class DPending(val request: ReferenceRequest, val form: Form.Obj, val places: Places, val node: ViewNode) extends D:
   var answer: D = DFailed
 
 /** An object the document adds, or the rebuild of the immutable value `base` (6.6). Constructed after the rounds. */
@@ -83,7 +83,9 @@ private[mapper] final class Candidate(
     val ownerPath: Vector[Any],
     val property: BoundPropertyImpl,
     val before: Any,
-    val decoded: D
+    val decoded: D,
+    /** Write-only for the caller (11.6, point 1): planned without a comparison, `before` not disclosed. */
+    val undisclosed: Boolean
 )
 
 /** Phase 1 of one call (9.1): decode the document beside the target with binding, view and access control; put every
@@ -329,9 +331,15 @@ private[mapper] final class Reader(config: ReadConfig):
         val p0 = problems.size
         push(key)
         val p = b.propertyImpl(key)
-        // Refinement 2: what the caller may not read does not exist for the caller.
-        if p == null || !acc.mayRead(p.logical) then
+        // Refinement 2: what the caller may neither read nor write does not exist for the caller.
+        if p == null || (!acc.mayRead(p.logical) && !writeOnly(p, acc)) then
           ignored(rules.unknownProperty, "unknown-property", s"$key is not a property of ${b.typeName}")
+        else if !acc.mayRead(p.logical) then
+          // Write-only (11.6, point 1; Q-J18): planned without comparing it with the value, which the caller may not see.
+          val reason = refusal(o, p, node, acc)
+          if reason == 0 then
+            candidates += new Candidate(o, ownerPath, p, p.current(o), decodeProperty(jv, p, null, ViewNode.Nothing, acc, o, isNew), undisclosed = true)
+          else refusedUnseen(p, reason)
         else if p.isIdentity && (!isNew || noIdentity(jv)) then ()
         // The identity of an existing object never changes (6.8, rule 1): it is the one matching chose, or the root's
         // mismatch. A root declared new takes the document's if the caller may write it (rule 3).
@@ -340,7 +348,7 @@ private[mapper] final class Reader(config: ReadConfig):
           val reason = refusal(o, p, node, acc)
           if reason == 0 then
             val before = p.current(o)
-            candidates += new Candidate(o, ownerPath, p, before, decodeProperty(jv, p, before, below, acc, o, isNew))
+            candidates += new Candidate(o, ownerPath, p, before, decodeProperty(jv, p, before, below, acc, o, isNew), undisclosed = false)
           else refused(o, p, jv, below, acc, reason)
         if subject != null && direct(p0, depth) then subject.skip = true
         pop()
@@ -354,6 +362,23 @@ private[mapper] final class Reader(config: ReadConfig):
     else if p.isBound(o) then Bound
     else if !acc.mayWrite(p.logical) then Denied
     else 0
+
+  /** A property the caller may write and not read (11.6, point 1; Q-J18): one that holds no objects and is no identity.
+    * Merging into objects would compare them, and an identity is matched against the stored one.
+    */
+  private def writeOnly(p: BoundPropertyImpl, acc: ObjectAccess): Boolean =
+    !p.holdsObjects && !p.isIdentity && acc.mayWrite(p.logical)
+
+  /** A write-only property that may not be written here: the rules decide without refinement 1, whose comparison would
+    * tell the caller whether the value equals the stored one.
+    */
+  private def refusedUnseen(p: BoundPropertyImpl, reason: Int): Unit =
+    reason match
+      case NotSelected => ignored(rules.notAccepted, "not-accepted", s"${p.name} is not selected by the view")
+      case NotInput    => ignored(rules.notAccepted, "not-accepted", s"${p.name} is not bound for input")
+      case ReadOnly    => ignored(rules.readOnly, "read-only", s"${p.name} is read-only")
+      case Bound       => ignored(rules.bound, "bound", s"${p.name} is bound")
+      case _           => ignored(rules.denied, "denied", s"${p.name} may not be written")
 
   /** A property that may not be written (9.2): a value equal to the current one asks for nothing (refinement 1), else the
     * rules decide. A property that holds objects is not decoded, which would merge, create and ask the resolver for a
@@ -631,7 +656,7 @@ private[mapper] final class Reader(config: ReadConfig):
     */
   private def request(o: Json.Obj, form: Form.Obj, b: BindingImpl, id: Any, held: AnyRef | Null, node: ViewNode, acc: ObjectAccess | Null, p: BoundPropertyImpl | Null, owner: AnyRef | Null, ownerNew: Boolean, ps: Places): D =
     val req = new ReferenceRequest(form.declaredClass, b.descriptor, id, Option(held), Option(owner), if p == null then None else Some(p.logical), here())
-    val pending = new DPending(req, form, ps)
+    val pending = new DPending(req, form, ps, node)
     def typeChange(vb: BindingImpl): D =
       problemAt(typeKey, "type-change", s"an object does not change its class: ${b.typeName} named for a ${vb.typeName} (6.7)")
     def existing(v: AnyRef): D =
@@ -713,8 +738,13 @@ private[mapper] final class Reader(config: ReadConfig):
         val p0 = problems.size
         push(key)
         val bp = b.propertyImpl(key)
-        if bp == null || !a.mayRead(bp.logical) then
+        if bp == null || (!a.mayRead(bp.logical) && !writeOnly(bp, a)) then
           ignored(rules.unknownProperty, "unknown-property", s"$key is not a property of ${b.typeName}")
+        else if base != null && !a.mayRead(bp.logical) then
+          // A rebuilt value's write-only property (11.6, point 1): taken without comparing, or refused unseen.
+          val reason = createRefusal(bp, nodeC, a)
+          if reason == 0 then n.fields += bp -> decodeProperty(jv, bp, null, ViewNode.Nothing, a, null, ownerNew = true)
+          else refusedUnseen(bp, reason)
         // An identity of `null` or `""` is "no identity yet" (6.8, rule 4): the class's own value stays.
         else if bp.isIdentity && (base != null || noIdentity(jv)) then ()
         else
@@ -782,6 +812,7 @@ private[mapper] final class Reader(config: ReadConfig):
             if ps.d == null && ps.early == null then ps.early = checked(found, pd.request, pd.form)
           case _ => ()
         i += 1
+      found(batch, as)
       i = 0
       while i < batch.size do
         batch(i)._2(as(i))
@@ -793,6 +824,25 @@ private[mapper] final class Reader(config: ReadConfig):
       required(waiting(k))
       k += 1
     clearPath()
+
+  /** The access control's turn after a round (11.6, point 2): the objects the round's answers name as existing, before
+    * any of them is asked about, each with what the call reaches below its place. Answers that break the contract are
+    * left out here; their continuation reports them.
+    */
+  private def found(batch: Vector[(DPending, Resolution => Unit)], as: IndexedSeq[Resolution]): Unit =
+    val out = Vector.newBuilder[Found]
+    var i   = 0
+    while i < batch.size do
+      as(i) match
+        case Resolution.Existing(v) if v != null =>
+          val pd = batch(i)._1
+          val o  = unwrap(v)
+          val vb = pd.form.bindingFor(o)
+          if vb != null then out += new Found(o, pd.request, vb, pd.node)
+        case _ => ()
+      i += 1
+    val all = out.result()
+    if all.nonEmpty then config.access.found(all)
 
   /** The value of `d`, or [[Failed]] if a part of it cannot be realized: a decode that failed, an answer that failed, a
     * new object that cannot be built. Without a validator this happens only within a call that already failed.
@@ -938,8 +988,8 @@ private[mapper] final class Reader(config: ReadConfig):
             val in  = now.toSet
             old = was.toSet
             was.filter(in.contains) ++ now.filterNot(old.nn.contains)
-        if !c.property.same(c.before, after) then
-          plan += new PlannedChange(c.owner, c.ownerPath, c.property, c.before, after, config.show)
+        if c.undisclosed || !c.property.same(c.before, after) then
+          plan += new PlannedChange(c.owner, c.ownerPath, c.property, c.before, after, config.show, c.undisclosed)
           if validating then byObject.nn.get(c.owner).changes += c.property.memberName -> after
           c.decoded match
             case s: DSeq if old != null => placeElements(s, old)

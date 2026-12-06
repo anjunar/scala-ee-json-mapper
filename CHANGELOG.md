@@ -45,3 +45,13 @@
 * `scala-ee-json-mapper` (phase J5a): `AccessControl` and `EntityResolver` are described by Reflection (`@reflect`),
   for their client proxies.
 * `scala-ee-json-mapper-validation` (phase J5a): `objectValidator(factory)`.
+* `scala-ee-json-mapper` (phase J5b, `docs/j5b/report.md`): a property the caller may write and not read, that holds
+  no objects and is not the identity, is written without a comparison with its current value: `PlannedChange.undisclosed`,
+  and `before` is `PlannedChange.Undisclosed`. What the caller may neither read nor write is still unknown. The SPI
+  method `AccessControl.found(objects: Seq[Found])`, called after each round of the resolver with the objects it
+  answered `Existing`, a no-op by default; `Found` with the object, its request and its reach. `JsonMapper.reach(view)`
+  and `reach(tpe, view)` give a `Reach`, what a call reaches below its root; `JsonMapper.boundClasses`.
+* `scala-ee-json-mapper-policy` (phase J5b): `PolicyAccess(session, mapper)`, Scala EE Property's policy as the
+  mapper's access control; `prepare` and `prepareAsync` load the facts a call with a view needs, `found` those of the
+  objects the resolver finds; `PolicyAccess.check(policy, mapper)` at startup, the same property resolver and every bound
+  class covered; `PolicyAccess.bounds(reach)`.

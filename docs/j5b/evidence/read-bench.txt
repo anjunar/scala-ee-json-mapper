@@ -1,0 +1,48 @@
+sbt "mapperBench/runMain com.anjunar.scalaee.json.mapper.bench.ReadBench" (B-J2, docs/ARCHITECTURE.md 18.2), 2026-12-06, Windows 11, Scala 3.9.0, after J5b (no validator on either side, permitAll: the turn after each round and the write-only path are in the reader)
+
+== run 1, J5b tree
+java 25.0.4.1, Java HotSpot(TM) 64-Bit Server VM; page of 50 posts, 26610 chars
+created from the document, written again: the same true; holders: the same true
+merging the page's own document: 0 changes, 0 notes; the old mapper read 50 posts back, 100 objects with an id
+task                                                            us/op     bytes/op
+json-mapper 1.2.0, parse + deserialize into a new page          107,5       488945
+new, parse + prepareNew + apply, constructor vars                95,2       450328
+new, parse + prepareNew + apply, holders                        107,1       607336
+json-mapper 1.2.0, parse + deserialize into the page            122,9       477481
+new, parse + prepare + apply into the page, holders              93,7       437072
+new, prepare + apply into the page, tree given                   54,0       172816
+parse only, new JSON layer                                       35,8       264256
+parse only, json-mapper 1.2.0                                    34,6       266488
+B-J2: creating 0,88 times json-mapper 1.2.0's time (holders 1,00); merging into the page 0,76
+
+== run 2, J5b tree
+java 25.0.4.1, Java HotSpot(TM) 64-Bit Server VM; page of 50 posts, 26610 chars
+created from the document, written again: the same true; holders: the same true
+merging the page's own document: 0 changes, 0 notes; the old mapper read 50 posts back, 100 objects with an id
+task                                                            us/op     bytes/op
+json-mapper 1.2.0, parse + deserialize into a new page          100,3       488945
+new, parse + prepareNew + apply, constructor vars                83,4       450432
+new, parse + prepareNew + apply, holders                         95,0       607440
+json-mapper 1.2.0, parse + deserialize into the page            112,4       477481
+new, parse + prepare + apply into the page, holders              83,9       437176
+new, prepare + apply into the page, tree given                   48,6       172920
+parse only, new JSON layer                                       33,7       264256
+parse only, json-mapper 1.2.0                                    31,9       266488
+B-J2: creating 0,83 times json-mapper 1.2.0's time (holders 0,95); merging into the page 0,75
+
+== run 3, J5b tree
+java 25.0.4.1, Java HotSpot(TM) 64-Bit Server VM; page of 50 posts, 26610 chars
+created from the document, written again: the same true; holders: the same true
+merging the page's own document: 0 changes, 0 notes; the old mapper read 50 posts back, 100 objects with an id
+task                                                            us/op     bytes/op
+json-mapper 1.2.0, parse + deserialize into a new page           96,0       488945
+new, parse + prepareNew + apply, constructor vars                87,1       450432
+new, parse + prepareNew + apply, holders                         92,9       607440
+json-mapper 1.2.0, parse + deserialize into the page            106,6       477481
+new, parse + prepare + apply into the page, holders              88,1       446776
+new, prepare + apply into the page, tree given                   50,1       182520
+parse only, new JSON layer                                       34,2       264256
+parse only, json-mapper 1.2.0                                    32,4       266488
+B-J2: creating 0,91 times json-mapper 1.2.0's time (holders 0,97); merging into the page 0,83
+
+J4 (docs/j4/evidence/read-bench.txt): creating 0,84 to 0,89 (holders 0,95 to 1,02); merging 0,77 to 0,82.

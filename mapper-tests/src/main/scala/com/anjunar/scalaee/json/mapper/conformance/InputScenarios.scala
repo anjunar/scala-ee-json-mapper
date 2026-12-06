@@ -203,9 +203,13 @@ object InputScenarios:
     line("denied, lenient and strict:")
     show(noEmail.prepare(j("{'email': 'x@example.org', 'name': 'N'}"), c))
     show(noEmail.prepare(j("{'email': 'x@example.org', 'name': 'N'}"), c, View.all[Customer], MergeOptions.default.withRules(InputRules.strict)))
-    line("refinement 2, a property the caller may not read does not exist for the caller:")
-    show(mapper.withAccess(ByName(_ != "email", _ => true)).prepare(j("{'email': 'x@example.org'}"), c, View.all[Customer],
+    line("refinement 2, a property the caller may neither read nor write does not exist for the caller:")
+    show(mapper.withAccess(ByName(_ != "email", _ != "email")).prepare(j("{'email': 'x@example.org'}"), c, View.all[Customer],
       MergeOptions.default.withRules(InputRules.strict)))
+    line("one the caller may write and not read is written without a comparison, its value before undisclosed (Q-J18):")
+    val writeOnly = mapper.withAccess(ByName(_ != "email", _ => true))
+    show(writeOnly.prepare(j("{'email': 'x@example.org'}"), c, View.all[Customer], MergeOptions.default.withRules(InputRules.strict)))
+    show(writeOnly.prepare(j(s"{'email': '${c.email.get}'}"), c, View.all[Customer], MergeOptions.default.withRules(InputRules.strict)))
     line(s"another identity at the root: ${outcome(mapper.merge(j("{'id': '00000000-0000-0000-0000-000000000001'}"), c))}")
     line(s"the root's own identity is no change: ${mapper.prepare(j(s"{'id': '${c.id.get}'}"), c)}")
     val (u, _, _) = Main.blog()

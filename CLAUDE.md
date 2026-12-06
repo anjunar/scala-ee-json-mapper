@@ -7,16 +7,15 @@ classes described by Scala EE Reflection to JSON, reads documents into existing 
 properties, validates with Scala EE Validation and asks an access-control SPI (the Property Policy) per property. It
 runs on the JVM, in a GraalVM native image and on Scala.js.
 
-State (2026-12-06): architecture draft 0.11. J0, the proof of concept, is done (`docs/j0/report.md`, code in `j0/`,
+State (2026-12-06): architecture draft 0.12. J0, the proof of concept, is done (`docs/j0/report.md`, code in `j0/`,
 throwaway, its own build). J1, `scala-ee-json`, J2, the mapper's bindings, views, `write` and schemas, J3, `read`,
 `prepare`, `apply`, the resolver's rounds and `Patch`, J4, validation per object (`mapper-validation/`) and the
-`java.time` codecs (`mapper-time/`), and J5a, the CDI modules (`mapper-cdi/`, `mapper-validation-cdi/`), are
-implemented and verified (`docs/j1/report.md` to `docs/j5/report.md`); B-J2 is met. Next, by the owner's answer to
-Q-J3: the Property Policy's architecture on paper is written (`scala-ee-property/docs/policy/ARCHITECTURE.md`, with his
-`ManagedProperty`, 11.3 rows 11 to 13; its four shaping questions decided, reviewed in its draft 0.4);
-section 11 is revised against it (11.6 answers its XR-PP1); next the policy is built, then J5b, the bridge. Open
+`java.time` codecs (`mapper-time/`), J5a, the CDI modules (`mapper-cdi/`, `mapper-validation-cdi/`), and J5b, the
+Property Policy's bridge (`mapper-policy/`, program `mapper-policy-tests/`) with write-only properties, the turn after
+each resolver round and `reach` in the core, are implemented and verified (`docs/j1/report.md` to `docs/j5/report.md`,
+`docs/j5b/report.md`); B-J2 is met. Next in the roadmap is J6, the client's change tracking and meta-model. Open
 owner questions: Q-J1, Q-J2 (20.3), Q-J14, the validator's bundle cost (F-J3 of the J0 report), the SPI descriptors'
-3.9 kB gzip (F-J5-2). Decided by the owner: Q-J3, the order above; Q-J17, a nested object changes only under a writable holder, and Q-J18, write-only properties are written without comparison, in J5b (11.6); Q-J4, the client uses `JsonMapper.permitAll` and links
+3.9 kB gzip (F-J5-2) and what J5b adds through `Found`'s descriptor (F-J5b-1). Decided by the owner: Q-J3, the order above; Q-J17, a nested object changes only under a writable holder, and Q-J18, write-only properties are written without comparison, in J5b (11.6); Q-J4, the client uses `JsonMapper.permitAll` and links
 no policy, which gets no such mode (11.4); mapper annotations on private members stay unsupported, public members only
 (F-J2-4, 6.10); a set has no order, a set holder keeps its order (Q-J15, 9.5); one object per class and identity in a
 call, places that contradict each other are `identity-conflict` (Q-J16, 9.4 rule 9); every object a document writes
@@ -29,12 +28,15 @@ Everything starts from `docs/ARCHITECTURE.md`. Cite its sections, records (ADR-J
 
 * `scala-ee-json` depends on the Scala library only. The mapper uses only public API of its siblings; no
   `java.lang.reflect`, no `jakarta.`, no `javax.`, no JPA (4.2). `forbiddenApiCheck` checks the JSON layer and the
-  class files of the mapper, `mapper-validation`, `mapper-time`, `mapper-cdi` and `mapper-validation-cdi`. The core
+  class files of the mapper, `mapper-validation`, `mapper-time`, `mapper-cdi`, `mapper-validation-cdi` and `mapper-policy`. The core
   never names a type of Validation (4.1): what Validation gives goes through `ObjectValidator`, and the validation
   module adapts it. Neither CDI module may reach CDI's runtime or `scala-ee-validation-cdi`.
 * Every `@reflect` in the core costs bytes in every linked program, the browser's included: measure `fullLinkJS` of the
   conformance program before adding one (`docs/j5/evidence/bundle-sizes.txt`). The mapper bean is `@Singleton` so that
   `JsonMapper` stays undescribed (F-J5-1).
+* The bridge and its program build against Scala EE Property's policy 1.0.0-SNAPSHOT (`scala-ee-property-policy`) in
+  `~/.ivy2/local`, published from Property's `6307966` with the owner's consent and again from `3df3bb1` (`Policy.resolver`). The bridge names the policy; the core
+  never does. Mapper and policy must share one `PropertyResolver` (`PolicyAccess.check`).
 * The validation module and the conformance program build against Validation 1.0.0-SNAPSHOT (core and `-property`) in
   `~/.ivy2/local`, published from Validation's master with the owner's consent; refreshing it needs him again. The CDI
   modules build against Scala EE CDI 1.0.0-SNAPSHOT, and the CDI program also against `scala-ee-validation-cdi`

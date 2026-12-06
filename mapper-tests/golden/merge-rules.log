@@ -24,9 +24,14 @@ prepared: ok, 1 changes, 1 notes, 0 created, 0 rounds, 0 identities
   change  /name scalar: "Ada" -> "N"
 prepared: rejected, 0 changes, 0 notes, 0 created, 0 rounds, 0 identities
   problem /email denied: email may not be written
-refinement 2, a property the caller may not read does not exist for the caller:
+refinement 2, a property the caller may neither read nor write does not exist for the caller:
 prepared: rejected, 0 changes, 0 notes, 0 created, 0 rounds, 0 identities
   problem /email unknown-property: email is not a property of Customer
+one the caller may write and not read is written without a comparison, its value before undisclosed (Q-J18):
+prepared: ok, 1 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  change  /email scalar: (undisclosed) -> "x@example.org"
+prepared: ok, 1 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  change  /email scalar: (undisclosed) -> "ada@example.org"
 another identity at the root: JsonMappingException: [{"path":["id"],"code":"identity-mismatch","message":"the document names another object than the target (6.8, rule 2)","parameters":{}}]
 the root's own identity is no change: PreparedChange(0 problems, 0 notes, 0 changes, 0 created)
 another class at the root: JsonMappingException: [{"path":["@type"],"code":"type-change","message":"the target is a User, the document names Admin (6.7)","parameters":{}}]

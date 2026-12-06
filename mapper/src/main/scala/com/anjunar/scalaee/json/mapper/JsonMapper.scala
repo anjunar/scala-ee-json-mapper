@@ -3,7 +3,7 @@ package com.anjunar.scalaee.json.mapper
 import java.util.concurrent.ConcurrentHashMap
 
 import com.anjunar.scalaee.json.Json
-import com.anjunar.scalaee.json.mapper.internal.{BindingConfig, Bindings, Form, PatchCheck, ReadConfig, Reader, SchemaWriter, Show, ViewNode, WriteConfig, Writer}
+import com.anjunar.scalaee.json.mapper.internal.{BindingConfig, Bindings, Form, PatchCheck, ReadConfig, Reader, Reaches, SchemaWriter, Show, ViewNode, WriteConfig, Writer}
 import com.anjunar.scalaee.json.mapper.spi.{AccessControl, EntityResolver, JsonCodec, NamingStrategy, ObjectValidator, Unwrapper}
 import com.anjunar.scalaee.property.path.{PathStep, PropertyPath}
 import com.anjunar.scalaee.property.resolution.PropertyResolver
@@ -72,6 +72,17 @@ trait JsonMapper:
 
   /** Resolves these views and preloads their root types (7.3). */
   def preload(view: View[?], more: View[?]*): Unit
+
+  /** What a call with `view` reaches from its root, from the bindings (11.6, point 3): for the bounds of the Property
+    * Policy's `prepare`, which the bridge makes from it.
+    */
+  def reach[T](view: View[T])(using TypeToken[T]): Reach
+  def reach(tpe: Type, view: View[?] | Null): Reach
+
+  /** The classes this mapper has bound so far, sorted by name: after `preload`, every class its roots reach. The Property
+    * Policy's bridge compares them with the policy's coverage at startup (11.6, point 4).
+    */
+  def boundClasses: Seq[ClassDescriptor[?]]
 
   /** The same mapper, bindings and caches shared, for one caller (11.5). */
   def withAccess(access: AccessControl): JsonMapper
@@ -351,6 +362,10 @@ object JsonMapper:
           case o: Form.Obj => o.candidateBindings.foreach(b => bindings.preload(Type.Class(b.descriptor.id)))
           case _           => ()
       }
+
+    def reach[T](view: View[T])(using t: TypeToken[T]): Reach = reach(t.tpe, view)
+    def reach(tpe: Type, view: View[?] | Null): Reach         = Reaches.of(tpe, rootForm(tpe), node(view))
+    def boundClasses: Seq[ClassDescriptor[?]]                 = bindings.boundClasses
 
     def withAccess(a: AccessControl): JsonMapper    = new Impl(shared, a, resolver)
     def withResolver(r: EntityResolver): JsonMapper = new Impl(shared, access, r)

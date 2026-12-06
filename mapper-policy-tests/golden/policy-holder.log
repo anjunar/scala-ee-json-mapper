@@ -1,0 +1,11 @@
+administrator edits the first comment of ann's post, loads [u1/nickName]:
+  note /comments denied
+ann edits the first comment of ann's post, no load:
+  change /comments/0/text scalar: "first" -> "edited"
+bob edits the first comment of ann's post, loads [u1/motto, u1/nickName]:
+  note /comments denied
+ann adds a comment:
+  change /comments list: [<Comment c1>, <Comment c2>] -> [<Comment c1>, <Comment c2>, <Comment c3>]
+ann writes the post for bob, who sees her nick name, and for cid, who does not:
+  bob, loads [u1/nickName]: {"id":"p1","version":3,"author":{"id":"u1","nickName":"ann"},"title":"Hello"}
+  cid, loads [u1/nickName]: {"id":"p1","version":3,"author":{"id":"u1"},"title":"Hello"}

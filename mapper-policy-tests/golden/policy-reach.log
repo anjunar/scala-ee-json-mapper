@@ -1,0 +1,8 @@
+everything of a user: Reach(User: everything)
+  bounds: Bounds.everything
+a post's title: Reach(Post: id, version, title)
+  bounds: Bounds(Post.id, Post.version, Post.title)
+its author's nick and its texts: Reach(Post: id, version, author.id, author.nickName, comments.id, comments.text)
+  bounds: Bounds(Post.id, Post.version, Post.author.id, Post.author.nickName, Post.comments.id, Post.comments.text)
+a page of posts, titles: Reach(Vector[Post]: id, version, title)
+  bounds: Bounds(Vector[Post].id, Vector[Post].version, Vector[Post].title)

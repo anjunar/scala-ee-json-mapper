@@ -1,0 +1,9 @@
+ann writes a post whose author is bob, found by the resolver:
+  turn after the round: Found(User at /author), reach Reach(User: everything)
+  rounds 1, loads [u2/motto, u2/nickName]
+  note /author/nickName denied
+the same without the turn after the round (11.6, point 2):
+  FactNotLoaded sharing for User.nickName
+an unknown author is refused before any fact is asked:
+  no load
+  problem /author reference-refused

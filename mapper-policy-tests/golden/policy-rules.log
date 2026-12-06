@@ -1,0 +1,54 @@
+anonymous:
+  reads: defaultRule, defaultWritableRule, administratorRule, accountAdministratorRule, administratorCreateRule, mailTemplateIdentityRule, publicCreateRule, operatorAdministrator, ownerRule, ownerOrAdministratorRule
+  stored:
+    taken: defaultWritableRule
+    denied: defaultRule, administratorRule, accountAdministratorRule, administratorCreateRule, mailTemplateIdentityRule, publicCreateRule, operatorAdministrator, ownerRule, ownerOrAdministratorRule
+    unknown-property: administratorOnlyRule, administratorReadOnly, administratorSecretRule, operatorReadOnlyRule, operatorSecretRule, moduleOfferRule, moduleOfferIdentityRule, privateOwnerRule, grantReadRule
+  new:
+    taken: defaultWritableRule, publicCreateRule, ownerRule, ownerOrAdministratorRule
+    denied: defaultRule, administratorRule, accountAdministratorRule, administratorCreateRule, mailTemplateIdentityRule, operatorAdministrator
+    unknown-property: administratorOnlyRule, administratorReadOnly, administratorSecretRule, operatorReadOnlyRule, operatorSecretRule, moduleOfferRule, moduleOfferIdentityRule, privateOwnerRule, grantReadRule
+bob:
+  reads: defaultRule, defaultWritableRule, administratorRule, accountAdministratorRule, administratorCreateRule, mailTemplateIdentityRule, publicCreateRule, operatorAdministrator, ownerRule, ownerOrAdministratorRule
+  stored:
+    taken: defaultWritableRule
+    denied: defaultRule, administratorRule, accountAdministratorRule, administratorCreateRule, mailTemplateIdentityRule, publicCreateRule, operatorAdministrator, ownerRule, ownerOrAdministratorRule
+    unknown-property: administratorOnlyRule, administratorReadOnly, administratorSecretRule, operatorReadOnlyRule, operatorSecretRule, moduleOfferRule, moduleOfferIdentityRule, privateOwnerRule, grantReadRule
+  new:
+    taken: defaultWritableRule, publicCreateRule, ownerRule, ownerOrAdministratorRule
+    denied: defaultRule, administratorRule, accountAdministratorRule, administratorCreateRule, mailTemplateIdentityRule, operatorAdministrator
+    unknown-property: administratorOnlyRule, administratorReadOnly, administratorSecretRule, operatorReadOnlyRule, operatorSecretRule, moduleOfferRule, moduleOfferIdentityRule, privateOwnerRule, grantReadRule
+ann:
+  reads: defaultRule, defaultWritableRule, administratorRule, accountAdministratorRule, administratorCreateRule, mailTemplateIdentityRule, publicCreateRule, operatorAdministrator, ownerRule, ownerOrAdministratorRule, privateOwnerRule, grantReadRule
+  stored:
+    taken: defaultWritableRule, ownerRule, ownerOrAdministratorRule
+    denied: defaultRule, administratorRule, accountAdministratorRule, administratorCreateRule, mailTemplateIdentityRule, publicCreateRule, operatorAdministrator, privateOwnerRule, grantReadRule
+    unknown-property: administratorOnlyRule, administratorReadOnly, administratorSecretRule, operatorReadOnlyRule, operatorSecretRule, moduleOfferRule, moduleOfferIdentityRule
+  new:
+    taken: defaultWritableRule, publicCreateRule, ownerRule, ownerOrAdministratorRule
+    denied: defaultRule, administratorRule, accountAdministratorRule, administratorCreateRule, mailTemplateIdentityRule, operatorAdministrator
+    unknown-property: administratorOnlyRule, administratorReadOnly, administratorSecretRule, operatorReadOnlyRule, operatorSecretRule, moduleOfferRule, moduleOfferIdentityRule, privateOwnerRule, grantReadRule
+administrator:
+  reads: ownerId, defaultRule, defaultWritableRule, administratorRule, accountAdministratorRule, administratorOnlyRule, administratorReadOnly, administratorCreateRule, mailTemplateIdentityRule, publicCreateRule, operatorAdministrator, moduleOfferRule, moduleOfferIdentityRule, ownerRule, ownerOrAdministratorRule, grantReadRule
+  stored:
+    taken: defaultWritableRule, administratorRule, accountAdministratorRule, administratorOnlyRule, administratorSecretRule, publicCreateRule, ownerOrAdministratorRule
+    denied: defaultRule, administratorReadOnly, administratorCreateRule, mailTemplateIdentityRule, operatorAdministrator, moduleOfferRule, moduleOfferIdentityRule, ownerRule, grantReadRule
+    unknown-property: operatorReadOnlyRule, operatorSecretRule, privateOwnerRule
+  new:
+    taken: defaultWritableRule, administratorRule, accountAdministratorRule, administratorOnlyRule, administratorSecretRule, administratorCreateRule, mailTemplateIdentityRule, publicCreateRule, ownerRule, ownerOrAdministratorRule
+    denied: defaultRule, administratorReadOnly, operatorAdministrator, moduleOfferRule, moduleOfferIdentityRule, grantReadRule
+    unknown-property: operatorReadOnlyRule, operatorSecretRule, privateOwnerRule
+operator:
+  reads: ownerId, defaultRule, defaultWritableRule, administratorRule, accountAdministratorRule, administratorOnlyRule, administratorReadOnly, administratorCreateRule, mailTemplateIdentityRule, publicCreateRule, operatorAdministrator, operatorReadOnlyRule, moduleOfferRule, moduleOfferIdentityRule, ownerRule, ownerOrAdministratorRule, grantReadRule
+  stored:
+    taken: defaultWritableRule, administratorRule, accountAdministratorRule, administratorOnlyRule, administratorSecretRule, publicCreateRule, operatorAdministrator, operatorSecretRule, moduleOfferRule, ownerOrAdministratorRule
+    denied: defaultRule, administratorReadOnly, administratorCreateRule, mailTemplateIdentityRule, operatorReadOnlyRule, moduleOfferIdentityRule, ownerRule, grantReadRule
+    unknown-property: privateOwnerRule
+  new:
+    taken: defaultWritableRule, administratorRule, accountAdministratorRule, administratorOnlyRule, administratorSecretRule, administratorCreateRule, mailTemplateIdentityRule, publicCreateRule, operatorAdministrator, operatorSecretRule, moduleOfferRule, moduleOfferIdentityRule, ownerRule, ownerOrAdministratorRule
+    denied: defaultRule, administratorReadOnly, operatorReadOnlyRule, grantReadRule
+    unknown-property: privateOwnerRule
+MailTemplateStoredRule, a rule that reads the object:
+  built in false, to bob: {"subject":"Welcome"}; to the administrator: {"builtIn":false,"subject":"Welcome"}
+  built in true, to bob: {}; to the administrator: {"builtIn":true}
+  being created, the administrator writes: taken

@@ -1,0 +1,29 @@
+ann, lenient, no load:
+  note /role denied
+  change /nickName scalar: "ann" -> "ann2"
+  change /email scalar: "ann@example.org" -> "ann@new.org"
+  change /password scalar: (undisclosed) -> "n3w"
+ann, strict, no load:
+  problem /role denied
+bob, lenient, loads [u1/motto, u1/nickName]:
+  note /nickName denied
+  note /email unknown-property
+  note /role denied
+  note /password unknown-property
+bob, strict, loads [u1/motto, u1/nickName]:
+  problem /nickName denied
+  problem /email unknown-property
+  problem /role denied
+  problem /password unknown-property
+administrator, lenient, loads [u1/nickName]:
+  note /nickName unknown-property
+  note /email denied
+  note /password unknown-property
+  change /role scalar: "member" -> "admin"
+ann sends her password unchanged: it is planned, its value before undisclosed (Q-J18)
+  change /password scalar: (undisclosed) -> "s3cret"
+ok   the plan does not show the stored password
+ok   applied, the password is what she sent
+an anonymous caller registers:
+  note /role denied
+  created: u9 neo, password set: true, role member

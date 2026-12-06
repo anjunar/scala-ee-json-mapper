@@ -1,0 +1,49 @@
+the compiled policy:
+  Comment:                           owner of its holder
+  Comment.id:                        read everyone, write whileNew
+  Comment.text:                      read everyone, write owner || administrator || whileNew
+  MailTemplate:                      owner of its holder
+  MailTemplate.builtIn:              read administrator, write -
+  MailTemplate.subject:              read stored, write administrator
+  Post:                              ownedBy Post.author.id
+  Post.id:                           read everyone, write whileNew
+  Post.version:                      read everyone, write -
+  Post.author:                       read everyone, write whileNew
+  Post.title:                        read everyone, write owner || whileNew
+  Post.comments:                     read everyone, write owner || whileNew
+  Profile:                           owner of its holder
+  Profile.motto:                     read managed(motto), write owner || whileNew
+  Profile.city:                      read owner, write owner || whileNew
+  Rulebook:                          ownedBy Rulebook.ownerId
+  Rulebook.ownerId:                  read administrator, write -
+  Rulebook.defaultRule:              read everyone, write -
+  Rulebook.defaultWritableRule:      read everyone, write everyone
+  Rulebook.administratorRule:        read everyone, write administrator
+  Rulebook.accountAdministratorRule: read everyone, write administrator
+  Rulebook.administratorOnlyRule:    read administrator, write administrator
+  Rulebook.administratorReadOnly:    read administrator, write -
+  Rulebook.administratorSecretRule:  read -, write administrator
+  Rulebook.administratorCreateRule:  read everyone, write whileNew && administrator
+  Rulebook.mailTemplateIdentityRule: read everyone, write whileNew && administrator
+  Rulebook.publicCreateRule:         read everyone, write whileNew || administrator
+  Rulebook.operatorAdministrator:    read everyone, write operator
+  Rulebook.operatorReadOnlyRule:     read operator, write -
+  Rulebook.operatorSecretRule:       read -, write operator
+  Rulebook.moduleOfferRule:          read administrator, write operator
+  Rulebook.moduleOfferIdentityRule:  read administrator, write whileNew && operator
+  Rulebook.ownerRule:                read everyone, write whileNew || owner
+  Rulebook.ownerOrAdministratorRule: read everyone, write whileNew || owner || administrator
+  Rulebook.privateOwnerRule:         read owner, write -
+  Rulebook.grantReadRule:            read administrator || owner, write -
+  User:                              ownedBy User.id
+  User.id:                           read everyone, write whileNew
+  User.nickName:                     read managed(nickName, public), write owner || whileNew
+  User.email:                        read owner || administrator, write owner || whileNew
+  User.password:                     read -, write owner || whileNew
+  User.role:                         read everyone, write administrator
+  User.profile:                      read everyone, write owner || whileNew
+bound: Comment, Post, Profile, User
+covered: every bound class has a section
+the mapper binds classes outside the policy (docs/ARCHITECTURE.md 11.6, PP 5.7): Secret: Secret has no rules: neither it nor a base type has a section (5.7)
+the mapper and the policy were built with different property resolvers; give both the same one (docs/ARCHITECTURE.md 11.6, point 7)
+a policy that cannot be built: 1 problem(s)

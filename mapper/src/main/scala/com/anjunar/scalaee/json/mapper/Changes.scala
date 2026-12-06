@@ -8,16 +8,23 @@ import com.anjunar.scalaee.reflection.Type
 /** One planned write (docs/ARCHITECTURE.md 9.7): per object and logical property, the value phase 1 saw and the value
   * planned. A list, set or map is planned as its whole new content, written with one `setAll`. After `apply()` the same
   * value describes the write that was made: `before` the old value, `after` the new one.
+  *
+  * A property the caller may write and not read, such as a password, is planned without a comparison with its value
+  * (11.6, point 1; Q-J18): `undisclosed` is true, and `before` is [[PlannedChange.Undisclosed]] instead of the value.
   */
 final class PlannedChange private[mapper] (
     val owner: AnyRef,
     val ownerPath: Vector[Any],
     private[mapper] val impl: BoundPropertyImpl,
-    val before: Any,
+    private[mapper] val seen: Any,
     val after: Any,
-    show: Any => String
+    show: Any => String,
+    val undisclosed: Boolean
 ):
   def property: BoundProperty = impl
+
+  /** The value phase 1 saw; [[PlannedChange.Undisclosed]] for a property the caller may not read. */
+  def before: Any = if undisclosed then PlannedChange.Undisclosed else seen
 
   /** The property's position in the document. */
   def path: Vector[Any] = ownerPath :+ impl.name
@@ -26,6 +33,11 @@ final class PlannedChange private[mapper] (
 
   /** One line for logs: the path, the kind of write, the values. */
   override def toString: String = s"$pathText ${impl.logical.kindName}: ${show(before)} -> ${show(after)}"
+
+object PlannedChange:
+  /** The `before` of a write the caller may not read (11.6, point 1). */
+  object Undisclosed:
+    override def toString: String = "(undisclosed)"
 
 /** What `apply()` wrote (9.7). */
 final class Applied[T] private[mapper] (val target: T, val changes: Vector[PlannedChange]):
@@ -73,7 +85,7 @@ final class PreparedChange[T] private[mapper] (
       val c = changes(i)
       if c.impl.isBound(c.owner) then throw StaleChangeException(s"${c.pathText} is bound now")
       val now = c.impl.current(c.owner)
-      if !c.impl.same(now, c.before) then throw StaleChangeException(s"${c.pathText} changed since phase 1")
+      if !c.impl.same(now, c.seen) then throw StaleChangeException(s"${c.pathText} changed since phase 1")
       i += 1
     Property.batch {
       var j = 0

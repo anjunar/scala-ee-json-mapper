@@ -274,6 +274,12 @@ private[mapper] final class Bindings(val config: BindingConfig):
 
   def bindingOf(d: ClassDescriptor[?]): BindingImpl = binding(Type.Class(d.id))
 
+  /** The classes whose bindings exist so far, each once, sorted by name (11.6, point 4). */
+  def boundClasses: Vector[ClassDescriptor[?]] =
+    val out = Vector.newBuilder[ClassDescriptor[?]]
+    byType.values.forEach(b => out += b.descriptor)
+    out.result().distinctBy(_.id).sortBy(_.name)
+
   /** Builds the binding of `tpe` and everything reachable from it, every polymorphic position checked (6.10). */
   def preload(tpe: Type): Int =
     val seen  = scala.collection.mutable.HashSet.empty[Type]

@@ -221,6 +221,36 @@ lazy val mapperCdiTests = projectMatrix
   .jvmPlatform(scalaVersions = Seq(scalaV), settings = Seq(run / fork := true))
   .jsPlatform(scalaVersions = Seq(scalaV), settings = Seq(scalaJSUseMainModuleInitializer := true))
 
+// The Property Policy's bridge (phase J5b; 11.6, PP 11.2): AccessControl on a policy session. The policy
+// (scala-ee-property-policy 1.0.0-SNAPSHOT, a module of scala-ee-property) from the local Ivy repository, published from
+// Property's 6307966 with the owner's OK (2026-12-06).
+lazy val mapperPolicy = projectMatrix
+  .in(file("mapper-policy"))
+  .withId("scalaEeJsonMapperPolicy")
+  .dependsOn(mapper)
+  .settings(
+    name                := "scala-ee-json-mapper-policy",
+    libraryDependencies += "com.anjunar" %% "scala-ee-property-policy" % propertyV
+  )
+  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jsPlatform(scalaVersions = Seq(scalaV))
+
+// The bridge's conformance program (21.3, 11.6, A-J11): a model with the application's kinds of rules, a policy, callers;
+// golden logs in mapper-policy-tests/golden/. Not published.
+lazy val mapperPolicyTests = projectMatrix
+  .in(file("mapper-policy-tests"))
+  .withId("scalaEeJsonMapperPolicyTests")
+  .dependsOn(mapperPolicy)
+  .enablePlugins(ScalaEeReflectionPlugin)
+  .settings(
+    name                := "scala-ee-json-mapper-policy-tests",
+    publish / skip      := true,
+    reflectionInclude   := Seq("com.anjunar.scalaee.json.mapper.policy.tests.model.**"),
+    Compile / mainClass := Some("com.anjunar.scalaee.json.mapper.policy.tests.Main")
+  )
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = Seq(run / fork := true))
+  .jsPlatform(scalaVersions = Seq(scalaV), settings = Seq(scalaJSUseMainModuleInitializer := true))
+
 // The budgets of 18.2 on HotSpot (B-J1, B-J3, B-J6): write against json-mapper 1.2.0, allocation per property, preload.
 // JVM only, not published.
 lazy val mapperBench = project
@@ -243,11 +273,12 @@ lazy val mapperBench = project
 lazy val conformanceCheck  = taskKey[Unit]("21.3: the JSON layer's conformance program on the JVM, on Node.js (fastLinkJS, fullLinkJS) and as a native image, compared with json-tests/golden/.")
 lazy val mapperConformanceCheck = taskKey[Unit]("21.2, 21.3: the mapper's conformance program (J2 on) on the JVM, on Node.js (fastLinkJS, fullLinkJS) and as a native image, compared with mapper-tests/golden/.")
 lazy val cdiConformanceCheck = taskKey[Unit]("16.3, 21.3, A-J9: the CDI modules' conformance program on the JVM, on Node.js (fastLinkJS, fullLinkJS) and as a native image, compared with mapper-cdi-tests/golden/.")
+lazy val policyConformanceCheck = taskKey[Unit]("11.6, 21.3, A-J11: the policy bridge's conformance program on the JVM, on Node.js (fastLinkJS, fullLinkJS) and as a native image, compared with mapper-policy-tests/golden/.")
 lazy val forbiddenApiCheck = taskKey[Unit]("21.3, 4.1, 4.2: the JSON layer's class files, sources and dependencies.")
 
 lazy val root = project
   .in(file("."))
-  .aggregate((json.projectRefs ++ jsonTests.projectRefs ++ mapper.projectRefs ++ mapperValidation.projectRefs ++ mapperTime.projectRefs ++ mapperTests.projectRefs ++ mapperCdi.projectRefs ++ mapperValidationCdi.projectRefs ++ mapperCdiTests.projectRefs :+ (mapperBench: ProjectReference))*)
+  .aggregate((json.projectRefs ++ jsonTests.projectRefs ++ mapper.projectRefs ++ mapperValidation.projectRefs ++ mapperTime.projectRefs ++ mapperTests.projectRefs ++ mapperCdi.projectRefs ++ mapperValidationCdi.projectRefs ++ mapperCdiTests.projectRefs ++ mapperPolicy.projectRefs ++ mapperPolicyTests.projectRefs :+ (mapperBench: ProjectReference))*)
   .settings(
     name           := "scala-ee-json-mapper-root",
     publish / skip := true,
@@ -302,6 +333,24 @@ lazy val root = project
         (ThisBuild / baseDirectory).value / "target" / "j5" / "conformance",
         streams.value.log,
         "CDI conformance check (docs/ARCHITECTURE.md 16.3, 21.3, A-J9): one program, its log per scenario compared with the golden files"
+      )
+    },
+    policyConformanceCheck := Def.uncached {
+      val conv    = fileConverter.value
+      val jvmCp   = (mapperPolicyTests.jvm(scalaV) / Runtime / fullClasspath).value.map(e => conv.toPath(e.data).toFile)
+      val _       = (mapperPolicyTests.js(scalaV) / Compile / fastLinkJS).value
+      val fastDir = (mapperPolicyTests.js(scalaV) / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
+      val _       = (mapperPolicyTests.js(scalaV) / Compile / fullLinkJS).value
+      val fullDir = (mapperPolicyTests.js(scalaV) / Compile / fullLinkJS / scalaJSLinkerOutputDirectory).value
+      Conformance.run(
+        jvmCp,
+        "com.anjunar.scalaee.json.mapper.policy.tests.Main",
+        Seq("js-fastLinkJS" -> fastDir / "main.js", "js-fullLinkJS" -> fullDir / "main.js"),
+        sys.env.get("SCALA_EE_SKIP_NATIVE_IMAGE").isEmpty,
+        (ThisBuild / baseDirectory).value / "mapper-policy-tests" / "golden",
+        (ThisBuild / baseDirectory).value / "target" / "j5b" / "conformance",
+        streams.value.log,
+        "Policy bridge conformance check (docs/ARCHITECTURE.md 11.6, 21.3, A-J11): one program, its log per scenario compared with the golden files"
       )
     },
     forbiddenApiCheck := Def.uncached {
@@ -394,6 +443,23 @@ lazy val root = project
           restricted = Seq(("com/anjunar/", apis, "only the siblings' public API (4.2)"))
         )
       }
+      // The bridge (J5b; 4.2, 11.6): the policy's and the mapper's public API only.
+      val ________ = (mapperPolicy.jvm(scalaV) / Compile / compile).value
+      ForbiddenApiScan.run(
+        (mapperPolicy.jvm(scalaV) / Compile / classDirectory).value,
+        (ThisBuild / baseDirectory).value / "target" / "j5b" / "forbidden-api-scan-policy.txt",
+        log,
+        subject = "the policy bridge's class files (JVM row)",
+        own = "com/anjunar/scalaee/json/mapper/policy/",
+        exempt = Set("com/anjunar/"),
+        extra = Seq(
+          "com/anjunar/scalaee/reflection/internal/"      -> "Reflection's internals",
+          "com/anjunar/scalaee/property/internal/"        -> "Property's internals",
+          "com/anjunar/scalaee/property/policy/internal/" -> "the policy's internals",
+          "com/anjunar/scalaee/json/mapper/internal/"     -> "the mapper's internals"
+        ),
+        restricted = Seq(("com/anjunar/", Seq("com/anjunar/scalaee/reflection/", "com/anjunar/scalaee/property/", "com/anjunar/scalaee/json/"), "only the siblings' public API (4.2)"))
+      )
       SourceScan.run(
         Seq((ThisBuild / baseDirectory).value / "json" / "src" / "main"),
         (json.jvm(scalaV) / Compile / dependencyClasspath).value.map(e => fc.toPath(e.data).toFile),

@@ -1,0 +1,11 @@
+anonymous: loads [u1/nickName]
+  {"id":"u1","role":"member","profile":{}}
+ann: no load
+  {"id":"u1","nickName":"ann","email":"ann@example.org","role":"member","profile":{"motto":"motto of ann","city":"city of ann"}}
+bob: loads [u1/motto, u1/nickName]
+  {"id":"u1","nickName":"ann","role":"member","profile":{"motto":"motto of ann"}}
+cid: loads [u1/motto, u1/nickName]
+  {"id":"u1","role":"member","profile":{"motto":"motto of ann"}}
+administrator: loads [u1/nickName]
+  {"id":"u1","email":"ann@example.org","role":"member","profile":{}}
+without prepare, bob: FactNotLoaded sharing for User.nickName

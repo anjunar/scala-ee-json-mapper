@@ -1,0 +1,94 @@
+com.anjunar.scalaee.json.JsonSuite:
+  + parse and render a document 0.052s
+  + white space is dropped, document order is kept 0.002s
+  + a syntax error carries line, column and offset 0.021s
+  + small and large objects answer get with the last occurrence 0.008s
+  + large objects find every field, whatever the hashes 0.013s
+  + objects are equal whatever the order of their fields, with agreeing hashes 0.007s
+  + numbers are equal by decimal value 0.002s
+  + Num refuses what is not a number in RFC 8259's grammar 0.003s
+  + isValidLexeme agrees with the reader on random strings 0.131s
+  + the writer refuses lone surrogates and negative indents 0.004s
+  + renderTo appends 0.001s
+  + limits are checked when they are built 0.002s
+  + the reader throws nothing but JsonSyntaxException on mutated documents 0.161s
+passed: total 1, failed 0, errors 0, passed 1, cached 0
+com.anjunar.scalaee.json.js.JsJsonSuite:
+  + fromJs after JSON.parse equals the shared reader for documents without integer-like keys 0.005s
+  + an integer beyond 2^53 arrives in exponent form, a safe one as digits 0.001s
+  + JSON.parse puts integer-like keys first; the shared reader keeps the document's order 0.001s
+  + values with no JSON form are refused with their place 0.000s
+  + fromJs applies the depth limit 0.001s
+  + toJs gives what JSON.stringify writes as the shared writer does 0.001s
+  + toJs makes __proto__ an own property, as JSON.parse does 0.000s
+  + toJs refuses a number beyond the range of a JavaScript number 0.000s
+com.anjunar.scalaee.json.JsonSuite:
+  + parse and render a document 0.002s
+  + white space is dropped, document order is kept 0.000s
+  + a syntax error carries line, column and offset 0.000s
+  + small and large objects answer get with the last occurrence 0.001s
+  + large objects find every field, whatever the hashes 0.004s
+  + objects are equal whatever the order of their fields, with agreeing hashes 0.002s
+  + numbers are equal by decimal value 0.000s
+  + Num refuses what is not a number in RFC 8259's grammar 0.000s
+com.anjunar.scalaee.json.mapper.MapperSuite:
+  + a mapper names its access control 0.007s
+  + JsonMapper.permitAll writes 0.081s
+  + 8.3: the type key first, then the identity, then own members before inherited ones 0.012s
+  + 6.7: the type key only at polymorphic positions 0.014s
+  + 6.7: @JsonTypeName is the type name 0.0s
+  + 6.4: forms of the logical types 0.01s
+  + 6.4: a UUID is read in its canonical form only, hexadecimal digits of ASCII in either case 0.001s
+  + 6.4: Long as a string on request 0.004s
+  + 6.4: NaN is the problem not-finite, at its path 0.003s
+  + 7.2 rule 3: a path that ends at a property selects everything below it 0.008s
+  + 7.2 rule 4: a path through a collection selects in every element 0.002s
+  + 7.2 rule 6: identity and @JsonAlways belong to every object 0.002s
+  + 7.2 rule 7: narrow adds a subtype's selections 0.006s
+  + 7.3: views are values 0.001s
+  + 7.3: View.at gives the selection below a path 0.001s
+  + 8.2: inclusion modes 0.002s
+  + 8.5: a cycle through identified objects becomes a reference 0.001s
+  + 8.5: a cycle through embedded objects is the problem cycle 0.001s
+  + 11: the access control hides what it does not permit 0.008s
+  + 6.3: naming strategies 0.002s
+  + 6.10: startup errors are BindingExceptions 0.016s
+  + 6.10: preload builds what is reachable 0.003s
+  + 13.1: schema required and direction 0.003s
+  + 13.1: a recursive class refers to the root 0.001s
+  + 14.3: the JSON form of problems 0.0s
+passed: total 1, failed 0, errors 0, passed 1, cached 0
+  + isValidLexeme agrees with the reader on random strings 0.150s
+  + the writer refuses lone surrogates and negative indents 0.000s
+  + renderTo appends 0.000s
+  + limits are checked when they are built 0.000s
+com.anjunar.scalaee.json.mapper.MapperSuite:
+  + a mapper names its access control 0.001s
+  + JsonMapper.permitAll writes 0.013s
+  + 8.3: the type key first, then the identity, then own members before inherited ones 0.004s
+  + 6.7: the type key only at polymorphic positions 0.005s
+  + 6.7: @JsonTypeName is the type name 0.000s
+  + 6.4: forms of the logical types 0.003s
+  + 6.4: a UUID is read in its canonical form only, hexadecimal digits of ASCII in either case 0.000s
+  + 6.4: Long as a string on request 0.001s
+  + 6.4: NaN is the problem not-finite, at its path 0.001s
+  + 7.2 rule 3: a path that ends at a property selects everything below it 0.002s
+  + 7.2 rule 4: a path through a collection selects in every element 0.000s
+  + 7.2 rule 6: identity and @JsonAlways belong to every object 0.001s
+  + 7.2 rule 7: narrow adds a subtype's selections 0.002s
+  + 7.3: views are values 0.000s
+  + 7.3: View.at gives the selection below a path 0.000s
+  + 8.2: inclusion modes 0.001s
+  + 8.5: a cycle through identified objects becomes a reference 0.001s
+  + 8.5: a cycle through embedded objects is the problem cycle 0.001s
+  + 11: the access control hides what it does not permit 0.003s
+  + 6.3: naming strategies 0.001s
+  + 6.10: startup errors are BindingExceptions 0.004s
+  + 6.10: preload builds what is reachable 0.002s
+  + 13.1: schema required and direction 0.001s
+  + 13.1: a recursive class refers to the root 0.000s
+  + 14.3: the JSON form of problems 0.000s
+passed: total 1, failed 0, errors 0, passed 1, cached 0
+  + the reader throws nothing but JsonSyntaxException on mutated documents 0.312s
+passed: total 2, failed 0, errors 0, passed 2, cached 0
+passed: total 5, failed 0, errors 0, passed 5, cached 0

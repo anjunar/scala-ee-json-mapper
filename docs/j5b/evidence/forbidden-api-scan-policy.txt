@@ -1,0 +1,8 @@
+Forbidden-API scan (docs/ARCHITECTURE.md 21.3, 4.2) of the policy bridge's class files (JVM row)
+exempt for these class files: com/anjunar/
+forbidden in addition: com/anjunar/scalaee/reflection/internal/, com/anjunar/scalaee/property/internal/, com/anjunar/scalaee/property/policy/internal/, com/anjunar/scalaee/json/mapper/internal/
+forbidden: com/anjunar/ except com/anjunar/scalaee/reflection/, com/anjunar/scalaee/property/, com/anjunar/scalaee/json/
+directory: classes; 3 class files, 187 references checked, 10 invokedynamic constants
+  package com/anjunar/scalaee/json/mapper/policy: 3 class files
+packages referenced outside the own package: com/anjunar/scalaee/json/mapper, com/anjunar/scalaee/json/mapper/spi, com/anjunar/scalaee/property/path, com/anjunar/scalaee/property/policy, com/anjunar/scalaee/property/resolution, com/anjunar/scalaee/reflection, java/io, java/lang, java/lang/invoke, java/util, scala, scala/collection, scala/collection/immutable, scala/collection/mutable, scala/concurrent, scala/runtime, scala/runtime/function
+result: PASS (0 violations)
