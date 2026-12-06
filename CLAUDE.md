@@ -7,7 +7,7 @@ classes described by Scala EE Reflection to JSON, reads documents into existing 
 properties, validates with Scala EE Validation and asks an access-control SPI (the Property Policy) per property. It
 runs on the JVM, in a GraalVM native image and on Scala.js.
 
-State (2026-12-06): architecture draft 0.10. J0, the proof of concept, is done (`docs/j0/report.md`, code in `j0/`,
+State (2026-12-06): architecture draft 0.11. J0, the proof of concept, is done (`docs/j0/report.md`, code in `j0/`,
 throwaway, its own build). J1, `scala-ee-json`, J2, the mapper's bindings, views, `write` and schemas, J3, `read`,
 `prepare`, `apply`, the resolver's rounds and `Patch`, J4, validation per object (`mapper-validation/`) and the
 `java.time` codecs (`mapper-time/`), and J5a, the CDI modules (`mapper-cdi/`, `mapper-validation-cdi/`), are
@@ -15,8 +15,8 @@ implemented and verified (`docs/j1/report.md` to `docs/j5/report.md`); B-J2 is m
 Q-J3: the Property Policy's architecture on paper is written (`scala-ee-property/docs/policy/ARCHITECTURE.md`, with his
 `ManagedProperty`, 11.3 rows 11 to 13; its four shaping questions decided, reviewed in its draft 0.4);
 section 11 is revised against it (11.6 answers its XR-PP1); next the policy is built, then J5b, the bridge. Open
-owner questions: Q-J1, Q-J2 (20.3), Q-J14, Q-J17 and Q-J18 (11.6), the validator's bundle cost (F-J3 of the J0 report), the SPI descriptors'
-3.9 kB gzip (F-J5-2). Decided by the owner: Q-J3, the order above; Q-J4, the client uses `JsonMapper.permitAll` and links
+owner questions: Q-J1, Q-J2 (20.3), Q-J14, the validator's bundle cost (F-J3 of the J0 report), the SPI descriptors'
+3.9 kB gzip (F-J5-2). Decided by the owner: Q-J3, the order above; Q-J17, a nested object changes only under a writable holder, and Q-J18, write-only properties are written without comparison, in J5b (11.6); Q-J4, the client uses `JsonMapper.permitAll` and links
 no policy, which gets no such mode (11.4); mapper annotations on private members stay unsupported, public members only
 (F-J2-4, 6.10); a set has no order, a set holder keeps its order (Q-J15, 9.5); one object per class and identity in a
 call, places that contradict each other are `identity-conflict` (Q-J16, 9.4 rule 9); every object a document writes
