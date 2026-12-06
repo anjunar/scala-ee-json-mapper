@@ -21,3 +21,16 @@
   each other through properties written after construction (a cycle through constructor parameters is `cycle`).
 * `scala-ee-json` (phase J3): `Json.Obj.distinctNames`, known without a search for objects the reader built while it
   rejected duplicate keys and for `JsJson.fromJs`.
+* `scala-ee-json-mapper` (phase J4, `docs/j4/report.md`): validation of every object a document writes into or
+  creates, each by a call of its own, also beside other problems of the document. The SPI `ObjectValidator` with
+  `SchemaFact` and `ConstraintFacts`, `MemberNames`, `ValidationScope`; `validator` and `memberNames` on `JsonMapper`
+  and its builder; `MergeOptions.groups` and `scope` (`withGroups`, `withScope`). `Problem` has `template`,
+  `constraint` and `source`, which its JSON form writes for a violation. Schemas for `Create` and `Update` carry what
+  the constraints say (lengths, sizes, bounds, patterns, formats, `const`, `required`).
+* `scala-ee-json-mapper-validation` (phase J4): Scala EE Validation plugged into the mapper. `validation(factory)` and
+  `propertyNames` on the mapper's builder, `forMapper(builder)` on Validation's builder, `NoCascade`,
+  `problem.violation`, `unwrapperFor`. A cascading factory gives the same problems: only a call's own violations count.
+* `scala-ee-json-mapper-time` (phase J4): `javaTime()` registers codecs for `Instant`, `OffsetDateTime`,
+  `ZonedDateTime`, `LocalDateTime`, `LocalDate`, `LocalTime`, `OffsetTime`, `Duration`, `Period`, `YearMonth`, `Year`
+  and `MonthDay`, as ISO 8601 strings with schema formats and patterns; on Scala.js through `scala-java-time`. A
+  `LocalDateTime` and a `LocalTime` keep their seconds, which `json-mapper` 1.2.0 cut off.

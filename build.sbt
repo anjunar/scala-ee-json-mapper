@@ -107,13 +107,44 @@ lazy val mapper = projectMatrix
   .jvmPlatform(scalaVersions = Seq(scalaV), settings = testSettings)
   .jsPlatform(scalaVersions = Seq(scalaV), settings = testSettings)
 
+// Validation per object on Scala EE Validation (phase J4; 4.1, 10, 13.1): the non-cascading policy, JSON names for
+// violation paths, violations as problems, constraints in schemas. Validation 1.0.0-SNAPSHOT, core and -property, from
+// the local Ivy repository until the family is on Maven Central (published there with the owner's OK, 2026-12-06).
+lazy val validationV = "1.0.0-SNAPSHOT"
+
+lazy val mapperValidation = projectMatrix
+  .in(file("mapper-validation"))
+  .withId("scalaEeJsonMapperValidation")
+  .dependsOn(mapper)
+  .settings(
+    name := "scala-ee-json-mapper-validation",
+    libraryDependencies ++= Seq(
+      "com.anjunar" %% "scala-ee-validation"          % validationV,
+      "com.anjunar" %% "scala-ee-validation-property" % validationV
+    )
+  )
+  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jsPlatform(scalaVersions = Seq(scalaV))
+
+// Codecs for java.time (phase J4; 4.1, 6.4): ISO 8601 strings, as Validation's -time holds the temporal constraints. On
+// Scala.js through scala-java-time, without the time-zone database, which an application adds when it needs zones.
+lazy val scalaJavaTime = "io.github.cquiroz" %% "scala-java-time" % "2.6.0"
+
+lazy val mapperTime = projectMatrix
+  .in(file("mapper-time"))
+  .withId("scalaEeJsonMapperTime")
+  .dependsOn(mapper)
+  .settings(name := "scala-ee-json-mapper-time")
+  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jsPlatform(scalaVersions = Seq(scalaV), settings = Seq(libraryDependencies += scalaJavaTime))
+
 // The mapper's conformance program (21.3): models described by Reflection's plugin, as an application's are; scenarios
 // for bindings, forms, views, write, access, schemas and every startup error of 6.10; golden logs in
 // mapper-tests/golden/. Not published.
 lazy val mapperTests = projectMatrix
   .in(file("mapper-tests"))
   .withId("scalaEeJsonMapperTests")
-  .dependsOn(mapper)
+  .dependsOn(mapper, mapperValidation, mapperTime)
   .enablePlugins(ScalaEeReflectionPlugin)
   .settings(
     name                := "scala-ee-json-mapper-tests",
@@ -122,7 +153,14 @@ lazy val mapperTests = projectMatrix
     Compile / mainClass := Some("com.anjunar.scalaee.json.mapper.conformance.Main")
   )
   .jvmPlatform(scalaVersions = Seq(scalaV), settings = testSettings ++ Seq(run / fork := true))
-  .jsPlatform(scalaVersions = Seq(scalaV), settings = testSettings ++ Seq(scalaJSUseMainModuleInitializer := true))
+  .jsPlatform(
+    scalaVersions = Seq(scalaV),
+    settings = testSettings ++ Seq(
+      scalaJSUseMainModuleInitializer := true,
+      // The zones of the time scenarios (Europe/Berlin), which scala-java-time leaves to the application.
+      libraryDependencies += "io.github.cquiroz" %% "scala-java-time-tzdb" % "2.6.0"
+    )
+  )
 
 // The budgets of 18.2 on HotSpot (B-J1, B-J3, B-J6): write against json-mapper 1.2.0, allocation per property, preload.
 // JVM only, not published.
@@ -149,7 +187,7 @@ lazy val forbiddenApiCheck = taskKey[Unit]("21.3, 4.1, 4.2: the JSON layer's cla
 
 lazy val root = project
   .in(file("."))
-  .aggregate((json.projectRefs ++ jsonTests.projectRefs ++ mapper.projectRefs ++ mapperTests.projectRefs :+ (mapperBench: ProjectReference))*)
+  .aggregate((json.projectRefs ++ jsonTests.projectRefs ++ mapper.projectRefs ++ mapperValidation.projectRefs ++ mapperTime.projectRefs ++ mapperTests.projectRefs :+ (mapperBench: ProjectReference))*)
   .settings(
     name           := "scala-ee-json-mapper-root",
     publish / skip := true,
@@ -219,6 +257,34 @@ lazy val root = project
         ),
         restricted = Seq(("com/anjunar/", Seq("com/anjunar/scalaee/reflection/", "com/anjunar/scalaee/property/"), "only the siblings' public API (4.2)")),
         allowed = batchApi
+      )
+      // The modules of J4 (4.1, 4.2): Validation's public API besides the mapper's and its siblings'; nothing else.
+      val ____ = (mapperValidation.jvm(scalaV) / Compile / compile).value
+      ForbiddenApiScan.run(
+        (mapperValidation.jvm(scalaV) / Compile / classDirectory).value,
+        (ThisBuild / baseDirectory).value / "target" / "j4" / "forbidden-api-scan-validation.txt",
+        log,
+        subject = "the validation module's class files (JVM row)",
+        own = "com/anjunar/scalaee/json/mapper/validation/",
+        exempt = Set("com/anjunar/"),
+        extra = Seq(
+          "com/anjunar/scalaee/reflection/internal/" -> "Reflection's internals",
+          "com/anjunar/scalaee/property/internal/"   -> "Property's internals",
+          "com/anjunar/scalaee/validation/internal/" -> "Validation's internals",
+          "com/anjunar/scalaee/json/mapper/internal/" -> "the mapper's internals"
+        ),
+        restricted = Seq(("com/anjunar/", Seq("com/anjunar/scalaee/reflection/", "com/anjunar/scalaee/property/", "com/anjunar/scalaee/validation/", "com/anjunar/scalaee/json/"), "only the siblings' public API (4.2)"))
+      )
+      val _____ = (mapperTime.jvm(scalaV) / Compile / compile).value
+      ForbiddenApiScan.run(
+        (mapperTime.jvm(scalaV) / Compile / classDirectory).value,
+        (ThisBuild / baseDirectory).value / "target" / "j4" / "forbidden-api-scan-time.txt",
+        log,
+        subject = "the time module's class files (JVM row)",
+        own = "com/anjunar/scalaee/json/mapper/time/",
+        exempt = Set("com/anjunar/"),
+        extra = Seq("com/anjunar/scalaee/json/mapper/internal/" -> "the mapper's internals"),
+        restricted = Seq(("com/anjunar/", Seq("com/anjunar/scalaee/json/", "com/anjunar/scalaee/reflection/"), "only the mapper's public API (4.2)"))
       )
       SourceScan.run(
         Seq((ThisBuild / baseDirectory).value / "json" / "src" / "main"),

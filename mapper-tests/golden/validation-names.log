@@ -1,0 +1,13 @@
+the factory's own calls name what the client sends (10.4): e_mail @NotBlank
+snake case, group Strict: /strict_only constraint @Min
+the default group: /code constraint @Size; /sku constraint @Pattern; /word constraint @Pattern; /ref constraint @UUID; /codes/0 constraint @Size; /scores/Ab constraint @Pattern; /scores/Ab constraint @Min; /cap constraint @GreaterThan
+as JSON (14.3):
+  {"path":["code"],"code":"constraint","message":"size must be between 2 and 5","template":"{scalaee.validation.Size.message}","constraint":"com.anjunar.scalaee.validation.constraints.Size","parameters":{"max":5,"min":2}}
+  {"path":["sku"],"code":"constraint","message":"must match \"[A-Z]{2}[0-9]+\"","template":"{scalaee.validation.Pattern.message}","constraint":"com.anjunar.scalaee.validation.constraints.Pattern","parameters":{"flags":"[]","regexp":"[A-Z]{2}[0-9]+"}}
+  {"path":["word"],"code":"constraint","message":"must match \"[a-z]+\"","template":"{scalaee.validation.Pattern.message}","constraint":"com.anjunar.scalaee.validation.constraints.Pattern","parameters":{"flags":"[CASE_INSENSITIVE]","regexp":"[a-z]+"}}
+  {"path":["ref"],"code":"constraint","message":"must be a valid UUID","template":"{scalaee.validation.UUID.message}","constraint":"com.anjunar.scalaee.validation.constraints.UUID","parameters":{"allowEmpty":false,"allowNil":true,"letterCase":"LOWER_CASE","variant":"[0, 1, 2]","version":"[1, 2, 3, 4, 5]"}}
+  {"path":["codes",0],"code":"constraint","message":"size must be between 0 and 3","template":"{scalaee.validation.Size.message}","constraint":"com.anjunar.scalaee.validation.constraints.Size","parameters":{"max":3,"min":0}}
+  {"path":["scores","Ab"],"code":"constraint","message":"must match \"[a-z]+\"","template":"{scalaee.validation.Pattern.message}","constraint":"com.anjunar.scalaee.validation.constraints.Pattern","parameters":{"flags":"[]","regexp":"[a-z]+"}}
+  {"path":["scores","Ab"],"code":"constraint","message":"must be greater than or equal to 0","template":"{scalaee.validation.Min.message}","constraint":"com.anjunar.scalaee.validation.constraints.Min","parameters":{"value":0}}
+  {"path":["cap"],"code":"constraint","message":"must be greater than level","template":"{scalaee.validation.GreaterThan.message}","constraint":"com.anjunar.scalaee.validation.constraints.GreaterThan","parameters":{"orEqual":false,"property":"level","propertyValue":1}}
+ok   the violation is held typed

@@ -192,11 +192,15 @@ private[mapper] final class BindingImpl(
   /** Output order (8.3): the identity, then the rest in Reflection's order. */
   val ordered: Array[BoundPropertyImpl] = (bound.filter(_.isIdentity) ++ bound.filterNot(_.isIdentity)).toArray
   private val byName                    = bound.iterator.map(p => p.name -> p).toMap
+  private val byMember                  = bound.iterator.map(p => p.memberName -> p).toMap
 
   def identity: Option[BoundProperty]                 = Option(identityImpl)
   def properties: Seq[BoundProperty]                  = bound
   def property(name: String): Option[BoundProperty]   = byName.get(name)
   def propertyImpl(name: String): BoundPropertyImpl | Null = byName.getOrElse(name, null)
+
+  /** The bound property of the member `member`, or `null`. */
+  def ofMember(member: String): BoundPropertyImpl | Null = byMember.getOrElse(member, null)
 
   /** Whether the class belongs to a hierarchy of described classes: it has a described base class or described subtypes
     * (6.7, the option that writes the type key everywhere).

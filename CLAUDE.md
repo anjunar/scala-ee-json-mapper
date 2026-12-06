@@ -7,14 +7,16 @@ classes described by Scala EE Reflection to JSON, reads documents into existing 
 properties, validates with Scala EE Validation and asks an access-control SPI (the Property Policy) per property. It
 runs on the JVM, in a GraalVM native image and on Scala.js.
 
-State (2026-12-06): architecture draft 0.6. J0, the proof of concept, is done (`docs/j0/report.md`, code in `j0/`,
-throwaway, its own build). J1, `scala-ee-json`, J2, the mapper's bindings, views, `write` and schemas, and J3, `read`,
-`prepare`, `apply`, the resolver's rounds and `Patch`, are implemented and verified (`docs/j1/report.md`,
-`docs/j2/report.md`, `docs/j3/report.md`); B-J2 is met. Next: J4 (validation per object, `-time`). Open owner
-questions: Q-J1 to Q-J3 (20.3), Q-J14, the validator's bundle cost (F-J3 of the J0 report). Decided by the owner:
-mapper annotations on private members stay unsupported, public members only (F-J2-4, 6.10); a set has no order, a set
-holder keeps its order (Q-J15, 9.5); one object per class and identity in a call, places that contradict each other are
-`identity-conflict` (Q-J16, 9.4 rule 9).
+State (2026-12-06): architecture draft 0.7. J0, the proof of concept, is done (`docs/j0/report.md`, code in `j0/`,
+throwaway, its own build). J1, `scala-ee-json`, J2, the mapper's bindings, views, `write` and schemas, J3, `read`,
+`prepare`, `apply`, the resolver's rounds and `Patch`, and J4, validation per object (`mapper-validation/`) and the
+`java.time` codecs (`mapper-time/`), are implemented and verified (`docs/j1/report.md` to `docs/j4/report.md`); B-J2 is
+met. Next: J5 (the CDI module, the policy's bridge; needs the Property Policy). Open owner questions: Q-J1 to Q-J3
+(20.3), Q-J14, the validator's bundle cost (F-J3 of the J0 report). Decided by the owner: mapper annotations on private
+members stay unsupported, public members only (F-J2-4, 6.10); a set has no order, a set holder keeps its order (Q-J15,
+9.5); one object per class and identity in a call, places that contradict each other are `identity-conflict` (Q-J16,
+9.4 rule 9); every object a document writes into or creates is validated by a call of its own, without cascading
+(Q-J11, 10.1).
 
 Everything starts from `docs/ARCHITECTURE.md`. Cite its sections, records (ADR-Jnn), questions (Q-Jn), assumptions
 (A-Jn), risks (R-Jn), budgets (B-Jn), requests (XR-Jn to siblings, RR-Jn to Reflection) and evidence (E-Jn) by id.
@@ -23,14 +25,18 @@ Everything starts from `docs/ARCHITECTURE.md`. Cite its sections, records (ADR-J
 
 * `scala-ee-json` depends on the Scala library only. The mapper uses only public API of its siblings; no
   `java.lang.reflect`, no `jakarta.`, no `javax.`, no JPA (4.2). `forbiddenApiCheck` checks the JSON layer and the
-  mapper's class files.
+  class files of the mapper, `mapper-validation` and `mapper-time`. The core never names a type of Validation (4.1):
+  what Validation gives goes through `ObjectValidator`, and the validation module adapts it.
+* The validation module and the conformance program build against Validation 1.0.0-SNAPSHOT (core and `-property`) in
+  `~/.ivy2/local`, published from Validation's master with the owner's consent; refreshing it needs him again.
 * No `lazy val` in library code, the mapper included (the scan forbids `LazyVals`); what is found on first use goes into
   a `ConcurrentHashMap`. The tree is immutable and shared between threads.
 * The mapper may reference `com/anjunar/scalaee/property/internal/Context`'s batch entry points only, which the inlined
   `Property.batch` expands to (`allowed` in `build.sbt`); nothing else of Property's `internal`.
 * Phase 1 (`Reader`) is the hot path of B-J2: no identity hashing of the objects it creates or reads, no per-object
   maps, constructor arguments by position from the binding's precomputed `ctorParams`. The places of an identity are
-  kept by class and identity value (Q-J16), never by object. Measure with
+  kept by class and identity value (Q-J16), never by object. A call with a validator may index the existing objects it
+  validates by identity (10.1); a call without one must not pay for it. Measure with
   `sbt "mapperBench/runMain com.anjunar.scalaee.json.mapper.bench.ReadBench"` after changing it.
 * The mapper's models for tests live in `mapper-tests/…/conformance/model/` (described through `reflectionInclude`);
   classes that must fail at startup in `model/bad/`. Run sbt only from PowerShell, never through `powershell.exe` from

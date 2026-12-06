@@ -1,0 +1,24 @@
+finding 1: a change below a property without @Valid
+  one call on the root with a change tree: no violation
+  calls per object: /customer/name constraint @NotBlank
+ok   finding 1: the calls per object report it
+finding 2: an element merged in place is validated before the write
+  one call on the root with a change tree: no violation
+  calls per object: /lines/0/quantity constraint @Min
+ok   finding 2: the calls per object see the value the document writes
+finding 2, second half: an existing object newly referenced under @Valid is validated whole
+  one call on the root with a change tree: buyer.e_mail @NotBlank
+  calls per object: no problem; plan /buyer scalar: None -> Some(<Customer 2>)
+ok   finding 2b: stored data does not block the update
+finding 3: the change tree has no case for an element merged in place; the calls per object give each its position
+  calls per object: /lines/0/quantity constraint @Min; /lines/1/quantity constraint @Min
+ok   finding 3: both elements at their document positions
+the same documents with a cascading factory (10.3): a violation the cascade finds in another object is dropped
+  {'customer':{'id':1,'name':''}}: /customer/name constraint @NotBlank
+ok     the same problems as with NoCascade
+  {'lines':[{'id':100,'quantity':0}]}: /lines/0/quantity constraint @Min
+ok     the same problems as with NoCascade
+  {'buyer':{'id':2}}: no problem
+ok     the same problems as with NoCascade
+  {'lines':[{'id':100,'quantity':0},{'id':101,'quantity':-1}]}: /lines/0/quantity constraint @Min; /lines/1/quantity constraint @Min
+ok     the same problems as with NoCascade

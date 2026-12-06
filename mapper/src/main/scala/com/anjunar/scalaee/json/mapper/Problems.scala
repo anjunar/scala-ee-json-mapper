@@ -4,28 +4,72 @@ import com.anjunar.scalaee.json.{Json, JsonSyntaxException}
 
 /** One thing a document or a value does wrong (docs/ARCHITECTURE.md 14.1). `path` is a document position: JSON names,
   * array indices and a map's keys in their string form, from the root. `code` is stable (14.2).
+  *
+  * A problem with the code `constraint` (10) also has the violation's message `template` and the name of its
+  * `constraint`, which its JSON form adds (14.3), and the value it was made from as `source`: Validation's violation,
+  * which `scala-ee-json-mapper-validation` hands out typed (`problem.violation`). The core does not depend on
+  * Validation (4.1).
   */
-final class Problem(val path: Vector[Any], val code: String, val message: String, val parameters: Map[String, Any] = Map.empty):
+final class Problem(
+    val path: Vector[Any],
+    val code: String,
+    val message: String,
+    val parameters: Map[String, Any] = Map.empty,
+    val template: String | Null = null,
+    val constraint: String | Null = null,
+    val source: AnyRef | Null = null
+):
   def pathText: String = if path.isEmpty then "/" else path.mkString("/", "/", "")
 
-  /** The JSON form of 14.3 (without a violation, which J4 adds). */
+  /** The same problem at `prefix ++ path`: a validated object's position in front of its violation's path (10.4). */
+  def under(prefix: Vector[Any]): Problem =
+    if prefix.isEmpty then this else new Problem(prefix ++ path, code, message, parameters, template, constraint, source)
+
+  /** The JSON form of 14.3: `path`, `code`, `message`, for a violation `template` and `constraint`, then `parameters`
+    * by name. A parameter that is no JSON scalar is written as text (Val. 7.3).
+    */
   def toJson: Json =
     val params = parameters.toVector.sortBy(_._1).map((k, v) => k -> Problem.value(v))
-    Json.Obj(
-      "path"       -> Json.Arr(path.map(Problem.value)),
-      "code"       -> Json.Str(code),
-      "message"    -> Json.Str(message),
-      "parameters" -> new Json.Obj(params)
+    val head = Vector(
+      "path"    -> Json.Arr(path.map(Problem.value)),
+      "code"    -> Json.Str(code),
+      "message" -> Json.Str(message)
     )
+    val violation =
+      if template == null && constraint == null then Vector.empty
+      else Vector("template" -> Json.Str(String.valueOf(template)), "constraint" -> Json.Str(String.valueOf(constraint)))
+    new Json.Obj((head ++ violation) :+ ("parameters" -> new Json.Obj(params)))
   override def toString: String = s"$pathText $code: $message"
 
 object Problem:
-  private def value(v: Any): Json = v match
-    case i: Int     => Json.Num(i)
-    case l: Long    => Json.Num(l)
-    case b: Boolean => if b then Json.True else Json.False
-    case j: Json    => j
-    case other      => Json.Str(String.valueOf(other))
+  /** A value as JSON: numbers, booleans, strings, `null` and trees as they are, an `Option`'s content, anything else as
+    * text that is the same on every platform: a sequence or an array as its elements, a class as its name.
+    */
+  private[mapper] def value(v: Any): Json = v match
+    case null                    => Json.Null
+    case s: String               => Json.Str(s)
+    case i: Int                  => Json.Num(i)
+    case l: Long                 => Json.Num(l)
+    case s: Short                => Json.Num(s.toInt)
+    case b: Byte                 => Json.Num(b.toInt)
+    case b: Boolean              => if b then Json.True else Json.False
+    case d: Double if !d.isNaN && !d.isInfinite => Json.Num(d)
+    case f: Float if !f.isNaN && !f.isInfinite  => Json.Num(f)
+    case b: BigInt               => Json.Num(b)
+    case b: BigDecimal           => Json.Num(b)
+    case b: java.math.BigDecimal => Json.Num(BigDecimal(b))
+    case b: java.math.BigInteger => Json.Num(BigInt(b))
+    case j: Json                 => j
+    case Some(x)                 => value(x)
+    case None                    => Json.Null
+    case c: Class[?]             => Json.Str(c.getName)
+    case a: Array[?]             => Json.Str(a.iterator.map(text).mkString("[", ", ", "]"))
+    case it: Iterable[?]         => Json.Str(it.iterator.map(text).mkString("[", ", ", "]"))
+    case other                   => Json.Str(String.valueOf(other))
+
+  private def text(v: Any): String = value(v) match
+    case Json.Str(s) => s
+    case j           => j.render
 
 /** The problems of one call, in document order (14.1). */
 final class Problems(val all: Vector[Problem]):

@@ -4,8 +4,8 @@ import scala.collection.immutable.{ArraySeq, VectorMap}
 import scala.collection.mutable.ArrayBuffer
 
 import com.anjunar.scalaee.json.{Json, Numbers}
-import com.anjunar.scalaee.json.mapper.{Inclusion, InputRules, Note, PlannedChange, PreparedChange, Problem, Problems}
-import com.anjunar.scalaee.json.mapper.spi.{AccessControl, EntityResolver, ObjectAccess, ObjectState, ReferenceRequest, Resolution, Unwrapper}
+import com.anjunar.scalaee.json.mapper.{Inclusion, InputRules, Note, PlannedChange, PreparedChange, Problem, Problems, ValidationScope}
+import com.anjunar.scalaee.json.mapper.spi.{AccessControl, EntityResolver, ObjectAccess, ObjectState, ObjectValidator, ReferenceRequest, Resolution, Unwrapper}
 import com.anjunar.scalaee.reflection.{Arguments, ClassKind, ObjectDescriptor}
 
 /** What one call of phase 1 is configured with. */
@@ -16,7 +16,10 @@ private[mapper] final class ReadConfig(
     val access: AccessControl,
     val resolver: EntityResolver,
     val rules: InputRules,
-    val show: Any => String
+    val show: Any => String,
+    val validator: ObjectValidator | Null,
+    val groups: Seq[Class[?]],
+    val scope: ValidationScope
 )
 
 // The decoded document (docs/ARCHITECTURE.md 9.1): what phase 1 knows before the resolver has answered and before the
@@ -39,6 +42,8 @@ private[mapper] final class DNew(val binding: BindingImpl, at: Array[AnyRef], va
   var done                 = false
   var building             = false // while its constructor arguments are realized
   var placed               = false
+  var failed               = false // it cannot be built: a problem in what it takes, or in its construction
+  var skip                 = false // built, but not validated: a problem at one of its own keys (10.1)
 
   def path: Vector[Any] = Vector.from(ArraySeq.unsafeWrapArray(at))
 
@@ -50,6 +55,14 @@ private[mapper] final class DNew(val binding: BindingImpl, at: Array[AnyRef], va
       i += 1
     -1
 private[mapper] object DFailed extends D
+
+/** An existing object the document writes into, for its validation (10.1): its first position, its planned writes by
+  * member name, and whether it is validated whole (a root the caller declared new) or skipped (a problem at one of its
+  * own keys).
+  */
+private[mapper] final class Subject(val obj: AnyRef, val path: Vector[Any], val all: Boolean):
+  val changes = ArrayBuffer.empty[(String, Any)]
+  var skip    = false
 
 /** The places of one class and identity in a document (9.4, Q-J16): one object in a call. `d` is that object once a
   * place is decoded into it, `bound` the places decoded into it, whose names a later place does not decode again, and
@@ -95,6 +108,12 @@ private[mapper] final class Reader(config: ReadConfig):
   private var places: java.util.HashMap[(BindingImpl, Any), Places] | Null = null
   private val waiting = ArrayBuffer.empty[DNew] // new objects with an identity: `required` once every place is decoded
   private var cyclic  = false
+  // Validation per object (10.1), only with a validator: the objects the document writes into (`Subject`) or creates
+  // (`DNew`) in the order phase 1 meets them; existing ones once each, found by identity, which only a validating call
+  // pays for.
+  private val validating = config.validator != null
+  private val subjects   = if validating then ArrayBuffer.empty[AnyRef] else null
+  private val byObject   = if validating then new java.util.IdentityHashMap[AnyRef, Subject]() else null
 
   // The document position of what is decoded: a stack, materialized only for a problem, a note, an object's path or a
   // request, so that decoding a property allocates no path.
@@ -131,6 +150,23 @@ private[mapper] final class Reader(config: ReadConfig):
     if strict then problems += new Problem(here(), code, message)
     else notes += new Note(here(), code, message)
 
+  /** A problem since `from` at a key of the object being decoded: at the depth `depth`, which the key's own path has. */
+  private def direct(from: Int, depth: Int): Boolean =
+    var i = from
+    while i < problems.size do
+      if problems(i).path.size == depth then return true
+      i += 1
+    false
+
+  private def subjectOf(o: AnyRef, path: Vector[Any], all: Boolean): Subject =
+    val s = byObject.nn.get(o)
+    if s != null then s
+    else
+      val n = new Subject(o, path, all)
+      byObject.nn.put(o, n)
+      subjects.nn += n
+      n
+
   private def unwrap(o: AnyRef): AnyRef =
     val u = config.unwrapper
     if u == null then o else u.unwrap(o)
@@ -148,8 +184,9 @@ private[mapper] final class Reader(config: ReadConfig):
   def mergeRoot(json: Json, target: AnyRef, form: Form.Obj, node: ViewNode, state: ObjectState): Unit =
     json match
       case o: Json.Obj =>
-        val t = unwrap(target)
-        val b = form.bindingFor(t)
+        val p0 = problems.size
+        val t  = unwrap(target)
+        val b  = form.bindingFor(t)
         if b == null then
           problem("not-described", s"${t.getClass.getName} is not described by Scala EE Reflection, or not a class this position admits", Map("class" -> t.getClass.getName))
         else if b.immutableValue then
@@ -176,6 +213,8 @@ private[mapper] final class Reader(config: ReadConfig):
             ps.d = new DExisting(t)
             ps.bound = o :: Nil
           mergeInto(t, b, o, node.forClass(b.descriptor), config.access.root(t, b.model, state), state == ObjectState.New, Nil)
+          // The root's identity or type key at fault: the document is not about this object, which is not validated.
+          if validating && direct(p0, 1) then subjectOf(t, Vector.empty, state == ObjectState.New).skip = true
       case other => problem("type-mismatch", s"expected an object, found ${Form.found(other)}")
 
   /** Creating the root from the document (6.6). A root object is not resolved (9.4, rule 2): it takes the document's
@@ -280,12 +319,14 @@ private[mapper] final class Reader(config: ReadConfig):
     */
   private def mergeInto(o: AnyRef, b: BindingImpl, json: Json.Obj, node: ViewNode, acc: ObjectAccess, isNew: Boolean, skip: List[Json.Obj]): Unit =
     val ownerPath = here()
+    val subject   = if validating then subjectOf(o, ownerPath, isNew) else null
     val fields    = json.fields
     val distinct  = json.distinctNames
     var i         = 0
     while i < fields.size do
       val (key, jv) = fields(i)
       if key != typeKey && (distinct || isLast(fields, i)) && !givenBy(skip, key) then
+        val p0 = problems.size
         push(key)
         val p = b.propertyImpl(key)
         // Refinement 2: what the caller may not read does not exist for the caller.
@@ -301,6 +342,7 @@ private[mapper] final class Reader(config: ReadConfig):
             val before = p.current(o)
             candidates += new Candidate(o, ownerPath, p, before, decodeProperty(jv, p, before, below, acc, o, isNew))
           else refused(o, p, jv, below, acc, reason)
+        if subject != null && direct(p0, depth) then subject.skip = true
         pop()
       i += 1
 
@@ -653,6 +695,7 @@ private[mapper] final class Reader(config: ReadConfig):
       ps.d = n
       ps.bound = o :: ps.bound
     if b.descriptor.kind == ClassKind.Object then return n
+    if validating then subjects.nn += n
     newFields(n, o, b, node.forClass(b.descriptor), a, base, Nil)
     if base == null then
       if ps == null then required(n) else waiting += n
@@ -667,6 +710,7 @@ private[mapper] final class Reader(config: ReadConfig):
     while i < fields.size do
       val (key, jv) = fields(i)
       if key != typeKey && (distinct || isLast(fields, i)) && !givenBy(skip, key) then
+        val p0 = problems.size
         push(key)
         val bp = b.propertyImpl(key)
         if bp == null || !a.mayRead(bp.logical) then
@@ -686,6 +730,7 @@ private[mapper] final class Reader(config: ReadConfig):
               case NotInput    => ignored(rules.notAccepted, "not-accepted", s"${bp.name} is not bound for input")
               case ReadOnly    => ignored(rules.readOnly, "read-only", s"${bp.name} is read-only")
               case _           => ignored(rules.denied, "denied", s"${bp.name} may not be written")
+        if validating && direct(p0, depth) then n.skip = true
         pop()
       i += 1
 
@@ -699,6 +744,7 @@ private[mapper] final class Reader(config: ReadConfig):
       if bp == null || n.indexOf(bp) < 0 then
         val name = if bp == null then b.ctorParams(required(j)).name else bp.name
         problemAt(name, "required", s"${b.typeName} needs $name (6.6)")
+        n.failed = true
       j += 1
 
   /** Why a property of an object being created may not be taken from the document, or 0 (6.6, 9.2). */
@@ -748,17 +794,24 @@ private[mapper] final class Reader(config: ReadConfig):
       k += 1
     clearPath()
 
+  /** The value of `d`, or [[Failed]] if a part of it cannot be realized: a decode that failed, an answer that failed, a
+    * new object that cannot be built. Without a validator this happens only within a call that already failed.
+    */
   private def realize(d: D): Any = d match
     case v: DValue    => v.v
     case e: DExisting => e.obj
     case p: DPending  => realize(p.answer)
-    case s: DSome     => Some(realize(s.inner))
+    case s: DSome =>
+      val x = realize(s.inner)
+      if isFailed(x) then Failed else Some(x)
     case s: DSeq =>
       val n   = s.elements.length
       val out = new Array[Any](n)
       var i   = 0
       while i < n do
-        out(i) = realize(s.elements(i))
+        val x = realize(s.elements(i))
+        if isFailed(x) then return Failed
+        out(i) = x
         i += 1
       s.build(Vector.from(ArraySeq.unsafeWrapArray(out)))
     case m: DMap =>
@@ -767,21 +820,26 @@ private[mapper] final class Reader(config: ReadConfig):
       b.sizeHint(n)
       var i = 0
       while i < n do
-        b += m.keys(i) -> realize(m.values(i))
+        val x = realize(m.values(i))
+        if isFailed(x) then return Failed
+        b += m.keys(i) -> x
         i += 1
       m.build(b.result())
     case n: DNew => construct(n)
-    case DFailed => throw IllegalStateException("a failed decode was realized")
+    case DFailed => Failed
 
   /** Constructs a new object (6.6): constructor parameters from the document, else their defaults, else `None` or
     * empty; then the rest, written into the new object directly. A rebuilt value equal to its base is the base. The
     * rest is realized once the object exists, so that a cycle through it closes on the object; a cycle through a
-    * constructor parameter cannot be constructed: the problem `cycle` (Q-J16).
+    * constructor parameter cannot be constructed: the problem `cycle` (Q-J16). [[Failed]] if the object cannot be built.
     */
-  private def construct(n: DNew): AnyRef | Null =
+  private def construct(n: DNew): Any =
+    if n.failed then return Failed
     if n.done then
-      if n.building then cycle(n)
-      return n.built
+      if n.building then
+        cycle(n)
+        return Failed
+      return if n.built == null then Failed else n.built
     n.done = true
     val b = n.binding
     if b.descriptor.kind == ClassKind.Object then
@@ -800,11 +858,13 @@ private[mapper] final class Reader(config: ReadConfig):
     val values = new Array[Any](k)
     n.building = true
     var i = 0
-    while i < k do
-      if passed(i) then values(i) = realize(n.fields(i)._2)
+    while i < k && !n.failed do
+      if passed(i) then
+        values(i) = realize(n.fields(i)._2)
+        if isFailed(values(i)) then n.failed = true
       i += 1
     n.building = false
-    if cyclic then return null
+    if n.failed then return Failed
     // By position: a parameter without a value takes its default (Reflection 7.3).
     val args = new Array[Any](params.length)
     j = 0
@@ -825,16 +885,19 @@ private[mapper] final class Reader(config: ReadConfig):
           problem("construction-failed", String.valueOf(e.getMessage))
           clearPath()
           null
-    if obj != null then
-      n.built = obj
-      i = 0
-      while i < k && !cyclic do
-        if !passed(i) then
-          val v = realize(n.fields(i)._2)
-          if !cyclic then n.fields(i)._1.write(obj, v)
-        i += 1
-      if cyclic then return null
-      if n.base != null && obj == n.base then n.built = n.base
+    if obj == null then
+      n.failed = true
+      return Failed
+    n.built = obj
+    i = 0
+    while i < k && !n.failed do
+      if !passed(i) then
+        val v = realize(n.fields(i)._2)
+        if isFailed(v) then n.failed = true
+        else n.fields(i)._1.write(obj, v)
+      i += 1
+    if n.failed then return Failed
+    if n.base != null && obj == n.base then n.built = n.base
     n.built
 
   private def cycle(n: DNew): Unit =
@@ -845,33 +908,44 @@ private[mapper] final class Reader(config: ReadConfig):
       clearPath()
 
   /** The plan (9.2, 9.7): per candidate the value the document asks for; equal to the current one, it asks for nothing.
-    * Then what was created and nothing places (9.3).
+    * Then the validation of every object written into or created (10.1), and what was created and nothing places (9.3).
+    *
+    * With a validator the plan is made also when phase 1 found problems, from what could be realized, so that the
+    * objects whose own keys decoded are validated and their violations reported with the other problems; nothing of it
+    * is returned. Without one a call that failed stops here.
     */
   def finish[T](root: () => T): PreparedChange[T] =
-    if failed then return result(null.asInstanceOf[T], Vector.empty, Vector.empty)
+    val validator = config.validator
+    if failed && validator == null then return result(null.asInstanceOf[T], Vector.empty, Vector.empty)
     val target = root()
-    if !failed then place(newRoot)
+    place(newRoot)
     val plan = Vector.newBuilder[PlannedChange]
     var i    = 0
-    while i < candidates.size && !failed do
+    while i < candidates.size && (validating || !failed) do
       val c       = candidates(i)
       val decoded = realize(c.decoded)
-      var old: Set[Any] | Null = null
-      // A set holder keeps the elements it keeps in place and appends new ones (Prop. 7.5): the plan says what it will hold.
-      val after =
-        if c.property.kind != SetK || failed then decoded
-        else
-          val was = c.before.asInstanceOf[Vector[Any]]
-          val now = decoded.asInstanceOf[Vector[Any]]
-          val in  = now.toSet
-          old = was.toSet
-          was.filter(in.contains) ++ now.filterNot(old.nn.contains)
-      if !failed && !c.property.same(c.before, after) then
-        plan += new PlannedChange(c.owner, c.ownerPath, c.property, c.before, after, config.show)
-        c.decoded match
-          case s: DSeq if old != null => placeElements(s, old)
-          case d                      => place(d)
+      if isFailed(decoded) then
+        // One of the object's own keys asks for a value that does not exist: the object is not validated.
+        if validating then byObject.nn.get(c.owner).skip = true
+      else
+        var old: Set[Any] | Null = null
+        // A set holder keeps the elements it keeps in place and appends new ones (Prop. 7.5): the plan says what it will hold.
+        val after =
+          if c.property.kind != SetK then decoded
+          else
+            val was = c.before.asInstanceOf[Vector[Any]]
+            val now = decoded.asInstanceOf[Vector[Any]]
+            val in  = now.toSet
+            old = was.toSet
+            was.filter(in.contains) ++ now.filterNot(old.nn.contains)
+        if !c.property.same(c.before, after) then
+          plan += new PlannedChange(c.owner, c.ownerPath, c.property, c.before, after, config.show)
+          if validating then byObject.nn.get(c.owner).changes += c.property.memberName -> after
+          c.decoded match
+            case s: DSeq if old != null => placeElements(s, old)
+            case d                      => place(d)
       i += 1
+    if validator != null then validateAll(validator)
     if failed then return result(null.asInstanceOf[T], Vector.empty, Vector.empty)
     val kept = Vector.newBuilder[AnyRef]
     for n <- created if n.built != null do
@@ -879,13 +953,46 @@ private[mapper] final class Reader(config: ReadConfig):
       else notes += new Note(n.path, "not-placed", s"created and not placed: ${config.show(n.built)}")
     result(target, plan.result(), kept.result())
 
+  /** The calls of 10.1, in the order phase 1 met the objects; each call's problems at the object's position (10.4). An
+    * existing object with planned writes, or one the caller declared new, gets `validateChanges`; an object phase 1
+    * created and the plan places gets `validate`, and a rebuilt value `validateChanges` with what the document gives
+    * it. An object with a problem at one of its own keys is not validated: its constraints would judge a state the
+    * document does not describe.
+    */
+  private def validateAll(v: ObjectValidator): Unit =
+    val groups = config.groups
+    var i      = 0
+    while i < subjects.nn.size do
+      subjects.nn(i) match
+        case s: Subject =>
+          if !s.skip && (s.all || s.changes.nonEmpty) then
+            val scope = if s.all then ValidationScope.All else config.scope
+            report(s.path, v.validateChanges(s.obj, VectorMap.from(s.changes), scope, groups))
+        case n: DNew =>
+          if n.placed && !n.failed && !n.skip && n.built != null then
+            val obj = n.built.nn
+            if n.base == null then report(n.path, v.validate(obj, groups))
+            else
+              val gives = VectorMap.newBuilder[String, Any]
+              var k     = 0
+              while k < n.fields.size do
+                gives += n.fields(k)._1.memberName -> realize(n.fields(k)._2)
+                k += 1
+              report(n.path, v.validateChanges(obj, gives.result(), config.scope, groups))
+        case _ => ()
+      i += 1
+
+  private def report(at: Vector[Any], found: Seq[Problem]): Unit =
+    val it = found.iterator
+    while it.hasNext do problems += it.next().under(at)
+
   /** Marks the objects created in `d` that its value holds, as `realize` built it (9.3): a set keeps the first of equal
     * elements, a map the last value of a key, and a rebuilt value equal to its base is the base. Walks the decoded
     * document, not the objects, so that nothing is hashed by identity.
     */
   private def place(d: D): Unit = d match
     case n: DNew =>
-      if !n.placed && n.built != null && !(n.base != null && (n.built eq n.base)) then
+      if !n.placed && !n.failed && n.built != null && !(n.base != null && (n.built eq n.base)) then
         n.placed = true
         var i = 0
         while i < n.fields.size do
@@ -910,14 +1017,16 @@ private[mapper] final class Reader(config: ReadConfig):
       if seen == null then place(e)
       else
         val v = realize(e)
-        if seen.nn.add(v) && (old == null || !old.nn.contains(v)) then place(e)
+        if !isFailed(v) && seen.nn.add(v) && (old == null || !old.nn.contains(v)) then place(e)
       i += 1
 
   private def result[T](target: T, changes: Vector[PlannedChange], made: Vector[AnyRef]): PreparedChange[T] =
     new PreparedChange[T](target, new Problems(problems.toVector), notes.toVector, changes, made, rounds, requests)
 
-  /** The created root of `prepareNew`, after the rounds. */
-  def realizeRoot(d: D): Any = if failed then null else realize(d)
+  /** The created root of `prepareNew`, after the rounds; `null` if it cannot be built. */
+  def realizeRoot(d: D): Any =
+    val x = realize(d)
+    if isFailed(x) then null else x
 
 private[mapper] object Reader:
   final val NotSelected = 1
@@ -928,6 +1037,11 @@ private[mapper] object Reader:
 
   /** An identity of the wrong form. */
   object Bad
+
+  /** What `realize` gives for a value that cannot be realized. */
+  object Failed
+
+  def isFailed(x: Any): Boolean = x.asInstanceOf[AnyRef] eq Failed
 
   /** `null` or `""` for an identity: "no identity yet" (6.8, rule 4). */
   def noIdentity(j: Json): Boolean = j == Json.Null || j == Json.Str("")

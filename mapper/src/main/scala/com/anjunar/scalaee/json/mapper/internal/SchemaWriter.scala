@@ -4,17 +4,24 @@ import scala.collection.immutable.VectorBuilder
 
 import com.anjunar.scalaee.json.Json
 import com.anjunar.scalaee.json.mapper.SchemaFor
+import com.anjunar.scalaee.json.mapper.spi.{ConstraintFacts, ObjectValidator, SchemaFact}
 import com.anjunar.scalaee.reflection.Type
 
-/** JSON Schema, draft 2020-12, for the documents a binding and a view describe (docs/ARCHITECTURE.md 13.1). Without
-  * constraints: those come with Validation in J4.
+/** JSON Schema, draft 2020-12, for the documents a binding and a view describe (docs/ARCHITECTURE.md 13.1).
+  *
+  * With a validator, the schemas of input (`Create`, `Update`) carry the constraints of each property, as the
+  * validator's [[ConstraintFacts]] state them, turned into keywords by the JSON type of the schema they apply to:
+  * `Size` is `minLength`/`maxLength` for a string, `minItems`/`maxItems` for an array, `minProperties`/`maxProperties`
+  * for an object. Of an `Option` the value's schema is constrained, not `null`; a keyword the form already has is
+  * replaced by the stricter bound. `Create` also requires what the constraints require. `Output` describes what is
+  * written, which stored data that violates a constraint can be, and carries none.
   *
   * Every described class below the root is defined under `$defs`, once per selection (its applied type, its view node
   * and its required node), and referenced with `$ref`; a position that meets the root's own selection refers to `#`.
   * Names are the type names, with `_2`, `_3` for further selections of one class. Output is deterministic: properties
   * in the binding's order, candidates of a sealed hierarchy in declaration order and of an open one by type name.
   */
-private[mapper] final class SchemaWriter(bindings: Bindings, use: SchemaFor, typeKey: String, typeKeyEverywhere: Boolean):
+private[mapper] final class SchemaWriter(bindings: Bindings, use: SchemaFor, typeKey: String, typeKeyEverywhere: Boolean, validator: ObjectValidator | Null):
   import BoundPropertyImpl.*
 
   private final case class Key(tpe: Type, node: ViewNode, req: ViewNode)
@@ -66,10 +73,11 @@ private[mapper] final class SchemaWriter(bindings: Bindings, use: SchemaFor, typ
         val s     = propertySchema(p, below, rq)
         if p.inline then extra = s
         else
-          props += p.name -> s
+          val facts = if validator == null || use == SchemaFor.Output then ConstraintFacts.none else validator.constraints(b.descriptor, p.memberName)
+          props += p.name -> SchemaWriter.constrained(s, facts, "")
           val isRequired = use match
             case SchemaFor.Output => p.isIdentity || req.selects(p.memberName)
-            case SchemaFor.Create => b.requiredOnCreate.contains(p) || req.selects(p.memberName)
+            case SchemaFor.Create => b.requiredOnCreate.contains(p) || req.selects(p.memberName) || facts.required
             case SchemaFor.Update => false
           if isRequired then required += Json.Str(p.name)
     val r = required.result()
@@ -153,3 +161,64 @@ private[mapper] final class SchemaWriter(bindings: Bindings, use: SchemaFor, typ
         val body = objectSchema(b, at, viewNode, req)
         defs += name -> body
       Json.Obj("$ref" -> Json.Str("#/$defs/" + name))
+
+private[mapper] object SchemaWriter:
+  private val NullSchema: Json = Json.Obj("type" -> Json.Str("null"))
+
+  /** `schema` with the keywords of `facts` (13.1); `forced` is the JSON type to assume when not empty (a map's keys). */
+  def constrained(schema: Json, facts: ConstraintFacts | Null, forced: String): Json =
+    if facts == null || facts.value.isEmpty && facts.elements == null && facts.keys == null && facts.values == null then schema
+    else
+      schema match
+        case o: Json.Obj =>
+          o.get("anyOf") match
+            case Some(Json.Arr(alternatives)) if alternatives.size == 2 && alternatives(1) == NullSchema && o.fields.size == 1 =>
+              Json.Obj("anyOf" -> Json.Arr(Vector(constrained(alternatives(0), facts, forced), NullSchema)))
+            case _ =>
+              val tpe = if forced.nonEmpty then forced else o.get("type") match
+                case Some(Json.Str(t)) => t
+                case _                 => ""
+              var fields = o.fields
+              val it     = facts.value.iterator
+              while it.hasNext do fields = fact(fields, tpe, it.next())
+              if facts.elements != null then fields = nested(fields, "items", facts.elements.nn, "")
+              if facts.values != null then fields = nested(fields, "additionalProperties", facts.values.nn, "")
+              if facts.keys != null then
+                val current = fields.collectFirst { case ("propertyNames", s) => s }.getOrElse(Json.Obj.empty)
+                fields = put(fields, "propertyNames", constrained(current, facts.keys, "string"))
+              new Json.Obj(fields)
+        case other => other
+
+  private def nested(fields: Vector[(String, Json)], key: String, facts: ConstraintFacts, forced: String): Vector[(String, Json)] =
+    fields.map((k, v) => if k == key then k -> constrained(v, facts, forced) else k -> v)
+
+  private def fact(fields: Vector[(String, Json)], tpe: String, f: SchemaFact): Vector[(String, Json)] = f match
+    case SchemaFact.Size(min, max) =>
+      val (lo, hi) = tpe match
+        case "string" => ("minLength", "maxLength")
+        case "array"  => ("minItems", "maxItems")
+        case "object" => ("minProperties", "maxProperties")
+        case _        => ("", "")
+      var out = fields
+      if lo.nonEmpty && min > 0 then out = bound(out, lo, BigDecimal(min), lower = true)
+      if hi.nonEmpty && max != Int.MaxValue then out = bound(out, hi, BigDecimal(max), lower = false)
+      out
+    case SchemaFact.Minimum(v, exclusive) =>
+      if tpe == "integer" || tpe == "number" then bound(fields, if exclusive then "exclusiveMinimum" else "minimum", v, lower = true)
+      else fields
+    case SchemaFact.Maximum(v, exclusive) =>
+      if tpe == "integer" || tpe == "number" then bound(fields, if exclusive then "exclusiveMaximum" else "maximum", v, lower = false)
+      else fields
+    case SchemaFact.Pattern(regex) => if tpe == "string" then put(fields, "pattern", Json.Str(s"^(?:$regex)$$")) else fields
+    case SchemaFact.Format(name)   => if tpe == "string" then put(fields, "format", Json.Str(name)) else fields
+    case SchemaFact.Const(value)   => put(fields, "const", value)
+
+  /** The keyword `key` with the stricter of its current value and `v`: the larger for a lower bound. */
+  private def bound(fields: Vector[(String, Json)], key: String, v: BigDecimal, lower: Boolean): Vector[(String, Json)] =
+    val current = fields.collectFirst { case (`key`, n: Json.Num) => n.toBigDecimal }
+    val keep    = current.exists(c => if lower then c >= v else c <= v)
+    if keep then fields else put(fields, key, Json.Num(v))
+
+  private def put(fields: Vector[(String, Json)], key: String, value: Json): Vector[(String, Json)] =
+    val i = fields.indexWhere(_._1 == key)
+    if i < 0 then fields :+ (key -> value) else fields.updated(i, key -> value)

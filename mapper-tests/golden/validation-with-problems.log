@@ -1,0 +1,10 @@
+violations are reported with the other problems: every object whose own keys decoded is validated
+  a type mismatch in a line, an empty number: /lines/0/quantity type-mismatch; /number constraint @NotBlank
+an object with a problem at one of its own keys is not validated: its constraints would judge a state the document does not describe
+  an empty number, a number for note: /note type-mismatch
+  strict, an unknown key: /bogus unknown-property
+  lenient, the same: /number constraint @NotBlank; notes: /bogus unknown-property
+a new object that cannot be built is not validated, and nothing that holds it
+  a new line with a type mismatch: /lines/0/quantity type-mismatch
+  a value without a required property: /currency required
+ok   nothing is returned of a call with problems

@@ -40,6 +40,7 @@ object Main:
     InputScenarios.run()
     PilotScenarios.run()
     RandomGraphs.run()
+    ValidationScenarios.run()
 
   // -------------------------------------------------------------------------------------------------------------------
   // Helpers

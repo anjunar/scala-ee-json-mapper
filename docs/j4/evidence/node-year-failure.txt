@@ -1,0 +1,14 @@
+js-fastLinkJS: 42 scenarios (0 with per-platform golden files), 868 lines, 2 differences
+js-fastLinkJS: 1 lines contain FAIL (an expectation of the scenario was not met)
+js-fastLinkJS: time-codecs: differs from time-codecs.log
+    line 2: golden ok   read gives the same values | js-fastLinkJS FAIL exception com.anjunar.scalaee.json.mapper.JsonMappingException: [/year invalid-value: expected a year in ISO 8601 form, such as 2026]
+    line 3: golden a local date-time without seconds stays without: Some("2026-12-06T11:05") | js-fastLinkJS <none>
+    line 4: golden text that does not parse: | js-fastLinkJS <none>
+    line 5: golden   {"path":["day"],"code":"invalid-value","message":"expected a date in ISO 8601 form, such as 2026-12-06","parameters":{}} | js-fastLinkJS <none>
+    line 6: golden   {"path":["at"],"code":"invalid-value","message":"expected an instant in ISO 8601 form, a string such as 2026-12-06T10:15:30Z","parameters":{}} | js-fastLinkJS <none>
+    line 7: golden   {"path":["length"],"code":"invalid-value","message":"expected a duration in ISO 8601 form, such as PT1H30M","parameters":{}} | js-fastLinkJS <none>
+    line 8: golden   {"path":["zoned"],"code":"invalid-value","message":"expected a date-time with a zone in ISO 8601 form, such as 2026-12-06T11:15:30+01:00[Europe/Berlin]","parameters":{}} | js-fastLinkJS <none>
+    line 9: golden schema: {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"at":{"type":"string","format":"date-time"},"offset":{"type":"string","format":"date-time"},"zoned":{"type":"string"},"local":{"type":"string","pattern":"^-?[0-9]{4,}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]{1,9})?)?$"},"day":{"type":"string","format":"date"},"time":{"type":"string","pattern":"^[0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]{1,9})?)?$"},"offsetTime":{"type":"string","format":"time"},"length":{"type":"string","format":"duration"},"span":{"type":"string","format":"duration"},"month":{"type":"string","pattern":"^-?[0-9]{4,}-[0-9]{2}$"},"year":{"type":"string","pattern":"^-?[0-9]+$"},"birthday":{"type":"string","pattern":"^--[0-9]{2}-[0-9]{2}$"},"until":{"anyOf":[{"type":"string","format":"date"},{"type":"null"}]},"holidays":{"type":"array","items":{"type":"string","format":"date"}}}} | js-fastLinkJS <none>
+    line 10: golden without the codecs: BindingException: Event.at: no JSON form for Instant: not described by Reflection and no codec (6.4, 6.10) | js-fastLinkJS <none>
+js-fullLinkJS: 42 scenarios (0 with per-platform golden files), 868 lines, 2 differences
+js-fullLinkJS: 1 lines contain FAIL (an expectation of the scenario was not met)

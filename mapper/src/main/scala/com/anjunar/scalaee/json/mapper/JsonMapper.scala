@@ -4,14 +4,15 @@ import java.util.concurrent.ConcurrentHashMap
 
 import com.anjunar.scalaee.json.Json
 import com.anjunar.scalaee.json.mapper.internal.{BindingConfig, Bindings, Form, PatchCheck, ReadConfig, Reader, SchemaWriter, Show, ViewNode, WriteConfig, Writer}
-import com.anjunar.scalaee.json.mapper.spi.{AccessControl, EntityResolver, JsonCodec, NamingStrategy, Unwrapper}
+import com.anjunar.scalaee.json.mapper.spi.{AccessControl, EntityResolver, JsonCodec, NamingStrategy, ObjectValidator, Unwrapper}
 import com.anjunar.scalaee.property.path.{PathStep, PropertyPath}
 import com.anjunar.scalaee.property.resolution.PropertyResolver
 import com.anjunar.scalaee.reflection.{ClassDescriptor, Reflection, Type, TypeToken}
 
-/** The mapper (docs/ARCHITECTURE.md 15.1), phases J2 and J3: bindings, views, `write`, schemas without constraints,
-  * startup checks; `read`, `prepare` and `apply`, the resolver's rounds, the input rules, `Patch`. Immutable and
-  * thread-safe: built once and shared. Trees in, trees out; text is the JSON layer's.
+/** The mapper (docs/ARCHITECTURE.md 15.1), phases J2 to J4: bindings, views, `write`, schemas, startup checks; `read`,
+  * `prepare` and `apply`, the resolver's rounds, the input rules, `Patch`; validation per object through an
+  * `ObjectValidator` and constraints in schemas. Immutable and thread-safe: built once and shared. Trees in, trees out;
+  * text is the JSON layer's.
   *
   * Every call has a second form that takes Reflection's `Type` in place of the `TypeToken`, for glue that learns its
   * types at run time.
@@ -87,6 +88,12 @@ trait JsonMapper:
   /** The engine's resolver this mapper resolves models and paths with. */
   def properties: PropertyResolver
 
+  /** The validator phase 1 asks, if any (10). */
+  def validator: Option[ObjectValidator]
+
+  /** The JSON names of this mapper's bindings (6.3, 10.4). */
+  def memberNames: MemberNames
+
 object JsonMapper:
   def builder: Builder = new Builder
 
@@ -110,6 +117,10 @@ object JsonMapper:
     private var longString                          = false
     private var unwrap: Unwrapper | Null            = null
     private var include                             = Inclusion.All
+    private var validation: ObjectValidator | Null  = null
+    // The bindings of the mapper built last, for `memberNames`, which other threads read: a map of one entry, since
+    // the mapper has no volatile fields (forbiddenApiCheck).
+    private val built = new ConcurrentHashMap[Integer, Bindings](1, 1f, 1)
 
     /** Required: `AccessControl.permitAll` has to be written out (6.2, R-J6). */
     def access(a: AccessControl): Builder = { accessControl = a; this }
@@ -158,6 +169,21 @@ object JsonMapper:
     /** What output leaves out unless a call says otherwise (8.2, Q-J7). */
     def inclusion(i: Inclusion): Builder = { include = i; this }
 
+    /** Validates every object a document writes into or creates, and gives schemas their constraints (10, 13.1).
+      * `scala-ee-json-mapper-validation` plugs Scala EE Validation in through it (`validation(factory)`).
+      */
+    def validator(v: ObjectValidator): Builder = { validation = v; this }
+
+    /** The JSON names of the mapper this builder builds (10.4): they answer from the configuration the builder has
+      * when the mapper is built, so that a validator factory that uses them can be built first. Before that, and for a
+      * member that is not bound, a member's name is its own.
+      */
+    val memberNames: MemberNames = new MemberNames:
+      def name(owner: ClassDescriptor[?], member: String): String =
+        val b = built.get(0)
+        if b == null then member else Shared.jsonName(b, owner, member)
+      override def toString: String = "MemberNames(builder)"
+
     def build(): JsonMapper =
       if accessControl == null then
         throw IllegalStateException("a mapper names its access control; AccessControl.permitAll has to be written out (6.2)")
@@ -170,7 +196,9 @@ object JsonMapper:
         key,
         longString
       )
-      new Impl(new Shared(new Bindings(config), key, keyEverywhere, unwrap, include, rules), accessControl.nn, references)
+      val bindings = new Bindings(config)
+      built.put(0, bindings)
+      new Impl(new Shared(bindings, key, keyEverywhere, unwrap, include, rules, validation), accessControl.nn, references)
 
   /** What the mappers of one builder share, whatever their access control: bindings and compiled views. */
   private final class Shared(
@@ -179,10 +207,14 @@ object JsonMapper:
       val typeKeyEverywhere: Boolean,
       val unwrapper: Unwrapper | Null,
       val inclusion: Inclusion,
-      val rules: InputRules
+      val rules: InputRules,
+      val validator: ObjectValidator | Null
   ):
     private val views = new ConcurrentHashMap[View[?], ViewNode]()
     val show          = new Show(bindings)
+    val names: MemberNames = new MemberNames:
+      def name(owner: ClassDescriptor[?], member: String): String = Shared.jsonName(bindings, owner, member)
+      override def toString: String                               = "MemberNames"
 
     def compiled(view: View[?]): ViewNode =
       if view.isAll then ViewNode.All
@@ -196,13 +228,26 @@ object JsonMapper:
 
     def rootForm(tpe: Type): Form = bindings.form(tpe, s"the root ${tpe.show}")
 
+  private object Shared:
+    /** The JSON name of `owner`'s member in `bindings`, or the member's own name (10.4). */
+    def jsonName(bindings: Bindings, owner: ClassDescriptor[?], member: String): String =
+      try
+        val p = bindings.binding(Type.Class(owner.id)).ofMember(member)
+        if p == null then member else p.name
+      catch case _: BindingException => member
+
   private final class Impl(shared: Shared, val access: AccessControl, val resolver: EntityResolver) extends JsonMapper:
     import shared.*
 
-    def properties: PropertyResolver = bindings.resolver
+    def properties: PropertyResolver           = bindings.resolver
+    def validator: Option[ObjectValidator]     = Option(shared.validator)
+    def memberNames: MemberNames               = names
 
     private def reader(options: MergeOptions): Reader =
-      new Reader(new ReadConfig(typeKey, typeKeyEverywhere, unwrapper, access, resolver, options.rules.getOrElse(rules), show))
+      new Reader(
+        new ReadConfig(typeKey, typeKeyEverywhere, unwrapper, access, resolver, options.rules.getOrElse(rules), show,
+          shared.validator, options.groups, options.scope)
+      )
 
     private def node(view: View[?] | Null): ViewNode = if view == null then ViewNode.All else compiled(view)
 
@@ -291,7 +336,7 @@ object JsonMapper:
       val form = rootForm(tpe)
       val node = if view == null then ViewNode.All else compiled(view)
       val req  = if required == null then ViewNode.Nothing else compiled(required)
-      new SchemaWriter(bindings, use, typeKey, typeKeyEverywhere).root(form, node, req)
+      new SchemaWriter(bindings, use, typeKey, typeKeyEverywhere, shared.validator).root(form, node, req)
 
     def bindingOf[T](using t: TypeToken[T]): Binding[T] = bindings.binding(t.tpe).asInstanceOf[Binding[T]]
     def bindingOf(tpe: Type): Binding[?]                = bindings.binding(tpe)

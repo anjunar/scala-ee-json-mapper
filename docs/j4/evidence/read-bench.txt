@@ -1,0 +1,82 @@
+sbt "mapperBench/runMain com.anjunar.scalaee.json.mapper.bench.ReadBench" (B-J2, docs/ARCHITECTURE.md 18.2), 2026-12-06, Windows 11, Scala 3.9.0, after J4 (no validator on either side)
+
+== run 1, J4 tree
+java 25.0.4.1, Java HotSpot(TM) 64-Bit Server VM; page of 50 posts, 26610 chars
+created from the document, written again: the same true; holders: the same true
+merging the page's own document: 0 changes, 0 notes; the old mapper read 50 posts back, 100 objects with an id
+task                                                            us/op     bytes/op
+json-mapper 1.2.0, parse + deserialize into a new page           94,2       452849
+new, parse + prepareNew + apply, constructor vars                83,7       450432
+new, parse + prepareNew + apply, holders                         96,1       607440
+json-mapper 1.2.0, parse + deserialize into the page            106,0       441385
+new, parse + prepare + apply into the page, holders              86,4       441600
+new, prepare + apply into the page, tree given                   50,6       177344
+parse only, new JSON layer                                       33,7       264256
+parse only, json-mapper 1.2.0                                    32,0       266488
+B-J2: creating 0,89 times json-mapper 1.2.0's time (holders 1,02); merging into the page 0,82
+
+== runs 2 and 3, J4 tree
+task                                                            us/op     bytes/op
+json-mapper 1.2.0, parse + deserialize into a new page           96,2       488945
+new, parse + prepareNew + apply, constructor vars                85,9       450328
+new, parse + prepareNew + apply, holders                         98,4       607336
+json-mapper 1.2.0, parse + deserialize into the page            108,3       477481
+new, parse + prepare + apply into the page, holders              83,8       435056
+new, prepare + apply into the page, tree given                   50,6       170800
+parse only, new JSON layer                                       35,3       264256
+parse only, json-mapper 1.2.0                                    32,5       266488
+B-J2: creating 0,89 times json-mapper 1.2.0's time (holders 1,02); merging into the page 0,77
+task                                                            us/op     bytes/op
+json-mapper 1.2.0, parse + deserialize into a new page           97,4       488945
+new, parse + prepareNew + apply, constructor vars                82,0       450328
+new, parse + prepareNew + apply, holders                         92,9       607336
+json-mapper 1.2.0, parse + deserialize into the page            107,5       477481
+new, parse + prepare + apply into the page, holders              86,1       431816
+new, prepare + apply into the page, tree given                   48,5       167560
+parse only, new JSON layer                                       33,9       264256
+parse only, json-mapper 1.2.0                                    32,1       266488
+B-J2: creating 0,84 times json-mapper 1.2.0's time (holders 0,95); merging into the page 0,80
+
+== A/B on a loaded machine (both sides about twice as slow): the J3 commit 5809f98, exported with git archive, twice; then the J4 tree, twice
+-- J3 commit
+task                                                            us/op     bytes/op
+json-mapper 1.2.0, parse + deserialize into a new page          211,8       488945
+new, parse + prepareNew + apply, constructor vars               166,0       453504
+new, parse + prepareNew + apply, holders                        191,6       610512
+json-mapper 1.2.0, parse + deserialize into the page            221,9       477481
+new, parse + prepare + apply into the page, holders             172,0       444632
+new, prepare + apply into the page, tree given                   99,0       180376
+parse only, new JSON layer                                       69,2       264256
+parse only, json-mapper 1.2.0                                    68,4       266488
+B-J2: creating 0,78 times json-mapper 1.2.0's time (holders 0,90); merging into the page 0,78
+task                                                            us/op     bytes/op
+json-mapper 1.2.0, parse + deserialize into a new page          209,3       488945
+new, parse + prepareNew + apply, constructor vars               170,6       453504
+new, parse + prepareNew + apply, holders                        196,2       610512
+json-mapper 1.2.0, parse + deserialize into the page            217,2       477481
+new, parse + prepare + apply into the page, holders             171,2       435032
+new, prepare + apply into the page, tree given                   99,6       170776
+parse only, new JSON layer                                       69,4       264256
+parse only, json-mapper 1.2.0                                    65,2       266488
+B-J2: creating 0,81 times json-mapper 1.2.0's time (holders 0,94); merging into the page 0,79
+-- J4 tree
+task                                                            us/op     bytes/op
+json-mapper 1.2.0, parse + deserialize into a new page          205,8       488945
+new, parse + prepareNew + apply, constructor vars               177,7       450432
+new, parse + prepareNew + apply, holders                        193,9       607440
+json-mapper 1.2.0, parse + deserialize into the page            213,1       477481
+new, parse + prepare + apply into the page, holders             175,8       444760
+new, prepare + apply into the page, tree given                  101,3       180504
+parse only, new JSON layer                                       65,9       264256
+parse only, json-mapper 1.2.0                                    64,3       266488
+B-J2: creating 0,86 times json-mapper 1.2.0's time (holders 0,94); merging into the page 0,82
+task                                                            us/op     bytes/op
+json-mapper 1.2.0, parse + deserialize into a new page          224,5       488945
+new, parse + prepareNew + apply, constructor vars               180,3       450432
+new, parse + prepareNew + apply, holders                        198,1       607440
+json-mapper 1.2.0, parse + deserialize into the page            223,7       477481
+new, parse + prepare + apply into the page, holders             175,1       441560
+new, prepare + apply into the page, tree given                  100,0       177304
+parse only, new JSON layer                                       68,4       264256
+parse only, json-mapper 1.2.0                                    68,7       266488
+B-J2: creating 0,80 times json-mapper 1.2.0's time (holders 0,88); merging into the page 0,78

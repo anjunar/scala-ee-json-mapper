@@ -51,3 +51,10 @@ trait BoundProperty:
 
   /** The JSON form, as text: `String`, `Option[Long]`, `List[Tag]`, `enum Role`, a codec. */
   def form: String
+
+/** The JSON name of a bound member (6.3), as a mapper's bindings give it; the member's own name for one that is not
+  * bound or a class that cannot be bound. What Validation's `PropertyNameProvider` answers with, so that violation paths
+  * name what the client sent (10.4).
+  */
+trait MemberNames:
+  def name(owner: ClassDescriptor[?], member: String): String

@@ -73,12 +73,28 @@ object InputRules:
   /** Everything a rule refuses is a problem: for tools and tests. */
   val strict: InputRules = InputRules(true, true, true, true, true, true)
 
+/** Which constraints of an existing object the document writes into are validated (10.1, 10.5): those of the changed
+  * properties and every cross-property constraint that depends on one of them (`Affected`), or all (`All`). The same
+  * choice as Validation's `ChangeScope`, which the mapper's core does not depend on (4.1).
+  */
+enum ValidationScope:
+  case Affected, All
+
 /** The options of one `read`, `prepareNew`, `prepare` or `merge` (15.2). `rules`: the mapper's own when `None`.
   * `target`: whether the root given to `prepare` exists or was constructed by the caller for this call (9.3).
+  * `groups`: the validation groups, `Default` when empty; `scope`: for existing objects (10.5). Both matter only to a
+  * mapper with a validator.
   */
-final case class MergeOptions(rules: Option[InputRules] = None, target: spi.ObjectState = spi.ObjectState.Existing):
+final case class MergeOptions(
+    rules: Option[InputRules] = None,
+    target: spi.ObjectState = spi.ObjectState.Existing,
+    groups: Seq[Class[?]] = Nil,
+    scope: ValidationScope = ValidationScope.Affected
+):
   def withRules(r: InputRules): MergeOptions          = copy(rules = Some(r))
   def withTarget(s: spi.ObjectState): MergeOptions    = copy(target = s)
+  def withGroups(gs: Class[?]*): MergeOptions         = copy(groups = gs.toVector)
+  def withScope(s: ValidationScope): MergeOptions     = copy(scope = s)
 
 object MergeOptions:
   /** The mapper's rules, an existing target. */

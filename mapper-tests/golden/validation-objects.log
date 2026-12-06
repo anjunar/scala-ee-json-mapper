@@ -1,0 +1,23 @@
+a new root is validated whole (10.1)
+  Customer: /name constraint @NotBlank; /e_mail constraint @NotBlank
+a root the caller declared new: all its constraints, with the changes pending
+  {'name':'Bo'}: /e_mail constraint @NotBlank
+  {}: /name constraint @NotBlank; /e_mail constraint @NotBlank
+an existing object: the changed properties' constraints (Affected), or all (10.5)
+  stored data invalid, name changed: no problem; plan /name scalar: "Old" -> "Olga"
+  the same with ValidationScope.All: /e_mail constraint @NotBlank
+  a document that changes nothing is no write and no call: no problem
+groups (10.5): note's @Size is in the group Strict
+  Default: no problem
+  Strict: /note constraint @Size
+a cross-property constraint that depends on a changed property (Val. 5.9)
+  to > from, from changed to 5: /to constraint @GreaterThan
+a rebuilt value is validated with what the document gives it; elements of a holder at their positions
+  /tags/1 constraint @NotBlank; /tags/2 constraint @Size; /total/amount constraint @PositiveOrZero; /total/currency constraint @Size
+the size of a list holder, with new elements
+  four lines: /lines constraint @Size
+an object created and not placed is not validated (9.3)
+  lines may not be written: no problem; notes: /lines denied
+an object the document does not touch is not validated, whatever refers to it
+  a stored line with quantity 0, the number changed: no problem; plan /number scalar: "A-1" -> "A-2"
+ok   the change applies

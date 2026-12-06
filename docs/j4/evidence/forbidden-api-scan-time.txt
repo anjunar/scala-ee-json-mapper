@@ -1,0 +1,8 @@
+Forbidden-API scan (docs/ARCHITECTURE.md 21.3, 4.2) of the time module's class files (JVM row)
+exempt for these class files: com/anjunar/
+forbidden in addition: com/anjunar/scalaee/json/mapper/internal/
+forbidden: com/anjunar/ except com/anjunar/scalaee/json/, com/anjunar/scalaee/reflection/
+directory: classes; 5 class files, 245 references checked, 31 invokedynamic constants
+  package com/anjunar/scalaee/json/mapper/time: 5 class files
+packages referenced outside the own package: com/anjunar/scalaee/json, com/anjunar/scalaee/json/mapper, com/anjunar/scalaee/json/mapper/spi, com/anjunar/scalaee/reflection, java/io, java/lang, java/lang/invoke, java/time, java/time/format, java/time/temporal, scala, scala/collection/immutable, scala/runtime, scala/util
+result: PASS (0 violations)
