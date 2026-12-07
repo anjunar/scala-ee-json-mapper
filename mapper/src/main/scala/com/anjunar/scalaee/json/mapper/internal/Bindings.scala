@@ -199,6 +199,25 @@ private[mapper] final class BindingImpl(
   def property(name: String): Option[BoundProperty]   = byName.get(name)
   def propertyImpl(name: String): BoundPropertyImpl | Null = byName.getOrElse(name, null)
 
+  /** The inlined map that takes a document's unknown keys on input (6.9): the first one bound for input. A second inlined
+    * map of the class is written and not read.
+    */
+  val inlineInput: BoundPropertyImpl | Null = bound.find(p => p.inline && p.input).orNull
+
+  /** Whether input takes `p`: bound for input, and not an inlined map other than [[inlineInput]]. */
+  def takesInput(p: BoundPropertyImpl): Boolean = p.input && (!p.inline || (p eq inlineInput))
+
+  /** The document with the keys no property names gathered under the inlined map's own name (6.9), so that input
+    * treats them as that map's whole content; the document itself where the class inlines none or it has no such key.
+    */
+  def gatherInline(json: com.anjunar.scalaee.json.Json.Obj, typeKey: String, accessKey: String): com.anjunar.scalaee.json.Json.Obj =
+    val p = inlineInput
+    if p == null then json
+    else
+      val (entries, rest) = json.fields.partition((k, _) => k != typeKey && k != accessKey && !byName.contains(k))
+      if entries.isEmpty then json
+      else com.anjunar.scalaee.json.Json.Obj((rest :+ (p.name -> com.anjunar.scalaee.json.Json.Obj(entries*)))*)
+
   /** The bound property of the member `member`, or `null`. */
   def ofMember(member: String): BoundPropertyImpl | Null = byMember.getOrElse(member, null)
 
@@ -328,6 +347,11 @@ private[mapper] final class Bindings(val config: BindingConfig):
     val ids = props.filter(_.isIdentity)
     if ids.size > 1 then throw BindingException(s"${d.name}: two identities, ${ids.map(_.memberName).mkString(" and ")} (6.8)")
     val typeName = d.annotation[JsonTypeName].map(_.name).getOrElse(d.name)
+    val inlined = props.filter(_.inline)
+    if inlined.size > 1 && inlined.exists(_.input) then
+      throw BindingException(
+        s"${d.name}: ${inlined.map(_.memberName).mkString(" and ")} are inlined and input takes ${inlined.filter(_.input).map(_.memberName).mkString(" and ")}; a class inlines one map that input takes and no other, since their keys cannot be told apart (6.9)"
+      )
     new BindingImpl(d, model.asInstanceOf[PropertyModel[Any]], props, typeName)
 
   private def hasMapperAnnotation(p: LogicalProperty[Any]): Option[String] = markerOf(p.member)

@@ -7,6 +7,7 @@ an object identity: BindingException: ObjectId.at: an identity's JSON form must 
 an alias clash: BindingException: Clash: the type name "same" is used by ClashA and ClashB (6.7)
 @JsonInline on a list: BindingException: InlineList.xs: @JsonInline needs a map with String keys, not List[String] (6.9)
 @JsonInline on a map with Int keys: BindingException: InlineIntKeys.m: @JsonInline needs a map with String keys, not Map[Int, String] (6.9)
+two inlined maps that input takes: BindingException: TwoInlined: a and b are inlined and input takes a and b; a class inlines one map that input takes and no other, since their keys cannot be told apart (6.9)
 a polymorphic position without a concrete class: BindingException: Lonely: a position of this type has no concrete described class (6.7)
 @JsonAlways on a lazy val that is not opted in: BindingException: LazyNotOptedIn.cached carries @JsonAlways but is not bound: a lazy val is bound only with @JsonProperty (6.10)
 @JsonAlways on a member ignored both ways: BindingException: IgnoredBothWays.x carries @JsonAlways but is not bound: @JsonIgnore excludes it from output and input (6.10)

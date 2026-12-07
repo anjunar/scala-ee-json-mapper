@@ -63,3 +63,6 @@ final class Cat extends Animal:
   val lives = Property(9)
 final class Zoo:
   val animals = ListProperty[Animal]()
+
+/** Two inlined maps that input takes (6.9, J6): their keys cannot be told apart. */
+final class TwoInlined(@JsonInline var a: Map[String, String] = Map.empty, @JsonInline var b: Map[String, Int] = Map.empty)

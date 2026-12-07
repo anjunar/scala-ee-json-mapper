@@ -1,0 +1,22 @@
+baseline: {"id":"00000000-0000-0000-0000-000000000bb9","name":"Ada","email":"ada@example.org","role":"Guest","vip":false,"home":{"street":"","city":"Berlin","zip":null},"tags":[],"roles":[],"scores":{},"balance":{"amount":0.00,"currency":"EUR"},"ratio":0.1,"version":0}
+ok   the computed label is not tracked: input does not take it
+nothing changed: changed false, {"id":"00000000-0000-0000-0000-000000000bb9"}
+ok   nothing changed: the difference merges as the whole document
+a value: changed true, {"id":"00000000-0000-0000-0000-000000000bb9","name":"Ada L."}
+ok   a value: the difference merges as the whole document
+written back: changed false, {"id":"00000000-0000-0000-0000-000000000bb9"}
+ok   written back: the difference merges as the whole document
+an embedded object without identity, sent whole: changed true, {"id":"00000000-0000-0000-0000-000000000bb9","home":{"street":"","city":"London","zip":null}}
+ok   an embedded object without identity, sent whole: the difference merges as the whole document
+after reset: changed false, {"id":"00000000-0000-0000-0000-000000000bb9"}
+ok   after reset: the difference merges as the whole document
+two values: changed true, {"id":"00000000-0000-0000-0000-000000000bb9","vip":true,"version":4}
+ok   two values: the difference merges as the whole document
+always the version: changed false, {"id":"00000000-0000-0000-0000-000000000bb9","version":4}
+ok   always the version: the difference merges as the whole document
+always the version, and a value: changed true, {"id":"00000000-0000-0000-0000-000000000bb9","email":"ada@example.com","version":4}
+ok   always the version, and a value: the difference merges as the whole document
+plain members are tracked like holders: changed true, {"id":"00000000-0000-0000-0000-000000000bca","age":86,"nicknames":["amazing"]}
+ok   plain members are tracked like holders: the difference merges as the whole document
+a property the view does not select is not tracked: changed false, {"id":"00000000-0000-0000-0000-000000000bb9"}
+no model: IllegalArgumentException: tracking needs a model (12.2)

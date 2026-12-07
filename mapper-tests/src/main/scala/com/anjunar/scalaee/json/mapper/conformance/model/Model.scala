@@ -186,12 +186,15 @@ final class Board:
 /** An embedded (unidentified) node that can point back at itself: a cycle is the problem `cycle` (8.5). */
 final class Node(var name: String = "", var next: Option[Node] = None)
 
-/** Extra fields: an inlined map (6.9). */
+/** Extra fields: two inlined maps (6.9), written and not read, since input cannot tell their keys apart. */
 final class Labelled(
     var name: String = "",
-    @JsonInline var extra: Map[String, String] = Map.empty,
-    @JsonInline val more: MapProperty[String, Int] = MapProperty[String, Int]()
+    @JsonInline @JsonIgnore(output = false) var extra: Map[String, String] = Map.empty,
+    @JsonInline @JsonIgnore(output = false) val more: MapProperty[String, Int] = MapProperty[String, Int]()
 )
+
+/** One inlined map that input takes (6.9): a document's unknown keys are its entries. */
+final class Tagged(var name: String = "", @JsonInline var extra: Map[String, String] = Map.empty)
 
 /** Annotated binding mode (6.2, Q-J14): only `shown` and `ident` carry mapper annotations. */
 final class Legacy(

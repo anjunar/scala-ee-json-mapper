@@ -7,15 +7,15 @@ classes described by Scala EE Reflection to JSON, reads documents into existing 
 properties, validates with Scala EE Validation and asks an access-control SPI (the Property Policy) per property. It
 runs on the JVM, in a GraalVM native image and on Scala.js.
 
-State (2026-12-07): architecture draft 0.13 (Scala EE UI's XR-UI11 decided and built: `InputRules.unknownType`, 6.7, 9.2). J0, the proof of concept, is done (`docs/j0/report.md`, code in `j0/`,
+State (2026-12-07): architecture draft 0.14; J6 is done (`docs/j6/report.md`): `track`, the access field as an opt-in, input through an inlined map, the API frozen with `apiCheck`, the guide `docs/guide.md`. Draft 0.13 decided Scala EE UI's XR-UI11 (`InputRules.unknownType`, 6.7, 9.2). J0, the proof of concept, is done (`docs/j0/report.md`, code in `j0/`,
 throwaway, its own build). J1, `scala-ee-json`, J2, the mapper's bindings, views, `write` and schemas, J3, `read`,
 `prepare`, `apply`, the resolver's rounds and `Patch`, J4, validation per object (`mapper-validation/`) and the
 `java.time` codecs (`mapper-time/`), J5a, the CDI modules (`mapper-cdi/`, `mapper-validation-cdi/`), and J5b, the
 Property Policy's bridge (`mapper-policy/`, program `mapper-policy-tests/`) with write-only properties, the turn after
 each resolver round and `reach` in the core, are implemented and verified (`docs/j1/report.md` to `docs/j5/report.md`,
-`docs/j5b/report.md`); B-J2 is met. Next in the roadmap is J6, the client's change tracking and meta-model. Open
-owner questions: Q-J1, Q-J2 (20.3), Q-J14, the validator's bundle cost (F-J3 of the J0 report), the SPI descriptors'
-3.9 kB gzip (F-J5-2) and what J5b adds through `Found`'s descriptor (F-J5b-1). Decided by the owner: Q-J3, the order above; Q-J17, a nested object changes only under a writable holder, and Q-J18, write-only properties are written without comparison, in J5b (11.6); Q-J4, the client uses `JsonMapper.permitAll` and links
+`docs/j5b/report.md`); B-J2 is met. Next in the roadmap is J7, which waits for Q-J5 and the ORM. Open
+owner questions: Q-J1, Q-J2 (20.3), the B-J7 budget, the validator's bundle cost (F-J3 of the J0 report), the SPI descriptors'
+3.9 kB gzip (F-J5-2) and what J5b adds through `Found`'s descriptor (F-J5b-1). Decided by the owner: Q-J8, Q-J13 and Q-J14 and the API freeze, with the access field an opt-in ("alle mit ja beantwortet", 2026-12-07; Q-J13 and Q-J14 read as recommended); Q-J3, the order above; Q-J17, a nested object changes only under a writable holder, and Q-J18, write-only properties are written without comparison, in J5b (11.6); Q-J4, the client uses `JsonMapper.permitAll` and links
 no policy, which gets no such mode (11.4); mapper annotations on private members stay unsupported, public members only
 (F-J2-4, 6.10); a set has no order, a set holder keeps its order (Q-J15, 9.5); one object per class and identity in a
 call, places that contradict each other are `identity-conflict` (Q-J16, 9.4 rule 9); every object a document writes
@@ -59,6 +59,8 @@ Everything starts from `docs/ARCHITECTURE.md`. Cite its sections, records (ADR-J
 * Conformance programs are `main` programs whose logs, ASCII only, are compared with golden files on HotSpot, in a native
   image and on Node.js (fastLinkJS, fullLinkJS). `SCALA_EE_UPDATE_GOLDEN=1` writes missing golden files; review them by
   hand. The sbt server reads environment variables when it starts: `sbt shutdown` first.
+* The public API is frozen (J6): run `apiCheck` after changing a public signature; `api-check/exclusions.txt` says what
+  is not API. `SCALA_EE_API_BASELINE` names the release to compare with once 1.0 exists.
 * Documents and code are in English. The owner writes German; answer him in German.
 
 ## Neighbouring repositories (read-only)

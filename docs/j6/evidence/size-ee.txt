@@ -1,0 +1,4 @@
+B-J4: fullLinkJS bundles (main.js), bytes; gzip at level 9
+program             raw       gzip   raw vs first  gzip vs first
+ee-models       1340375     198704             +0             +0
+ee-mapper       2523755     369553       +1183380        +170849

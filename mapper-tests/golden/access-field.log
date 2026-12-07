@@ -1,0 +1,8 @@
+off by default: {"id":"00000000-0000-0000-0000-000000000d49","name":"Ada","email":"","home":{"city":""},"label":"Ada <>"}
+permitAll: {"id":"00000000-0000-0000-0000-000000000d49","name":"Ada","email":"","home":{"city":"","$access":["city"]},"label":"Ada <>","$access":["name","email","home"]}
+an editor: {"id":"00000000-0000-0000-0000-000000000d49","name":"Ada","email":"","home":{"city":"","$access":[]},"label":"Ada <>","$access":["name"]}
+at every object: {"id":"00000000-0000-0000-0000-000000000d4a","items":[{"@type":"Image","id":"00000000-0000-0000-0000-000000000d4b","title":"one","$access":["title"]}],"$access":[]}
+another name: {"id":"00000000-0000-0000-0000-000000000d49","name":"Ada","_may":["name"]}
+read back strictly: problems 0, notes 0
+the patch ignores it: {"name":"B","$access":["name"]}
+another name is not ignored by this mapper: JsonMappingException: [{"path":["_may"],"code":"unknown-property","message":"_may is not a property of Customer","parameters":{}}]

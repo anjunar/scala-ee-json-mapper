@@ -1,0 +1,12 @@
+an element's value: the list, the others by identity: changed true, {"id":"00000000-0000-0000-0000-000000000c81","items":[{"@type":"Image","id":"00000000-0000-0000-0000-000000000c82"},{"@type":"clip","id":"00000000-0000-0000-0000-000000000c83","seconds":6},{"@type":"Photo","id":"00000000-0000-0000-0000-000000000c84"}],"cover":{"@type":"clip","id":"00000000-0000-0000-0000-000000000c83","seconds":6}}
+ok   an element's value: the list, the others by identity: the difference merges as the whole document
+an element added: the new one whole: changed true, {"id":"00000000-0000-0000-0000-000000000c81","items":[{"@type":"Image","id":"00000000-0000-0000-0000-000000000c82"},{"@type":"clip","id":"00000000-0000-0000-0000-000000000c83"},{"@type":"Photo","id":"00000000-0000-0000-0000-000000000c84"},{"@type":"Image","id":"00000000-0000-0000-0000-000000000c90","width":0,"title":"four"}]}
+ok   an element added: the new one whole: the difference merges as the whole document
+an element removed: changed true, {"id":"00000000-0000-0000-0000-000000000c81","items":[{"@type":"clip","id":"00000000-0000-0000-0000-000000000c83"},{"@type":"Photo","id":"00000000-0000-0000-0000-000000000c84"},{"@type":"Image","id":"00000000-0000-0000-0000-000000000c90"}]}
+ok   an element removed: the difference merges as the whole document
+a reference replaced: the new object whole: changed true, {"id":"00000000-0000-0000-0000-000000000c81","cover":{"@type":"Photo","id":"00000000-0000-0000-0000-000000000c84","camera":"x","width":0,"title":"three"}}
+ok   a reference replaced: the new object whole: the difference merges as the whole document
+a value below the reference: changed true, {"id":"00000000-0000-0000-0000-000000000c81","items":[{"@type":"clip","id":"00000000-0000-0000-0000-000000000c83"},{"@type":"Photo","id":"00000000-0000-0000-0000-000000000c84","camera":"y"},{"@type":"Image","id":"00000000-0000-0000-0000-000000000c90"}],"cover":{"@type":"Photo","id":"00000000-0000-0000-0000-000000000c84","camera":"y"}}
+ok   a value below the reference: the difference merges as the whole document
+a sealed hierarchy's element: changed true, {"id":"00000000-0000-0000-0000-000000000c81","payments":[{"@type":"Card","id":"00000000-0000-0000-0000-000000000c85","amount":{"amount":9.50,"currency":"EUR"}}]}
+ok   a sealed hierarchy's element: the difference merges as the whole document

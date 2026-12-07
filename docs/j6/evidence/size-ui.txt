@@ -1,0 +1,4 @@
+B-J4: fullLinkJS bundles (main.js), bytes; gzip at level 9
+program             raw       gzip   raw vs first  gzip vs first
+ui-models        245619      41527             +0             +0
+ui-json         1422115     197117       +1176496        +155590

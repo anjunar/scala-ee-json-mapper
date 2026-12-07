@@ -19,7 +19,9 @@ private[mapper] final class ReadConfig(
     val show: Any => String,
     val validator: ObjectValidator | Null,
     val groups: Seq[Class[?]],
-    val scope: ValidationScope
+    val scope: ValidationScope,
+    /** The access field of 13.3, ignored on input. */
+    val accessField: String = "$access"
 )
 
 // The decoded document (docs/ARCHITECTURE.md 9.1): what phase 1 knows before the resolver has answered and before the
@@ -97,6 +99,7 @@ private[mapper] final class Reader(config: ReadConfig):
   import Reader.*
 
   private val typeKey    = config.typeKey
+  private val accessKey  = config.accessField
   private val rules      = config.rules
   private val problems   = ArrayBuffer.empty[Problem]
   private val notes      = ArrayBuffer.empty[Note]
@@ -319,7 +322,8 @@ private[mapper] final class Reader(config: ReadConfig):
   /** The keys of an existing object (9.2): a missing key leaves the property, the rules decide on the others. Names
     * that a place in `skip` gives are decoded there (Q-J16).
     */
-  private def mergeInto(o: AnyRef, b: BindingImpl, json: Json.Obj, node: ViewNode, acc: ObjectAccess, isNew: Boolean, skip: List[Json.Obj]): Unit =
+  private def mergeInto(o: AnyRef, b: BindingImpl, json0: Json.Obj, node: ViewNode, acc: ObjectAccess, isNew: Boolean, skip: List[Json.Obj]): Unit =
+    val json      = b.gatherInline(json0, typeKey, accessKey)
     val ownerPath = here()
     val subject   = if validating then subjectOf(o, ownerPath, isNew) else null
     val fields    = json.fields
@@ -327,7 +331,7 @@ private[mapper] final class Reader(config: ReadConfig):
     var i         = 0
     while i < fields.size do
       val (key, jv) = fields(i)
-      if key != typeKey && (distinct || isLast(fields, i)) && !givenBy(skip, key) then
+      if key != typeKey && key != accessKey && (distinct || isLast(fields, i)) && !givenBy(skip, key) then
         val p0 = problems.size
         push(key)
         val p = b.propertyImpl(key)
@@ -389,7 +393,7 @@ private[mapper] final class Reader(config: ReadConfig):
       if p.holdsObjects then
         val w       = new Writer(new WriteConfig(typeKey, config.typeKeyEverywhere, Inclusion.All, config.unwrapper, config.access), ViewNode.Nothing)
         val written = w.propertyValue(o, p, below, acc)
-        written != null && covers(jv, written.nn, typeKey)
+        written != null && covers(jv, written.nn, typeKey, accessKey)
       else
         quietly(decodeProperty(jv, p, null, below, acc, o, ownerNew = false)) match
           case null => false
@@ -745,13 +749,14 @@ private[mapper] final class Reader(config: ReadConfig):
     n
 
   /** The properties a new object takes from the document at one place, but for the names a place in `skip` gives. */
-  private def newFields(n: DNew, o: Json.Obj, b: BindingImpl, nodeC: ViewNode, a: ObjectAccess, base: AnyRef | Null, skip: List[Json.Obj]): Unit =
+  private def newFields(n: DNew, o0: Json.Obj, b: BindingImpl, nodeC: ViewNode, a: ObjectAccess, base: AnyRef | Null, skip: List[Json.Obj]): Unit =
+    val o        = b.gatherInline(o0, typeKey, accessKey)
     val fields   = o.fields
     val distinct = o.distinctNames
     var i        = 0
     while i < fields.size do
       val (key, jv) = fields(i)
-      if key != typeKey && (distinct || isLast(fields, i)) && !givenBy(skip, key) then
+      if key != typeKey && key != accessKey && (distinct || isLast(fields, i)) && !givenBy(skip, key) then
         val p0 = problems.size
         push(key)
         val bp = b.propertyImpl(key)
@@ -1191,9 +1196,9 @@ private[mapper] object Reader:
     * equal values (a missing key leaves a property), an array has the same elements, a value is equal. A type key that
     * `written` lacks is not a difference: the position is not polymorphic, and the class is the current one's.
     */
-  def covers(in: Json, written: Json, typeKey: String): Boolean = (in, written) match
+  def covers(in: Json, written: Json, typeKey: String, accessKey: String): Boolean = (in, written) match
     case (a: Json.Obj, b: Json.Obj) =>
-      a.fields.forall((k, v) => b.get(k).fold(k == typeKey)(x => covers(v, x, typeKey)))
+      a.fields.forall((k, v) => b.get(k).fold(k == typeKey || k == accessKey)(x => covers(v, x, typeKey, accessKey)))
     case (Json.Arr(xs), Json.Arr(ys)) =>
-      xs.size == ys.size && xs.indices.forall(i => covers(xs(i), ys(i), typeKey))
+      xs.size == ys.size && xs.indices.forall(i => covers(xs(i), ys(i), typeKey, accessKey))
     case _ => in == written

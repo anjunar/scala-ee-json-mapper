@@ -10,7 +10,7 @@ import com.anjunar.scalaee.json.mapper.{InputRules, Problem, UnknownType}
   * written to an object, and whether it equals the current one, needs the object: `prepare(patch, target)` decides it.
   * The rules decide as they do in phase 1, except that what a lenient rule ignores is noted only there.
   */
-private[mapper] final class PatchCheck(typeKey: String, rules: InputRules):
+private[mapper] final class PatchCheck(typeKey: String, rules: InputRules, accessKey: String = "$access"):
   import BoundPropertyImpl.*
 
   val problems     = ArrayBuffer.empty[Problem]
@@ -49,10 +49,10 @@ private[mapper] final class PatchCheck(typeKey: String, rules: InputRules):
       // Without a type key at a polymorphic position the class is the target's: a key is known if a candidate knows it.
       val candidates = if named != null then Vector(named.nn) else form.candidateBindings
       val nodeC      = if named != null then node.forClass(named.nn.descriptor) else node
-      for (k, v) <- o.fields if k != typeKey do
+      for (k, v) <- o.fields if k != typeKey && k != accessKey do
         at(k) {
           candidates.iterator.map(_.propertyImpl(k)).find(_ != null) match
-            case None => if rules.unknownProperty then problem("unknown-property", s"$k is not a property of ${form.declaredClass.name}")
+            case None => if rules.unknownProperty && !candidates.exists(_.inlineInput != null) then problem("unknown-property", s"$k is not a property of ${form.declaredClass.name}")
             case Some(p) =>
               val bp = p.nn
               if !(bp.isIdentity || bp.always || nodeC.selects(bp.memberName)) then

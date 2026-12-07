@@ -1,0 +1,20 @@
+a list element added: the list whole: changed true, {"id":"00000000-0000-0000-0000-000000000c1d","tags":["a","b","c"]}
+ok   a list element added: the list whole: the difference merges as the whole document
+a list reordered: changed true, {"id":"00000000-0000-0000-0000-000000000c1d","tags":["b","a","c"]}
+ok   a list reordered: the difference merges as the whole document
+a set element added: changed true, {"id":"00000000-0000-0000-0000-000000000c1d","roles":["Admin","Editor"]}
+ok   a set element added: the difference merges as the whole document
+a map entry changed: every entry: changed true, {"id":"00000000-0000-0000-0000-000000000c1d","scores":{"x":1,"y":3}}
+ok   a map entry changed: every entry: the difference merges as the whole document
+a map entry removed: changed true, {"id":"00000000-0000-0000-0000-000000000c1d","scores":{"y":3}}
+ok   a map entry removed: the difference merges as the whole document
+an inlined map's entry: every inlined entry: changed true, {"colour":"blue"}
+ok   an inlined map's entry: every inlined entry: the difference merges as the whole document
+an inlined entry removed: changed true, {"size":"L"}
+ok   an inlined entry removed: the difference merges as the whole document
+a value beside inlined maps: changed true, {"name":"two"}
+ok   a value beside inlined maps: the difference merges as the whole document
+the last inlined entry removed: {"extra":{}}
+ok   the map by its name empties it, which no whole document can (a missing key leaves a property)
+input reads the unknown keys as the inlined map: {"name":"n","a":"x","b":"y"}
+two inlined maps are written and not read, so not tracked: {"name":"l"}

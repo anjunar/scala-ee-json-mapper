@@ -30,10 +30,14 @@ enum SchemaFor:
   /** What an update of an existing object accepts: nothing is required. */
   case Update
 
-/** The options of one `write` (15.2). `required` names properties written whatever the inclusion mode (13.1). */
-final case class WriteOptions(inclusion: Option[Inclusion] = None, required: View[?] | Null = null):
+/** The options of one `write` (15.2). `required` names properties written whatever the inclusion mode (13.1).
+  * `access`: every object gets the access field (13.3), the JSON names the caller may write on it; off by default, an
+  * opt-in decided by the owner on 2026-12-07.
+  */
+final case class WriteOptions(inclusion: Option[Inclusion] = None, required: View[?] | Null = null, access: Boolean = false):
   def withInclusion(i: Inclusion): WriteOptions = copy(inclusion = Some(i))
   def withRequired(v: View[?]): WriteOptions    = copy(required = v)
+  def withAccess(on: Boolean): WriteOptions     = copy(access = on)
 
 object WriteOptions:
   /** The mapper's inclusion mode, nothing required. */

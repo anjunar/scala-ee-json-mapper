@@ -14,7 +14,7 @@ doc match
   case _           => None
 ```
 
-**Status.** Phases J1 to J5 are done. J1: `scala-ee-json`, the tree, the strict reader (RFC 8259 with limits for
+**Status.** Phases J1 to J6 are done. J1: `scala-ee-json`, the tree, the strict reader (RFC 8259 with limits for
 depth, number length and duplicate keys), the writer and, on Scala.js, the seam to JavaScript values
 (`docs/j1/report.md`). J2: the mapper's bindings, annotations, codecs, views, `write` and JSON Schema without
 constraints (`docs/j2/report.md`). J3: reading documents into new and existing objects in two phases, `prepare` and
@@ -25,7 +25,9 @@ JSON names in violation paths and constraints in schemas (`scala-ee-json-mapper-
 request-scoped access control and resolver, and Validation under CDI with JSON names (`scala-ee-json-mapper-cdi`,
 `scala-ee-json-mapper-validation-cdi`, `docs/j5/report.md`). J5b: the bridge to Scala EE Property's policy
 (`scala-ee-json-mapper-policy`), and in the core properties that may be written and not read, a turn for the access
-control after each round of the resolver, and the reach of a view (`docs/j5b/report.md`). The four conformance
+control after each round of the resolver, and the reach of a view (`docs/j5b/report.md`). J6: change tracking for
+clients (`track`), the access field as an opt-in, input through an inlined map, and the API frozen with `apiCheck`
+(`docs/j6/report.md`). How to use it: [docs/guide.md](docs/guide.md). The four conformance
 programs print the same log on HotSpot, in a native image and on Node.js. The design is
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
 tried first in the proof of concept J0 (`docs/j0/report.md`, `j0/`). Nothing is published yet: the Scala EE family goes to Maven Central together, once every
@@ -99,6 +101,9 @@ sbt cdiConformanceCheck   # the CDI modules' program in CDI's test kit, likewise
 sbt policyConformanceCheck  # the policy bridge's program with a real policy, likewise
 sbt mapperBench/run       # B-J1, B-J3, B-J6 against json-mapper 1.2.0
 sbt "mapperBench/runMain com.anjunar.scalaee.json.mapper.bench.ReadBench"   # B-J2
+sbt apiCheck              # MiMa and TASTy-MiMa: the published modules against themselves, and SCALA_EE_API_BASELINE
+sbt sizeReport            # B-J4: the bundles of the mapper and of scalajs-ui-json 1.1.7 on ten models
+sbt track-js/fullLinkJS   # B-J7 on Node.js (then node on its main.js); sbt track-jvm/run on HotSpot
 ```
 
 ## Licence

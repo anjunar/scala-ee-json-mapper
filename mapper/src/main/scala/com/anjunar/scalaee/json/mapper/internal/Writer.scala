@@ -12,7 +12,11 @@ private[mapper] final class WriteConfig(
     val typeKeyEverywhere: Boolean,
     val inclusion: Inclusion,
     val unwrapper: Unwrapper | Null,
-    val access: AccessControl
+    val access: AccessControl,
+    /** Only the properties input takes, and identities: the baseline of change tracking (12.2). */
+    val inputOnly: Boolean = false,
+    /** The name of the access field to add to every object, or `null` for none (13.3). */
+    val accessField: String | Null = null
 )
 
 /** The walk of docs/ARCHITECTURE.md 8.1: the object graph beside the binding of each object's run-time class, the
@@ -122,7 +126,7 @@ private[mapper] final class Writer(config: WriteConfig, required: ViewNode):
       var i     = 0
       while i < props.length do
         val p = props(i)
-        if p.output && (p.isIdentity || p.always || node.selects(p.memberName)) && access.mayRead(p.logical) then
+        if p.output && (p.isIdentity || p.always || node.selects(p.memberName)) && (!config.inputOnly || p.isIdentity || b.takesInput(p) && p.inputOnCreate) && access.mayRead(p.logical) then
           path.add(p.name)
           p.checkPositions()
           val below = if p.always then ViewNode.All else node.below(p.memberName)
@@ -133,8 +137,21 @@ private[mapper] final class Writer(config: WriteConfig, required: ViewNode):
             if p.isIdentity || requiredNode.selects(p.memberName) || included(v) then fields += p.name -> v
           path.remove(path.size - 1)
         i += 1
+      val af = config.accessField
+      if af != null then fields += af -> writableNames(b, node, access)
       onPath.remove(onPath.size - 1)
       new Json.Obj(close(fields))
+
+  /** The access field of 13.3: the JSON names of the bound, selected properties this object writes that input takes on
+    * an existing object and the caller may write, in the binding's order. An inlined map's entries are not named.
+    */
+  private def writableNames(b: BindingImpl, node: ViewNode, access: ObjectAccess): Json =
+    val names = Vector.newBuilder[Json]
+    for p <- b.ordered do
+      if p.output && !p.isIdentity && !p.inline && (p.always || node.selects(p.memberName)) && p.inputOnUpdate &&
+        access.mayRead(p.logical) && access.mayWrite(p.logical)
+      then names += Json.Str(p.name)
+    Json.Arr(names.result())
 
   /** 8.2: what the inclusion mode leaves out. */
   private def included(v: Json): Boolean = config.inclusion match

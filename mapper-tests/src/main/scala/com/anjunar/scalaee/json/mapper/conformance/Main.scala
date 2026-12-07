@@ -41,6 +41,7 @@ object Main:
     PilotScenarios.run()
     RandomGraphs.run()
     ValidationScenarios.run()
+    ClientScenarios.run()
 
   // -------------------------------------------------------------------------------------------------------------------
   // Helpers
@@ -330,6 +331,7 @@ object Main:
     fails[HoldsClash]("an alias clash")
     fails[InlineList]("@JsonInline on a list")
     fails[InlineIntKeys]("@JsonInline on a map with Int keys")
+    fails[TwoInlined]("two inlined maps that input takes")
     fails[HoldsLonely]("a polymorphic position without a concrete class")
     fails[LazyNotOptedIn]("@JsonAlways on a lazy val that is not opted in")
     fails[IgnoredBothWays]("@JsonAlways on a member ignored both ways")

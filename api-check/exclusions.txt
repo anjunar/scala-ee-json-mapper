@@ -1,0 +1,16 @@
+# What the API check (project/ApiCheck.scala, docs/j6/report.md) does not count as API. One rule per line:
+#   private-package <package>  TASTy-MiMa treats `private[<last segment>]` members of the package as private to the
+#                              artifact (its `artifactPrivatePackages`)
+#   exclude <regex>            a problem whose name (MiMa's `matchName`, TASTy-MiMa's path) matches is not counted
+#   api <regex>                ... unless the name also matches an `api` rule: then it is counted after all
+# The mapper's `internal` packages are not API (docs/ARCHITECTURE.md 15): their classes are public in the class files
+# and the TASTy. Members that are `private[mapper]` or `private[json]` need no rule for MiMa, which reads their Scala
+# visibility, and the private-package lines for TASTy-MiMa.
+private-package com.anjunar.scalaee.json
+private-package com.anjunar.scalaee.json.mapper
+private-package com.anjunar.scalaee.json.mapper.cdi
+private-package com.anjunar.scalaee.json.mapper.policy
+private-package com.anjunar.scalaee.json.mapper.validation
+private-package com.anjunar.scalaee.json.mapper.validation.cdi
+exclude com\.anjunar\.scalaee\.json\.mapper\.internal\..*
+exclude com\.anjunar\.scalaee\.json\.internal\..*

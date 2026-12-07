@@ -58,6 +58,14 @@ ThisBuild / versionScheme := Some("early-semver")
 ThisBuild / scalaVersion  := scalaV
 ThisBuild / scalacOptions ++= Seq("-deprecation", "-feature", "-unchecked")
 
+// J6 (21): the published modules' JVM rows are compared with the release SCALA_EE_API_BASELINE names (MiMa's plug-in
+// resolves it; `apiCheck` runs MiMa and TASTy-MiMa on it), as in Scala EE Property. No release exists before 1.0. Only
+// on the Scala version releases are built with: another compiler writes other generic signatures.
+ThisBuild / mimaFailOnNoPrevious := false
+lazy val apiBaselineSettings = Seq(
+  mimaPreviousArtifacts := ApiCheck.releaseFor(scalaVersion.value).map(v => organization.value %% moduleName.value % v).toSet
+)
+
 lazy val munitV = "1.2.0"
 
 lazy val testSettings = Seq(
@@ -68,7 +76,7 @@ lazy val json = projectMatrix
   .in(file("json"))
   .withId("scalaEeJson")
   .settings(name := "scala-ee-json")
-  .jvmPlatform(scalaVersions = Seq(scalaV), settings = testSettings ++ Seq(Test / fork := true))
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = testSettings ++ Seq(Test / fork := true) ++ apiBaselineSettings)
   .jsPlatform(scalaVersions = Seq(scalaV), settings = testSettings)
 
 lazy val jsonTests = projectMatrix
@@ -104,7 +112,7 @@ lazy val mapper = projectMatrix
       "com.anjunar" %% "scala-ee-property-resolution" % propertyV
     )
   )
-  .jvmPlatform(scalaVersions = Seq(scalaV), settings = testSettings)
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = testSettings ++ apiBaselineSettings)
   .jsPlatform(scalaVersions = Seq(scalaV), settings = testSettings)
 
 // Validation per object on Scala EE Validation (phase J4; 4.1, 10, 13.1): the non-cascading policy, JSON names for
@@ -123,7 +131,7 @@ lazy val mapperValidation = projectMatrix
       "com.anjunar" %% "scala-ee-validation-property" % validationV
     )
   )
-  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = apiBaselineSettings)
   .jsPlatform(scalaVersions = Seq(scalaV))
 
 // Codecs for java.time (phase J4; 4.1, 6.4): ISO 8601 strings, as Validation's -time holds the temporal constraints. On
@@ -135,7 +143,7 @@ lazy val mapperTime = projectMatrix
   .withId("scalaEeJsonMapperTime")
   .dependsOn(mapper)
   .settings(name := "scala-ee-json-mapper-time")
-  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = apiBaselineSettings)
   .jsPlatform(scalaVersions = Seq(scalaV), settings = Seq(libraryDependencies += scalaJavaTime))
 
 // The mapper's conformance program (21.3): models described by Reflection's plugin, as an application's are; scenarios
@@ -184,7 +192,7 @@ lazy val mapperCdi = projectMatrix
       Seq("com.anjunar.scalaee.json.mapper.spi.EntityResolver")
     )
   )
-  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = apiBaselineSettings)
   .jsPlatform(scalaVersions = Seq(scalaV))
 
 lazy val mapperValidationCdi = projectMatrix
@@ -197,7 +205,7 @@ lazy val mapperValidationCdi = projectMatrix
     reflectionScope := ReflectionScope.Annotated,
     libraryDependencies += "com.anjunar" %% "scala-ee-cdi-api" % cdiV
   )
-  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = apiBaselineSettings)
   .jsPlatform(scalaVersions = Seq(scalaV))
 
 // The CDI modules' conformance program (21.3, A-J9): deployments in CDI's test kit, with scala-ee-validation-cdi (published
@@ -232,7 +240,7 @@ lazy val mapperPolicy = projectMatrix
     name                := "scala-ee-json-mapper-policy",
     libraryDependencies += "com.anjunar" %% "scala-ee-property-policy" % propertyV
   )
-  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = apiBaselineSettings)
   .jsPlatform(scalaVersions = Seq(scalaV))
 
 // The bridge's conformance program (21.3, 11.6, A-J11): a model with the application's kinds of rules, a policy, callers;
@@ -267,6 +275,63 @@ lazy val mapperBench = project
     run / javaOptions ++= Seq("-Xmx2g", "-Dstdout.encoding=UTF-8")
   )
 
+// J6 (21): the program that runs MiMa and TASTy-MiMa for `apiCheck` (project/ApiCheck.scala), in its own JVM, copied
+// from Scala EE Property's phase 5. TASTy-MiMa reads the TASTy of Scala 3.9 and 3.10 only with tasty-query 1.10.0, whose
+// own TASTy needs Scala 3.10 to compile against, so the tool is built with 3.10.1. Not aggregated.
+lazy val apiCheckTool = project
+  .in(file("api-check/tool"))
+  .settings(
+    name           := "scala-ee-json-mapper-api-check",
+    scalaVersion   := "3.10.1",
+    publish / skip := true,
+    libraryDependencies ++= Seq(
+      "com.typesafe"  %% "mima-core"   % "1.2.1",
+      "ch.epfl.scala" %% "tasty-mima"  % "1.4.1",
+      "ch.epfl.scala" %% "tasty-query" % "1.10.0"
+    )
+  )
+
+// The API check's self-test: two versions of one fixture, incompatible in both the class files and the TASTy.
+lazy val apiFixtureV1 = project.in(file("api-check/fixtures/v1")).settings(name := "api-fixture-v1", publish / skip := true)
+lazy val apiFixtureV2 = project.in(file("api-check/fixtures/v2")).settings(name := "api-fixture-v2", publish / skip := true)
+
+// J6 (B-J4): four Scala.js programs for the bundle sizes, the mapper's against scalajs-ui-json 1.1.7's (sizeReport).
+// ee-models and ee-mapper are J0's size-models and size-mapper on the mapper as built; ui-models and ui-json the same ten
+// models on scalajs-ui's Property, without and with scalajs-ui-json. Not aggregated, not published.
+def sizeProgram(id: String, models: String, deps: Seq[ClasspathDep[ProjectReference]], libs: Seq[ModuleID], reflect: Boolean): Project = {
+  val p = Project(s"size-$id", file(s"size/$id"))
+    .dependsOn(deps*)
+    .enablePlugins(ScalaJSPlugin)
+    .settings(
+      name                            := s"scala-ee-json-mapper-size-$id",
+      publish / skip                  := true,
+      libraryDependencies ++= libs,
+      Compile / unmanagedSourceDirectories += (ThisBuild / baseDirectory).value / "size" / models,
+      scalaJSUseMainModuleInitializer := true
+    )
+  if (reflect) p.enablePlugins(ScalaEeReflectionPlugin).settings(reflectionInclude := Seq("com.anjunar.scalaee.json.size.model.**"))
+  else p
+}
+lazy val uiJsonV     = "1.1.7"
+lazy val sizeEeModels = sizeProgram("ee-models", "models-ee", Nil, Seq("com.anjunar" %% "scala-ee-property" % propertyV), reflect = true)
+lazy val sizeEeMapper = sizeProgram("ee-mapper", "models-ee", Seq(mapper.js(scalaV)), Nil, reflect = true)
+lazy val sizeUiModels = sizeProgram("ui-models", "models-ui", Nil, Seq("com.anjunar" %% "scalajs-ui-core" % uiJsonV), reflect = false)
+lazy val sizeUiJson   = sizeProgram("ui-json", "models-ui", Nil, Seq("com.anjunar" %% "scalajs-ui-json" % uiJsonV), reflect = false)
+
+// J6 (B-J7): `tracked.changes` on a form model, one source (size/track) on the JVM (`trackJvm/run`) and on Node.js
+// (`trackJs/fullLinkJS`, then node). Not aggregated, not published.
+def trackProgram(id: String): Project =
+  Project(id, file(s"size/$id"))
+    .enablePlugins(ScalaEeReflectionPlugin)
+    .settings(
+      name              := s"scala-ee-json-mapper-$id",
+      publish / skip    := true,
+      Compile / unmanagedSourceDirectories += (ThisBuild / baseDirectory).value / "size" / "track",
+      reflectionInclude := Seq("com.anjunar.scalaee.json.size.track.model.**")
+    )
+lazy val trackJvm = trackProgram("track-jvm").dependsOn(mapper.jvm(scalaV)).settings(run / fork := true)
+lazy val trackJs  = trackProgram("track-js").dependsOn(mapper.js(scalaV)).enablePlugins(ScalaJSPlugin).settings(scalaJSUseMainModuleInitializer := true)
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Checks
 
@@ -274,6 +339,7 @@ lazy val conformanceCheck  = taskKey[Unit]("21.3: the JSON layer's conformance p
 lazy val mapperConformanceCheck = taskKey[Unit]("21.2, 21.3: the mapper's conformance program (J2 on) on the JVM, on Node.js (fastLinkJS, fullLinkJS) and as a native image, compared with mapper-tests/golden/.")
 lazy val cdiConformanceCheck = taskKey[Unit]("16.3, 21.3, A-J9: the CDI modules' conformance program on the JVM, on Node.js (fastLinkJS, fullLinkJS) and as a native image, compared with mapper-cdi-tests/golden/.")
 lazy val policyConformanceCheck = taskKey[Unit]("11.6, 21.3, A-J11: the policy bridge's conformance program on the JVM, on Node.js (fastLinkJS, fullLinkJS) and as a native image, compared with mapper-policy-tests/golden/.")
+lazy val sizeReport = taskKey[Unit]("B-J4: fullLinkJS of the size programs; sizes and gzip sizes to target/j6/size-*.txt.")
 lazy val forbiddenApiCheck = taskKey[Unit]("21.3, 4.1, 4.2: the JSON layer's class files, sources and dependencies.")
 
 lazy val root = project
@@ -467,5 +533,53 @@ lazy val root = project
         out / "source-and-dependency-scan.txt",
         log
       )
+    },
+    // J6 (21): MiMa and TASTy-MiMa: the self-test, each published module against itself, against SCALA_EE_API_BASELINE.
+    ApiCheck.apiCheck := Def.uncached {
+      val conv = fileConverter.value
+      val log  = streams.value.log
+      def files(cp: Classpath): Seq[File] = cp.map(e => conv.toPath(e.data).toFile)
+      val tool = files((apiCheckTool / Runtime / fullClasspath).value)
+      val _    = (apiFixtureV1 / Compile / compile).value
+      val __   = (apiFixtureV2 / Compile / compile).value
+      val out  = (ThisBuild / baseDirectory).value / "target" / "j6" / "api"
+      // What is not API (the internal packages, private[json] and private[mapper] members): api-check/exclusions.txt.
+      // The fixture is compared without it, so that the self-test sees every difference.
+      val notApi   = ApiCheck.exclusions((ThisBuild / baseDirectory).value / "api-check" / "exclusions.txt")
+      val selfTest = ApiCheck.compare(tool, "fixture", (apiFixtureV1 / Compile / classDirectory).value,
+        (apiFixtureV2 / Compile / classDirectory).value, files((apiFixtureV1 / Compile / dependencyClasspath).value), Nil, out, log)
+      val modules = Seq(
+        ("json", (json.jvm(scalaV) / Compile / compile).value, (json.jvm(scalaV) / Compile / classDirectory).value,
+          files((json.jvm(scalaV) / Compile / dependencyClasspath).value), (json.jvm(scalaV) / mimaPreviousClassfiles).value.values.toSeq),
+        ("mapper", (mapper.jvm(scalaV) / Compile / compile).value, (mapper.jvm(scalaV) / Compile / classDirectory).value,
+          files((mapper.jvm(scalaV) / Compile / dependencyClasspath).value), (mapper.jvm(scalaV) / mimaPreviousClassfiles).value.values.toSeq),
+        ("validation", (mapperValidation.jvm(scalaV) / Compile / compile).value, (mapperValidation.jvm(scalaV) / Compile / classDirectory).value,
+          files((mapperValidation.jvm(scalaV) / Compile / dependencyClasspath).value), (mapperValidation.jvm(scalaV) / mimaPreviousClassfiles).value.values.toSeq),
+        ("time", (mapperTime.jvm(scalaV) / Compile / compile).value, (mapperTime.jvm(scalaV) / Compile / classDirectory).value,
+          files((mapperTime.jvm(scalaV) / Compile / dependencyClasspath).value), (mapperTime.jvm(scalaV) / mimaPreviousClassfiles).value.values.toSeq),
+        ("cdi", (mapperCdi.jvm(scalaV) / Compile / compile).value, (mapperCdi.jvm(scalaV) / Compile / classDirectory).value,
+          files((mapperCdi.jvm(scalaV) / Compile / dependencyClasspath).value), (mapperCdi.jvm(scalaV) / mimaPreviousClassfiles).value.values.toSeq),
+        ("validation-cdi", (mapperValidationCdi.jvm(scalaV) / Compile / compile).value, (mapperValidationCdi.jvm(scalaV) / Compile / classDirectory).value,
+          files((mapperValidationCdi.jvm(scalaV) / Compile / dependencyClasspath).value), (mapperValidationCdi.jvm(scalaV) / mimaPreviousClassfiles).value.values.toSeq),
+        ("policy", (mapperPolicy.jvm(scalaV) / Compile / compile).value, (mapperPolicy.jvm(scalaV) / Compile / classDirectory).value,
+          files((mapperPolicy.jvm(scalaV) / Compile / dependencyClasspath).value), (mapperPolicy.jvm(scalaV) / mimaPreviousClassfiles).value.values.toSeq)
+      )
+      val same     = modules.map { case (n, _, dir, cp, _) => ApiCheck.compare(tool, s"$n-itself", dir, dir, cp, notApi, out, log) }
+      val released = modules.flatMap { case (n, _, dir, cp, prev) => prev.map(f => ApiCheck.compare(tool, s"$n-release", f, dir, cp, notApi, out, log)) }
+      ApiCheck.report(selfTest, same, released, notApi, scalaVersion.value, out, log)
+    },
+    sizeReport := Def.uncached {
+      val _  = (sizeEeModels / Compile / fullLinkJS).value
+      val __ = (sizeEeMapper / Compile / fullLinkJS).value
+      val a  = (sizeUiModels / Compile / fullLinkJS).value
+      val b  = (sizeUiJson / Compile / fullLinkJS).value
+      val out = (ThisBuild / baseDirectory).value / "target" / "j6"
+      val log = streams.value.log
+      Sizes.report(Seq(
+        "ee-models" -> (sizeEeModels / Compile / fullLinkJS / scalaJSLinkerOutputDirectory).value,
+        "ee-mapper" -> (sizeEeMapper / Compile / fullLinkJS / scalaJSLinkerOutputDirectory).value), out / "size-ee.txt", log)
+      Sizes.report(Seq(
+        "ui-models" -> (sizeUiModels / Compile / fullLinkJS / scalaJSLinkerOutputDirectory).value,
+        "ui-json"   -> (sizeUiJson / Compile / fullLinkJS / scalaJSLinkerOutputDirectory).value), out / "size-ui.txt", log)
     }
   )

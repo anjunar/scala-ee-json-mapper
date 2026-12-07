@@ -114,8 +114,8 @@ BlogPost as "BlogPost", constructor()
   version: Long [out,in]
 Labelled as "Labelled", constructor(name?, extra?, more?)
   name: String [out,in,ctor]
-  extra: Map[String, String] [out,in,ctor,inline]
-  more: map of String to Int [out,in,ctor,inline]
+  extra: Map[String, String] [out,ctor,inline]
+  more: map of String to Int [out,ctor,inline]
 Node as "Node", constructor(name?, next?)
   name: String [out,in,ctor]
   next: Option[Node] [out,in,ctor]

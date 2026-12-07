@@ -3,7 +3,7 @@ package com.anjunar.scalaee.json.mapper
 import java.util.concurrent.ConcurrentHashMap
 
 import com.anjunar.scalaee.json.Json
-import com.anjunar.scalaee.json.mapper.internal.{BindingConfig, Bindings, Form, PatchCheck, ReadConfig, Reader, Reaches, SchemaWriter, Show, ViewNode, WriteConfig, Writer}
+import com.anjunar.scalaee.json.mapper.internal.{BindingConfig, Bindings, Form, PatchCheck, ReadConfig, Reader, Reaches, SchemaWriter, Show, Tracking, ViewNode, WriteConfig, Writer}
 import com.anjunar.scalaee.json.mapper.spi.{AccessControl, EntityResolver, JsonCodec, NamingStrategy, ObjectValidator, Unwrapper}
 import com.anjunar.scalaee.property.path.{PathStep, PropertyPath}
 import com.anjunar.scalaee.property.resolution.PropertyResolver
@@ -54,6 +54,15 @@ trait JsonMapper:
   def patch(json: Json, tpe: Type, view: View[?] | Null): Patch[Any]
   def prepare[T](patch: Patch[T], target: T): PreparedChange[T]
   def prepare[T](patch: Patch[T], target: T, options: MergeOptions): PreparedChange[T]
+
+  // change tracking for clients (12)
+
+  /** Tracks `model` against the document it agrees with now: the properties input takes, as `view` selects them; the
+    * properties `always` selects go into every difference (12.2).
+    */
+  def track[T](model: T, view: View[T])(using TypeToken[T]): Tracked[T]
+  def track[T](model: T, view: View[T], always: View[T])(using TypeToken[T]): Tracked[T]
+  def track(model: Any, tpe: Type, view: View[?] | Null, always: View[?] | Null): Tracked[Any]
 
   // schema (13.1)
   def schema[T](using TypeToken[T]): Json
@@ -129,6 +138,7 @@ object JsonMapper:
     private var unwrap: Unwrapper | Null            = null
     private var include                             = Inclusion.All
     private var validation: ObjectValidator | Null  = null
+    private var accessName                          = "$access"
     // The bindings of the mapper built last, for `memberNames`, which other threads read: a map of one entry, since
     // the mapper has no volatile fields (forbiddenApiCheck).
     private val built = new ConcurrentHashMap[Integer, Bindings](1, 1f, 1)
@@ -167,6 +177,11 @@ object JsonMapper:
 
     /** The type key (6.7), `@type` by default. */
     def typeKey(k: String): Builder = { key = k; this }
+
+    /** The name of the access field (13.3), `$access` by default: written where `WriteOptions.access` asks for it, ignored on
+      * input.
+      */
+    def accessField(name: String): Builder = { accessName = name; this }
 
     /** Writes the type key for every object of a class that belongs to a hierarchy, not only at polymorphic positions. */
     def typeKeyEverywhere(on: Boolean): Builder = { keyEverywhere = on; this }
@@ -209,7 +224,7 @@ object JsonMapper:
       )
       val bindings = new Bindings(config)
       built.put(0, bindings)
-      new Impl(new Shared(bindings, key, keyEverywhere, unwrap, include, rules, validation), accessControl.nn, references)
+      new Impl(new Shared(bindings, key, keyEverywhere, unwrap, include, rules, validation, accessName), accessControl.nn, references)
 
   /** What the mappers of one builder share, whatever their access control: bindings and compiled views. */
   private final class Shared(
@@ -219,7 +234,8 @@ object JsonMapper:
       val unwrapper: Unwrapper | Null,
       val inclusion: Inclusion,
       val rules: InputRules,
-      val validator: ObjectValidator | Null
+      val validator: ObjectValidator | Null,
+      val accessField: String
   ):
     private val views = new ConcurrentHashMap[View[?], ViewNode]()
     val show          = new Show(bindings)
@@ -257,7 +273,7 @@ object JsonMapper:
     private def reader(options: MergeOptions): Reader =
       new Reader(
         new ReadConfig(typeKey, typeKeyEverywhere, unwrapper, access, resolver, options.rules.getOrElse(rules), show,
-          shared.validator, options.groups, options.scope)
+          shared.validator, options.groups, options.scope, accessField)
       )
 
     private def node(view: View[?] | Null): ViewNode = if view == null then ViewNode.All else compiled(view)
@@ -320,7 +336,7 @@ object JsonMapper:
       new Patch[Any](json, v, tpe)
 
     private def check(json: Json, tpe: Type, view: View[?] | Null): Unit =
-      val c = new PatchCheck(typeKey, rules)
+      val c = new PatchCheck(typeKey, rules, accessField)
       c.root(json, rootForm(tpe), node(view))
       if c.problems.nonEmpty then throw JsonMappingException(new Problems(c.problems.toVector))
 
@@ -336,8 +352,27 @@ object JsonMapper:
       val form     = rootForm(tpe)
       val node     = if view == null then ViewNode.All else compiled(view)
       val required = if options.required == null then ViewNode.Nothing else compiled(options.required.nn)
-      val w = new Writer(new WriteConfig(typeKey, typeKeyEverywhere, options.inclusion.getOrElse(inclusion), unwrapper, access), required)
+      val w = new Writer(
+        new WriteConfig(typeKey, typeKeyEverywhere, options.inclusion.getOrElse(inclusion), unwrapper, access, accessField = if options.access then accessField else null),
+        required
+      )
       w.result(w.root(value, form, node))
+
+    def track[T](model: T, view: View[T])(using t: TypeToken[T]): Tracked[T] =
+      track(model, t.tpe, view, null).asInstanceOf[Tracked[T]]
+    def track[T](model: T, view: View[T], always: View[T])(using t: TypeToken[T]): Tracked[T] =
+      track(model, t.tpe, view, always).asInstanceOf[Tracked[T]]
+
+    def track(model: Any, tpe: Type, view: View[?] | Null, always: View[?] | Null): Tracked[Any] =
+      if model == null then throw IllegalArgumentException("tracking needs a model (12.2)")
+      val form       = rootForm(tpe)
+      val alwaysNode = if always == null then ViewNode.Nothing else compiled(always)
+      val viewNode   = ViewNode.union(node(view), alwaysNode)
+      val tracking   = new Tracking(typeKey)
+      def snapshot(): Json =
+        val w = new Writer(new WriteConfig(typeKey, typeKeyEverywhere, Inclusion.All, unwrapper, access, inputOnly = true), ViewNode.Nothing)
+        w.result(w.root(model, form, viewNode))
+      new Tracked[Any](model, () => snapshot(), (b, n) => tracking.root(b, n, form, alwaysNode))
 
     def schema[T](using t: TypeToken[T]): Json = schema(t.tpe, null, SchemaFor.Output, null)
     def schema[T](view: View[T], use: SchemaFor)(using t: TypeToken[T]): Json = schema(t.tpe, view, use, null)

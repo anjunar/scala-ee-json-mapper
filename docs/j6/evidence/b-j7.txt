@@ -1,0 +1,28 @@
+B-J7: tracked.changes and isChanged on a form model (size/track: an order of twelve values, an embedded address and
+twenty identified lines of five values; baseline 2393 characters). Pinned to the P-cores (affinity 0xFFFF), 2026-12-07.
+Medians of 30 rounds of 200 calls after 2000 warm-up calls, microseconds per call. The JVM's lines are printed in the
+machine's German locale (decimal comma).
+
+== Node.js 26.4.0 (fullLinkJS)
+baseline: 2393 characters
+isChanged, nothing changed               median    32.54 us, min    31.15 us
+changes, nothing changed                 median    32.84 us, min    31.80 us
+one value: {"id":"00000000-0000-0000-0000-000000000001","comment":"call first"}
+isChanged, one value                     median    25.32 us, min    24.77 us
+changes, one value                       median    32.88 us, min    31.85 us
+one value in a line: 989 characters
+changes, one value in one of 20 lines    median    72.48 us, min    70.14 us
+changes, a line added                    median    73.57 us, min    71.88 us
+reset                                    median    22.97 us, min    22.51 us
+
+== JVM (GraalVM 25, JDK 25; Graal JIT)
+baseline: 2393 characters
+isChanged, nothing changed               median     7,37 us, min     5,57 us
+changes, nothing changed                 median     7,25 us, min     6,54 us
+one value: {"id":"00000000-0000-0000-0000-000000000001","comment":"call first"}
+isChanged, one value                     median     4,33 us, min     3,75 us
+changes, one value                       median     5,55 us, min     5,38 us
+one value in a line: 989 characters
+changes, one value in one of 20 lines    median    16,47 us, min    15,57 us
+changes, a line added                    median    15,85 us, min    15,44 us
+reset                                    median     3,07 us, min     2,98 us
