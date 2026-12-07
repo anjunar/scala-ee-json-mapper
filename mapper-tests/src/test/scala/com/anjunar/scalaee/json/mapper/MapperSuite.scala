@@ -180,3 +180,59 @@ class MapperSuite extends munit.FunSuite:
       """{"path":["lines",2,"quantity"],"code":"type-mismatch","message":"expected a number","parameters":{"expected":"number"}}"""
     )
   }
+
+  // XR-UI11 of Scala EE UI, decided by the owner on 2026-12-07: a client that reads a projection of a server's hierarchy
+  // takes the declared class for a type it does not know. Image is concrete and has a subtype, Photo; Media is abstract.
+  private val declaring = MergeOptions.default.withRules(InputRules.lenient.withUnknownType(UnknownType.Declared))
+  private def notes(r: PreparedChange[?]): Vector[String]    = r.notes.map(n => s"${n.pathText} ${n.code}")
+  private def problemCodes(r: PreparedChange[?]): Vector[String] = r.problems.all.map(p => s"${p.pathText} ${p.code}")
+
+  test("6.7, XR-UI11: an unknown or missing type key is refused by both presets") {
+    for rules <- Seq(InputRules.lenient, InputRules.strict) do
+      val options = MergeOptions.default.withRules(rules)
+      assertEquals(problemCodes(mapper.prepareNew[Image](Json.parse("""{"@type":"Song"}"""), View.all[Image], options)), Vector("/@type unknown-subtype"))
+      assertEquals(problemCodes(mapper.prepareNew[Image](Json.parse("""{"width":2}"""), View.all[Image], options)), Vector("/ missing-type"))
+  }
+
+  test("6.7, XR-UI11: with unknownType = Declared an unknown type key takes the concrete declared class, noted") {
+    val r = mapper.prepareNew[Image](Json.parse("""{"@type":"Song","width":3,"seconds":4}"""), View.all[Image], declaring)
+    assertEquals(problemCodes(r), Vector.empty)
+    assertEquals(notes(r), Vector("/@type unknown-subtype", "/seconds unknown-property"))
+    val image = r.apply().target
+    assertEquals(image.getClass, classOf[Image])
+    assertEquals(image.width.get, 3)
+  }
+
+  test("6.7, XR-UI11: with unknownType = Declared a missing type key takes the concrete declared class, noted") {
+    val r = mapper.prepareNew[Image](Json.parse("""{"width":2}"""), View.all[Image], declaring)
+    assertEquals(problemCodes(r), Vector.empty)
+    assertEquals(notes(r), Vector("/ missing-type"))
+    assertEquals(r.apply().target.getClass, classOf[Image])
+  }
+
+  test("6.7, XR-UI11: a known type key still chooses its subtype, and an abstract declared class still refuses") {
+    assertEquals(mapper.prepareNew[Image](Json.parse("""{"@type":"Photo"}"""), View.all[Image], declaring).apply().target.getClass, classOf[Photo])
+    assertEquals(problemCodes(mapper.prepareNew[Media](Json.parse("""{"@type":"Song"}"""), View.all[Media], declaring)), Vector("/@type unknown-subtype"))
+    assertEquals(problemCodes(mapper.prepareNew[Media](Json.parse("""{"title":"t"}"""), View.all[Media], declaring)), Vector("/ missing-type"))
+  }
+
+  test("6.7, XR-UI11: in a list, each element without a known type is the declared class") {
+    val m = JsonMapper.builder.access(AccessControl.permitAll).inputRules(InputRules.lenient.withUnknownType(UnknownType.Declared)).build()
+    val images = m.read[Vector[Image]](Json.parse("""[{"@type":"Song","width":1},{"width":2},{"@type":"Photo","width":3}]"""))
+    assertEquals(images.map(_.getClass.getSimpleName), Vector("Image", "Image", "Photo"))
+    assertEquals(images.map(_.width.get), Vector(1, 2, 3))
+    val refused = intercept[JsonMappingException](m.merge(Json.parse("""{"items":[{"@type":"Song","title":"s"}]}"""), Gallery()))
+    assert(refused.getMessage.contains("unknown-subtype"), refused.getMessage)
+  }
+
+  test("9.8, XR-UI11: a patch's unknown type key is checked by the mapper's rules") {
+    val refusing  = intercept[JsonMappingException](mapper.patch[Image](Json.parse("""{"@type":"Song"}""")))
+    assert(refusing.getMessage.contains("unknown-subtype"), refusing.getMessage)
+    val m = JsonMapper.builder.access(AccessControl.permitAll).inputRules(InputRules.lenient.withUnknownType(UnknownType.Declared)).build()
+    val _ = m.patch[Image](Json.parse("""{"@type":"Song","width":1}"""))
+  }
+
+  test("9.2, XR-UI11: the rules name the fallback") {
+    assertEquals(InputRules.lenient.toString, "lenient")
+    assertEquals(InputRules.lenient.withUnknownType(UnknownType.Declared).toString, "lenient, unknown types as declared")
+  }

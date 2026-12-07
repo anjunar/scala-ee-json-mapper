@@ -55,3 +55,9 @@
   mapper's access control; `prepare` and `prepareAsync` load the facts a call with a view needs, `found` those of the
   objects the resolver finds; `PolicyAccess.check(policy, mapper)` at startup, the same property resolver and every bound
   class covered; `PolicyAccess.bounds(reach)`.
+* `scala-ee-json-mapper` (XR-UI11 of Scala EE UI, decided by the owner on 2026-12-07): `InputRules.unknownType`,
+  `UnknownType.Refuse` (both presets, as before) or `UnknownType.Declared`, with `withUnknownType`. Under `Declared` an
+  object whose type key names no class the position admits, or which has none where it admits more than one, is read as
+  the declared class if that class is concrete, and noted with the code `Refuse` reports (`unknown-subtype`,
+  `missing-type`); the check of a typed partial document follows it. What `scalajs-ui-json` did, for a client that
+  reads a projection of a server's hierarchy. No class is looked up by a name from a document.

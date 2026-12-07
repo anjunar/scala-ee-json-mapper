@@ -144,6 +144,15 @@ object InputScenarios:
     line(s"an unknown subtype: ${outcome(mapper.read[Shape](j("{'@type': 'Hexagon'}")))}")
     line(s"no type key at a polymorphic position: ${outcome(mapper.read[Shape](j("{'radius': 1}")))}")
     line(s"a type key that is no string: ${outcome(mapper.read[Shape](j("{'@type': 5}")))}")
+    // XR-UI11: under UnknownType.Declared a concrete declared class reads an unknown or missing type key, noted.
+    val declaring = MergeOptions.default.withRules(InputRules.lenient.withUnknownType(UnknownType.Declared))
+    def declared(r: PreparedChange[?]): String =
+      if !r.ok then r.problems.all.mkString("; ")
+      else r.apply().target.getClass.getSimpleName + r.notes.map(n => s"; $n").mkString
+    line(s"unknownType = Declared, an unknown subtype of a concrete class: ${declared(mapper.prepareNew[Image](j("{'@type': 'Song', 'width': 3}"), View.all[Image], declaring))}")
+    line(s"unknownType = Declared, no type key: ${declared(mapper.prepareNew[Image](j("{'width': 2}"), View.all[Image], declaring))}")
+    line(s"unknownType = Declared, a known one: ${declared(mapper.prepareNew[Image](j("{'@type': 'Photo'}"), View.all[Image], declaring))}")
+    line(s"unknownType = Declared, an abstract declared class: ${declared(mapper.prepareNew[Shape](j("{'@type': 'Hexagon'}"), View.all[Shape], declaring))}")
     line(s"a constructor parameter without a default: ${outcome(mapper.read[Coupon](j("{'percent': 5}")))}")
     line(s"with it: ${outcome(mapper.write(mapper.read[Coupon](j("{'code': 'X'}"))))}")
     line(s"a constructor that refuses its arguments: ${outcome(mapper.read[Discount](j("{'rate': {'value': 150}}")))}")

@@ -4,7 +4,7 @@ import scala.collection.immutable.{ArraySeq, VectorMap}
 import scala.collection.mutable.ArrayBuffer
 
 import com.anjunar.scalaee.json.{Json, Numbers}
-import com.anjunar.scalaee.json.mapper.{Inclusion, InputRules, Note, PlannedChange, PreparedChange, Problem, Problems, ValidationScope}
+import com.anjunar.scalaee.json.mapper.{Inclusion, InputRules, Note, PlannedChange, PreparedChange, Problem, Problems, UnknownType, ValidationScope}
 import com.anjunar.scalaee.json.mapper.spi.{AccessControl, EntityResolver, Found, ObjectAccess, ObjectState, ObjectValidator, ReferenceRequest, Resolution, Unwrapper}
 import com.anjunar.scalaee.reflection.{Arguments, ClassKind, ObjectDescriptor}
 
@@ -582,7 +582,8 @@ private[mapper] final class Reader(config: ReadConfig):
         case _ => Bad
 
   /** The class of an object in the document (6.7): the type key's, the only one, or that of `fallback`, the object held
-    * at the position, which a client sends back without the type key.
+    * at the position, which a client sends back without the type key. Under `UnknownType.Declared` an unknown or missing
+    * key is read as a concrete declared class, noted.
     */
   private def bindingByKey(o: Json.Obj, form: Form.Obj, fallback: AnyRef | Null): BindingImpl | Null =
     o.get(typeKey) match
@@ -590,8 +591,15 @@ private[mapper] final class Reader(config: ReadConfig):
         form.bindingNamed(name) match
           case Some(b) => b
           case None =>
-            problemAt(typeKey, "unknown-subtype", s"$name is no subtype of ${form.declaredClass.name} (6.7)", Map("name" -> name))
-            null
+            val declared = declaredFor(form)
+            if declared != null then
+              push(typeKey)
+              notes += new Note(here(), "unknown-subtype", s"$name is no subtype of ${form.declaredClass.name}, read as ${form.declaredClass.name} (6.7)")
+              pop()
+              declared
+            else
+              problemAt(typeKey, "unknown-subtype", s"$name is no subtype of ${form.declaredClass.name} (6.7)", Map("name" -> name))
+              null
       case Some(other) =>
         problemAt(typeKey, "type-mismatch", s"expected a string, found ${Form.found(other)}")
         null
@@ -602,8 +610,17 @@ private[mapper] final class Reader(config: ReadConfig):
           if b == null then problem("not-described", s"${fallback.getClass.getName} is not a class this position admits")
           b
         else
-          problem("missing-type", s"${form.declaredClass.name} needs $typeKey here (6.7)")
-          null
+          val declared = declaredFor(form)
+          if declared != null then
+            notes += new Note(here(), "missing-type", s"${form.declaredClass.name} without $typeKey, read as ${form.declaredClass.name} (6.7)")
+            declared
+          else
+            problem("missing-type", s"${form.declaredClass.name} needs $typeKey here (6.7)")
+            null
+
+  /** The declared class's binding where the rules read an unknown or missing type key as it and it is concrete. */
+  private def declaredFor(form: Form.Obj): BindingImpl | Null =
+    if rules.unknownType == UnknownType.Declared then form.concreteDeclaredBinding else null
 
   /** One object of the document at a position that holds `current` (a scalar position) or whose element with the same
     * identity is `held` (a collection's). With an identity it goes to the resolver (9.4); without one it is merged into

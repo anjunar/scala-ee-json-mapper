@@ -49,6 +49,8 @@ object WriteOptions:
   * @param readOnly        a read-only property: a read-only holder, a computed value, a `val` of an existing object
   * @param bound           a writable property that is bound (`bound`); it is never unbound
   * @param nullCollection  `null` for a list, set or map: cleared and noted, or `null-not-allowed`
+  * @param unknownType     an unknown or missing type key where the declared class is concrete (6.7): refused in both
+  *                        presets, or read as the declared class and noted (`UnknownType`)
   */
 final case class InputRules(
     unknownProperty: Boolean,
@@ -56,15 +58,35 @@ final case class InputRules(
     denied: Boolean,
     readOnly: Boolean,
     bound: Boolean,
-    nullCollection: Boolean
+    nullCollection: Boolean,
+    unknownType: UnknownType = UnknownType.Refuse
 ):
+  def withUnknownType(u: UnknownType): InputRules = copy(unknownType = u)
+
   override def toString: String =
-    if this == InputRules.lenient then "lenient"
-    else if this == InputRules.strict then "strict"
-    else
-      val strictOnes = Seq("unknownProperty" -> unknownProperty, "notAccepted" -> notAccepted, "denied" -> denied,
-        "readOnly" -> readOnly, "bound" -> bound, "nullCollection" -> nullCollection).collect { case (n, true) => n }
-      strictOnes.mkString("InputRules(strict: ", ", ", ")")
+    val rules = copy(unknownType = UnknownType.Refuse)
+    val preset =
+      if rules == InputRules.lenient then "lenient"
+      else if rules == InputRules.strict then "strict"
+      else
+        val strictOnes = Seq("unknownProperty" -> unknownProperty, "notAccepted" -> notAccepted, "denied" -> denied,
+          "readOnly" -> readOnly, "bound" -> bound, "nullCollection" -> nullCollection).collect { case (n, true) => n }
+        strictOnes.mkString("InputRules(strict: ", ", ", ")")
+    if unknownType == UnknownType.Declared then s"$preset, unknown types as declared" else preset
+
+/** What input does with an object whose type key names no class the position admits, or which has none where the
+  * position admits more than one, when the declared class is concrete (6.7). Requested by Scala EE UI (its XR-UI11)
+  * and decided by the owner on 2026-12-07.
+  */
+enum UnknownType:
+  /** `unknown-subtype` and `missing-type`: the closed world of 6.7, in both presets. */
+  case Refuse
+
+  /** The declared class, noted with the code `Refuse` reports: what `scalajs-ui-json` did (16.6), for a client that reads
+    * a projection of a server's hierarchy, in which every class the client does not know is the declared one. The world
+    * stays closed: no class is looked up by a name from a document. Where the declared class is abstract, as `Refuse`.
+    */
+  case Declared
 
 object InputRules:
   /** Everything a rule refuses is ignored and noted: the default, and what the old mapper does. */

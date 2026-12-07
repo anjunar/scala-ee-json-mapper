@@ -225,6 +225,12 @@ private[mapper] object Form:
 
     private def declaredBinding: BindingImpl = once(1)(bindings.binding(declared))
 
+    /** The declared class's binding where the declared class is concrete, otherwise `null`: what an unknown or missing
+      * type key is read as under `UnknownType.Declared` (6.7).
+      */
+    def concreteDeclaredBinding: BindingImpl | Null =
+      if Bindings.isConcrete(declaredClass) then declaredBinding else null
+
     private def bindingOfCandidate(d: ClassDescriptor[?]): BindingImpl =
       if d.id == declaredClass.id then declaredBinding else bindings.bindingOf(d)
 

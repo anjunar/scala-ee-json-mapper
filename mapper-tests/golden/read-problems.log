@@ -12,6 +12,10 @@ null at the root: JsonMappingException: [{"path":[],"code":"null-not-allowed","m
 an unknown subtype: JsonMappingException: [{"path":["@type"],"code":"unknown-subtype","message":"Hexagon is no subtype of Shape (6.7)","parameters":{"name":"Hexagon"}}]
 no type key at a polymorphic position: JsonMappingException: [{"path":[],"code":"missing-type","message":"Shape needs @type here (6.7)","parameters":{}}]
 a type key that is no string: JsonMappingException: [{"path":["@type"],"code":"type-mismatch","message":"expected a string, found a number","parameters":{}}]
+unknownType = Declared, an unknown subtype of a concrete class: Image; /@type unknown-subtype: Song is no subtype of Image, read as Image (6.7)
+unknownType = Declared, no type key: Image; / missing-type: Image without @type, read as Image (6.7)
+unknownType = Declared, a known one: Photo
+unknownType = Declared, an abstract declared class: /@type unknown-subtype: Hexagon is no subtype of Shape (6.7)
 a constructor parameter without a default: JsonMappingException: [{"path":["code"],"code":"required","message":"Coupon needs code (6.6)","parameters":{}}]
 with it: {"code":"X","percent":10}
 a constructor that refuses its arguments: JsonMappingException: [{"path":["rate"],"code":"construction-failed","message":"requirement failed: 150 is not a percentage","parameters":{}}]

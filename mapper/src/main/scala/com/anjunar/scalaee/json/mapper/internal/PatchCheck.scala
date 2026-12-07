@@ -3,7 +3,7 @@ package com.anjunar.scalaee.json.mapper.internal
 import scala.collection.mutable.ArrayBuffer
 
 import com.anjunar.scalaee.json.Json
-import com.anjunar.scalaee.json.mapper.{InputRules, Problem}
+import com.anjunar.scalaee.json.mapper.{InputRules, Problem, UnknownType}
 
 /** The check of a typed partial document (docs/ARCHITECTURE.md 9.8): what can be known without a target and without
   * the resolver. Names, forms, type keys and the view; whether a property is bound for input. Whether a value may be
@@ -36,8 +36,10 @@ private[mapper] final class PatchCheck(typeKey: String, rules: InputRules):
       case Some(Json.Str(n)) =>
         form.bindingNamed(n).orNull match
           case null =>
-            at(typeKey)(problem("unknown-subtype", s"$n is no subtype of ${form.declaredClass.name} (6.7)"))
-            null
+            // Under UnknownType.Declared a concrete declared class reads it (6.7); prepare notes it.
+            val declared = if rules.unknownType == UnknownType.Declared then form.concreteDeclaredBinding else null
+            if declared == null then at(typeKey)(problem("unknown-subtype", s"$n is no subtype of ${form.declaredClass.name} (6.7)"))
+            declared
           case b => b
       case Some(other) =>
         at(typeKey)(problem("type-mismatch", s"expected a string, found ${Form.found(other)}"))

@@ -7,7 +7,7 @@ classes described by Scala EE Reflection to JSON, reads documents into existing 
 properties, validates with Scala EE Validation and asks an access-control SPI (the Property Policy) per property. It
 runs on the JVM, in a GraalVM native image and on Scala.js.
 
-State (2026-12-06): architecture draft 0.12. J0, the proof of concept, is done (`docs/j0/report.md`, code in `j0/`,
+State (2026-12-07): architecture draft 0.13 (Scala EE UI's XR-UI11 decided and built: `InputRules.unknownType`, 6.7, 9.2). J0, the proof of concept, is done (`docs/j0/report.md`, code in `j0/`,
 throwaway, its own build). J1, `scala-ee-json`, J2, the mapper's bindings, views, `write` and schemas, J3, `read`,
 `prepare`, `apply`, the resolver's rounds and `Patch`, J4, validation per object (`mapper-validation/`) and the
 `java.time` codecs (`mapper-time/`), J5a, the CDI modules (`mapper-cdi/`, `mapper-validation-cdi/`), and J5b, the
