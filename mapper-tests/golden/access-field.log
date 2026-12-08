@@ -5,4 +5,4 @@ at every object: {"id":"00000000-0000-0000-0000-000000000d4a","items":[{"@type":
 another name: {"id":"00000000-0000-0000-0000-000000000d49","name":"Ada","_may":["name"]}
 read back strictly: problems 0, notes 0
 the patch ignores it: {"name":"B","$access":["name"]}
-another name is not ignored by this mapper: JsonMappingException: [{"path":["_may"],"code":"unknown-property","message":"_may is not a property of Customer","parameters":{}}]
+another name is not ignored by this mapper: JsonMappingException: [{"path":["_may"],"code":"unknown-property","message":"_may is not a property of Customer","parameters":{"class":"Customer","property":"_may"}}]

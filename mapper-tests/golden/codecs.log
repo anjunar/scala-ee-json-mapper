@@ -1,4 +1,4 @@
 per type: Some({"celsius":21.5}); per property: Some("QUIET")
-a codec that refuses: JsonMappingException: [{"path":["shout"],"code":"invalid-value","message":"the codec refused the value: requirement failed: \"r2d2\" has digits","parameters":{}}]
+a codec that refuses: JsonMappingException: [{"path":["shout"],"code":"invalid-value","message":"the codec refused the value: requirement failed: \"r2d2\" has digits","parameters":{"reason":"requirement failed: \"r2d2\" has digits"}}]
 a codec on the builder replaces a class's form: {"center":"1,2","radius":3}
 and its schema: {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"center":{},"radius":{"type":"number"}}}

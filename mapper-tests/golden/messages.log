@@ -1,0 +1,47 @@
+the parameters of each problem, from which a client builds its own text:
+  {"path":["name"],"code":"type-mismatch","message":"expected a string, found a number","parameters":{"expected":"string","found":"number","value":"5"}}
+  {"path":["age"],"code":"type-mismatch","message":"expected an integer (Int), found a string","parameters":{"expected":"integer","found":"string","type":"Int","value":"x"}}
+  {"path":["nicknames",0],"code":"type-mismatch","message":"expected a string, found a number","parameters":{"expected":"string","found":"number","value":"1"}}
+  {"path":["location","x"],"code":"type-mismatch","message":"expected a number, found a string","parameters":{"expected":"number","found":"string","value":"1"}}
+  {"path":["location","y"],"code":"required","message":"Point needs y (6.6)","parameters":{"class":"Point","property":"y"}}
+  {"path":["e_mail"],"code":"type-mismatch","message":"expected a string, found a boolean","parameters":{"expected":"string","found":"boolean"}}
+  {"path":["big"],"code":"type-mismatch","message":"expected an integer (Long), found 1.5","parameters":{"expected":"integer","found":"number","type":"Long","value":"1.5"}}
+the same document, German by the builder:
+  /name type-mismatch: Erwartet: eine Zeichenkette, gefunden: 5
+  /age type-mismatch: Erwartet: eine ganze Zahl (Int), gefunden: \u201ex\u201c
+  /nicknames/0 type-mismatch: Erwartet: eine Zeichenkette, gefunden: 1
+  /location/x type-mismatch: Erwartet: eine Zahl, gefunden: \u201e1\u201c
+  /location/y required: Die Pflichtangabe y fehlt
+  /e_mail type-mismatch: Erwartet: eine Zeichenkette, gefunden: ein Wahrheitswert
+  /big type-mismatch: Erwartet: eine ganze Zahl (Long), gefunden: 1.5
+ok   the same codes and parameters in either language
+more problems, German:
+  JsonMappingException: [{"path":[],"code":"type-mismatch","message":"Erwartet: ein Objekt, gefunden: ein Array","parameters":{"expected":"object","found":"array"}}]
+  JsonMappingException: [{"path":[],"code":"null-not-allowed","message":"null ist f\u00fcr das Wurzelobjekt nicht erlaubt","parameters":{"position":"root"}}]
+  JsonMappingException: [{"path":["@type"],"code":"unknown-subtype","message":"Hexagon ist hier kein zul\u00e4ssiger Typ","parameters":{"name":"Hexagon"}}]
+  JsonMappingException: [{"path":[],"code":"missing-type","message":"Shape braucht hier @type","parameters":{"class":"Shape","key":"@type"}}]
+  JsonMappingException: [{"path":["code"],"code":"required","message":"Die Pflichtangabe code fehlt","parameters":{"class":"Coupon","property":"code"}}]
+  JsonMappingException: [{"path":["rate"],"code":"construction-failed","message":"Ein Objekt vom Typ Percent kann nicht erzeugt werden: requirement failed: 150 is not a percentage","parameters":{"class":"Percent","reason":"requirement failed: 150 is not a percentage"}}]
+  JsonMappingException: [{"path":["x"],"code":"type-mismatch","message":"\u201ex\u201c ist kein Schl\u00fcssel der Form Int","parameters":{"expected":"key","found":"string","type":"Int","value":"x"}}]
+  JsonMappingException: [{"path":[],"code":"type-mismatch","message":"\u201eBoss\u201c ist kein Wert von Role","parameters":{"expected":"case","found":"string","type":"Role","value":"Boss"}}]
+  JsonMappingException: [{"path":[],"code":"type-mismatch","message":"99999999999 liegt au\u00dferhalb des Wertebereichs von Int (-2147483648 bis 2147483647)","parameters":{"expected":"integer","found":"number","max":2147483647,"min":-2147483648,"type":"Int","value":"99999999999"}}]
+  JsonMappingException: [{"path":[],"code":"type-mismatch","message":"Erwartet: ein Array, gefunden: ein Objekt","parameters":{"expected":"array","found":"object"}}]
+strict rules, German:
+  JsonMappingException: [{"path":["shoe"],"code":"unknown-property","message":"shoe ist keine Eigenschaft von Customer","parameters":{"class":"Customer","property":"shoe"}}]
+  JsonMappingException: [{"path":["email"],"code":"not-accepted","message":"email ist in dieser Sicht nicht vorgesehen","parameters":{"property":"email","reason":"view"}}]
+  JsonMappingException: [{"path":["tags"],"code":"null-not-allowed","message":"null ist f\u00fcr eine Sammlung nicht erlaubt","parameters":{"position":"collection"}}]
+notes, German:
+  note /shoe unknown-property: shoe ist keine Eigenschaft von Customer {class=Customer, property=shoe}
+  note /email not-accepted: email ist in dieser Sicht nicht vorgesehen {property=email, reason=view}
+  note /tags cleared: null f\u00fcr eine Sammlung: geleert {}
+write and patch, German:
+  JsonMappingException: [{"path":["x"],"code":"not-finite","message":"NaN hat keine JSON-Form","parameters":{"value":"NaN"}}]
+  JsonMappingException: [{"path":["name"],"code":"type-mismatch","message":"Erwartet: eine Zeichenkette, gefunden: 5","parameters":{"expected":"string","found":"number","value":"5"}}]
+afterwards, as a glue does per request:
+  [{"path":["code"],"code":"required","message":"Die Pflichtangabe code fehlt","parameters":{"class":"Coupon","property":"code"}}]
+  [{"path":[],"code":"syntax","message":"Der Text ist kein g\u00fcltiges JSON (Zeile 1, Spalte 7)","parameters":{"column":7,"line":1}}]
+ok   a violation keeps Validation's message
+ok   English is the default, and the mapper says which it uses
+an application's own, over the German:
+  [{"path":["code"],"code":"required","message":"Bitte code angeben","parameters":{"class":"Coupon","property":"code"}}]
+  [{"path":["code"],"code":"type-mismatch","message":"Erwartet: eine Zeichenkette, gefunden: 5","parameters":{"expected":"string","found":"number","value":"5"}}]

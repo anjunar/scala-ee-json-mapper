@@ -30,15 +30,15 @@ prepared: ok, 2 changes, 0 notes, 0 created, 0 rounds, 0 identities
   change  /missing plain: null -> 7
   change  /optional plain: Optional("x") -> Optional("y")
 refused values:
-  {'uri': 'http://exa mple.org'}: JsonMappingException: [{"path":["uri"],"code":"type-mismatch","message":"expected a URI, found \"http://exa mple.org\"","parameters":{}}]
-  {'uri': 42}: JsonMappingException: [{"path":["uri"],"code":"type-mismatch","message":"expected a URI, found a number","parameters":{}}]
-  {'decimal': 'twelve'}: JsonMappingException: [{"path":["decimal"],"code":"type-mismatch","message":"expected a decimal number, found a string","parameters":{}}]
-  {'integer': 1.5}: JsonMappingException: [{"path":["integer"],"code":"type-mismatch","message":"expected an integer, found a number","parameters":{}}]
-  {'count': 3000000000}: JsonMappingException: [{"path":["count"],"code":"type-mismatch","message":"3000000000 is out of the range of Int","parameters":{}}]
-  {'letter': 'xy'}: JsonMappingException: [{"path":["letter"],"code":"type-mismatch","message":"expected a string of one character, found a string","parameters":{}}]
-  {'ints': [1, 'two']}: JsonMappingException: [{"path":["ints",1],"code":"type-mismatch","message":"expected an integer (Int), found a string","parameters":{}}]
-  {'points': [{'x': 1}]}: JsonMappingException: [{"path":["points",0,"y"],"code":"required","message":"Point needs y (6.6)","parameters":{}}]
-  {'ints': null}: JsonMappingException: [{"path":["ints"],"code":"null-not-allowed","message":"null for a property that is not optional","parameters":{}}]
+  {'uri': 'http://exa mple.org'}: JsonMappingException: [{"path":["uri"],"code":"type-mismatch","message":"expected a URI, found \"http://exa mple.org\"","parameters":{"expected":"uri","found":"string","value":"http://exa mple.org"}}]
+  {'uri': 42}: JsonMappingException: [{"path":["uri"],"code":"type-mismatch","message":"expected a URI, found a number","parameters":{"expected":"uri","found":"number","value":"42"}}]
+  {'decimal': 'twelve'}: JsonMappingException: [{"path":["decimal"],"code":"type-mismatch","message":"expected a decimal number, found a string","parameters":{"expected":"decimal","found":"string","value":"twelve"}}]
+  {'integer': 1.5}: JsonMappingException: [{"path":["integer"],"code":"type-mismatch","message":"expected an integer, found a number","parameters":{"expected":"integer","found":"number","type":"BigInteger","value":"1.5"}}]
+  {'count': 3000000000}: JsonMappingException: [{"path":["count"],"code":"type-mismatch","message":"3000000000 is out of the range of Int","parameters":{"expected":"integer","found":"number","max":2147483647,"min":-2147483648,"type":"Int","value":"3000000000"}}]
+  {'letter': 'xy'}: JsonMappingException: [{"path":["letter"],"code":"type-mismatch","message":"expected a string of one character, found a string","parameters":{"expected":"character","found":"string","value":"xy"}}]
+  {'ints': [1, 'two']}: JsonMappingException: [{"path":["ints",1],"code":"type-mismatch","message":"expected an integer (Int), found a string","parameters":{"expected":"integer","found":"string","type":"Int","value":"two"}}]
+  {'points': [{'x': 1}]}: JsonMappingException: [{"path":["points",0,"y"],"code":"required","message":"Point needs y (6.6)","parameters":{"class":"Point","property":"y"}}]
+  {'ints': null}: JsonMappingException: [{"path":["ints"],"code":"null-not-allowed","message":"null for a property that is not optional","parameters":{"position":"property"}}]
 strings for java.math's numbers, as for BigDecimal and BigInt:
   {"decimal":1000,"integer":-5}
 an immutable class:

@@ -2,10 +2,10 @@ write: {"at":"2026-12-06T10:15:30.120Z","offset":"2026-12-06T11:15:00+01:00","zo
 ok   read gives the same values
 a local date-time without seconds stays without: Some("2026-12-06T11:05")
 text that does not parse:
-  {"path":["day"],"code":"invalid-value","message":"expected a date in ISO 8601 form, such as 2026-12-06","parameters":{}}
-  {"path":["at"],"code":"invalid-value","message":"expected an instant in ISO 8601 form, a string such as 2026-12-06T10:15:30Z","parameters":{}}
-  {"path":["length"],"code":"invalid-value","message":"expected a duration in ISO 8601 form, such as PT1H30M","parameters":{}}
-  {"path":["zoned"],"code":"invalid-value","message":"expected a date-time with a zone in ISO 8601 form, such as 2026-12-06T11:15:30+01:00[Europe/Berlin]","parameters":{}}
-  {"path":["year"],"code":"invalid-value","message":"expected a year in ISO 8601 form, such as 2026","parameters":{}}
+  {"path":["day"],"code":"invalid-value","message":"expected a date in ISO 8601 form, such as 2026-12-06","parameters":{"reason":"expected a date in ISO 8601 form, such as 2026-12-06"}}
+  {"path":["at"],"code":"invalid-value","message":"expected an instant in ISO 8601 form, a string such as 2026-12-06T10:15:30Z","parameters":{"reason":"expected an instant in ISO 8601 form, a string such as 2026-12-06T10:15:30Z"}}
+  {"path":["length"],"code":"invalid-value","message":"expected a duration in ISO 8601 form, such as PT1H30M","parameters":{"reason":"expected a duration in ISO 8601 form, such as PT1H30M"}}
+  {"path":["zoned"],"code":"invalid-value","message":"expected a date-time with a zone in ISO 8601 form, such as 2026-12-06T11:15:30+01:00[Europe/Berlin]","parameters":{"reason":"expected a date-time with a zone in ISO 8601 form, such as 2026-12-06T11:15:30+01:00[Europe/Berlin]"}}
+  {"path":["year"],"code":"invalid-value","message":"expected a year in ISO 8601 form, such as 2026","parameters":{"reason":"expected a year in ISO 8601 form, such as 2026"}}
 schema: {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"at":{"type":"string","format":"date-time"},"offset":{"type":"string","format":"date-time"},"zoned":{"type":"string"},"local":{"type":"string","pattern":"^-?[0-9]{4,}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]{1,9})?)?$"},"day":{"type":"string","format":"date"},"time":{"type":"string","pattern":"^[0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]{1,9})?)?$"},"offsetTime":{"type":"string","format":"time"},"length":{"type":"string","format":"duration"},"span":{"type":"string","format":"duration"},"month":{"type":"string","pattern":"^-?[0-9]{4,}-[0-9]{2}$"},"year":{"type":"string","pattern":"^-?[0-9]{1,9}$"},"birthday":{"type":"string","pattern":"^--[0-9]{2}-[0-9]{2}$"},"until":{"anyOf":[{"type":"string","format":"date"},{"type":"null"}]},"holidays":{"type":"array","items":{"type":"string","format":"date"}}}}
 without the codecs: BindingException: Event.at: no JSON form for Instant: not described by Reflection and no codec (6.4, 6.10)

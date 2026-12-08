@@ -1,10 +1,10 @@
-new: {"errors":[{"path":["name"],"code":"type-mismatch","message":"expected a string, found a number","parameters":{}},{"path":["privacyConsent"],"code":"type-mismatch","message":"expected a boolean, found a string","parameters":{}},{"path":["answers"],"code":"type-mismatch","message":"expected an array, found an object","parameters":{}}]}
+new: {"errors":[{"path":["name"],"code":"type-mismatch","message":"expected a string, found a number","parameters":{"expected":"string","found":"number","value":"7"}},{"path":["privacyConsent"],"code":"type-mismatch","message":"expected a boolean, found a string","parameters":{"expected":"boolean","found":"string","value":"yes"}},{"path":["answers"],"code":"type-mismatch","message":"expected an array, found an object","parameters":{"expected":"array","found":"object"}}]}
 accepted value /errors/0/message: old "This field expects a string.", new "expected a string, found a number" (D2 messages of the mapper and of Scala EE Validation, 14.2)
 accepted added /errors/0/code: "type-mismatch" (D1 the problem form adds fields, 14.3)
-accepted added /errors/0/parameters: {} (D1 the problem form adds fields, 14.3)
+accepted added /errors/0/parameters: {"expected":"string","found":"number","value":"7"} (D1 the problem form adds fields, 14.3)
 accepted value /errors/1/message: old "This field expects true or false.", new "expected a boolean, found a string" (D2 messages of the mapper and of Scala EE Validation, 14.2)
 accepted added /errors/1/code: "type-mismatch" (D1 the problem form adds fields, 14.3)
-accepted added /errors/1/parameters: {} (D1 the problem form adds fields, 14.3)
+accepted added /errors/1/parameters: {"expected":"boolean","found":"string","value":"yes"} (D1 the problem form adds fields, 14.3)
 accepted value /errors/2/message: old "This field expects an array.", new "expected an array, found an object" (D2 messages of the mapper and of Scala EE Validation, 14.2)
 accepted added /errors/2/code: "type-mismatch" (D1 the problem form adds fields, 14.3)
-accepted added /errors/2/parameters: {} (D1 the problem form adds fields, 14.3)
+accepted added /errors/2/parameters: {"expected":"array","found":"object"} (D1 the problem form adds fields, 14.3)

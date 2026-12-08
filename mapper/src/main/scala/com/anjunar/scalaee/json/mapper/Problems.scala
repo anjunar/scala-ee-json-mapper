@@ -25,6 +25,13 @@ final class Problem(
   def under(prefix: Vector[Any]): Problem =
     if prefix.isEmpty then this else new Problem(prefix ++ path, code, message, parameters, template, constraint, source)
 
+  /** The same problem with the message `messages` makes of its code and parameters, this message as the English one
+    * (14.2). A violation (`constraint`) keeps Validation's message, which Validation localises. Since 1.1.
+    */
+  def in(messages: ProblemMessages): Problem =
+    if code == "constraint" || (messages eq ProblemMessages.english) then this
+    else new Problem(path, code, messages.message(code, parameters, message), parameters, template, constraint, source)
+
   /** The JSON form of 14.3: `path`, `code`, `message`, for a violation `template` and `constraint`, then `parameters`
     * by name. A parameter that is no JSON scalar is written as text (Val. 7.3).
     */
@@ -79,6 +86,10 @@ final class Problems(val all: Vector[Problem]):
   def toJson: Json                      = Json.Arr(all.map(_.toJson))
   override def toString: String         = all.mkString("[", "; ", "]")
 
+  /** Every problem in `messages` (`Problem.in`), such as a glue does per request. Since 1.1. */
+  def in(messages: ProblemMessages): Problems =
+    if messages eq ProblemMessages.english then this else new Problems(all.map(_.in(messages)))
+
 object Problems:
   val none: Problems = new Problems(Vector.empty)
 
@@ -94,11 +105,19 @@ final class JsonMappingException(val problems: Problems) extends IllegalArgument
 
 /** What the input rules ignored (9.2, refinement 3), and what phase 1 created and nothing placed (9.3). A note is not a
   * problem. `code` is the problem's code the strict rule would give (`unknown-property`, `not-accepted`, `denied`,
-  * `read-only`, `bound`), `cleared` for `null` given for a collection, or `not-placed`.
+  * `read-only`, `bound`), `cleared` for `null` given for a collection, or `not-placed`. Since 1.1 it has the parameters
+  * its message is made of, as a problem has (14.2).
   */
-final class Note(val path: Vector[Any], val code: String, val message: String):
+final class Note(val path: Vector[Any], val code: String, val message: String, val parameters: Map[String, Any]):
+  // The constructor of 1.0.
+  def this(path: Vector[Any], code: String, message: String) = this(path, code, message, Map.empty)
+
   def pathText: String          = if path.isEmpty then "/" else path.mkString("/", "/", "")
   override def toString: String = s"$pathText $code: $message"
+
+  /** The same note with the message `messages` makes of its code and parameters (`Problem.in`). Since 1.1. */
+  def in(messages: ProblemMessages): Note =
+    if messages eq ProblemMessages.english then this else new Note(path, code, messages.message(code, parameters, message), parameters)
 
 /** `apply()` found a planned property changed or bound since phase 1 (9.7); nothing was written. */
 final class StaleChangeException(message: String) extends RuntimeException(message)

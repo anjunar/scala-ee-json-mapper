@@ -281,6 +281,34 @@ class MapperSuite extends munit.FunSuite:
     )
   }
 
+  test("14.2 (1.1): type-mismatch, null-not-allowed and required carry the parameters their messages are made of") {
+    def params(r: PreparedChange[?]): Map[String, Map[String, Any]] = r.problems.all.map(p => p.pathText -> p.parameters).toMap
+    val r = mapper.prepareNew[Person](Json.parse("""{"name": 5, "age": "x"}"""))
+    assertEquals(params(r)("/name"), Map[String, Any]("expected" -> "string", "found" -> "number", "value" -> "5"))
+    assertEquals(params(r)("/age"), Map[String, Any]("expected" -> "integer", "found" -> "string", "value" -> "x", "type" -> "Int"))
+    assertEquals(params(mapper.prepareNew[Person](Json.parse("""{"name": null}""")))("/name"), Map[String, Any]("position" -> "property"))
+    assertEquals(params(mapper.prepareNew[Coupon](Json.parse("{}")))("/code"), Map[String, Any]("property" -> "code", "class" -> "Coupon"))
+    val range = params(mapper.prepareNew[Int](Json.parse("99999999999")))("/")
+    assertEquals((range("min"), range("max"), range("type")), (Int.MinValue, Int.MaxValue, "Int"))
+    assertEquals(Form.valueText("x" * 100), "x" * 80 + "...", "a long value is cut")
+  }
+
+  test("14.2 (1.1): messages in German by the builder or afterwards; a violation keeps its message; a note's parameters") {
+    val german = JsonMapper.builder.access(AccessControl.permitAll).messages(ProblemMessages.german).build()
+    val r      = german.prepareNew[Coupon](Json.parse("""{"percent": "x"}"""))
+    assertEquals(r.problems.all.map(_.message).toSet, Set("Erwartet: eine ganze Zahl (Int), gefunden: „x“", "Die Pflichtangabe code fehlt"))
+    val english = mapper.prepareNew[Coupon](Json.parse("""{"percent": "x"}""")).problems
+    assertEquals(english.in(ProblemMessages.german).all.map(_.message), r.problems.all.map(_.message))
+    assert(english.in(ProblemMessages.english) eq english)
+    val violation = new Problem(Vector("code"), "constraint", "must not be blank", Map.empty, "{t}", "NotBlank")
+    assert(violation.in(ProblemMessages.german) eq violation)
+    val note = german.prepare(Json.parse("""{"shoe": 1}"""), Customer()).notes.head
+    assertEquals((note.code, note.parameters), ("unknown-property", Map[String, Any]("property" -> "shoe", "class" -> "Customer")))
+    assertEquals(note.message, "shoe ist keine Eigenschaft von Customer")
+    assertEquals(new Note(Vector.empty, "cleared", "null for a collection: cleared").parameters, Map.empty[String, Any], "the 1.0 constructor")
+    assert(german.withAccess(AccessControl.permitAll).messages eq ProblemMessages.german)
+  }
+
   // XR-UI11 of Scala EE UI, decided by the owner on 2026-12-07: a client that reads a projection of a server's hierarchy
   // takes the declared class for a type it does not know. Image is concrete and has a subtype, Photo; Media is abstract.
   private val declaring = MergeOptions.default.withRules(InputRules.lenient.withUnknownType(UnknownType.Declared))

@@ -1,0 +1,62 @@
+Scala 3.10.1, Windows 11, all cores. A-J5 (docs/v1.1/report.md, section 9); SCALA_EE_SKIP_NATIVE_IMAGE=1;
+sbt "testFull; conformanceCheck; mapperConformanceCheck; cdiConformanceCheck; policyConformanceCheck; pilotCheck"
+
+passed: total 1, failed 0, errors 0, passed 1, cached 0
+passed: total 2, failed 0, errors 0, passed 2, cached 0
+  + 14.2 (1.1): type-mismatch, null-not-allowed and required carry the parameters their messages are made of
+  + 14.2 (1.1): messages in German by the builder or afterwards; a violation keeps its message; a note's parameters
+  + 5. problems: parameters and messages in German (1.1)
+passed: total 3, failed 0, errors 0, passed 3, cached 0
+  + 14.2 (1.1): type-mismatch, null-not-allowed and required carry the parameters their messages are made of
+  + 14.2 (1.1): messages in German by the builder or afterwards; a violation keeps its message; a note's parameters
+  + 5. problems: parameters and messages in German (1.1)
+passed: total 2, failed 0, errors 0, passed 2, cached 0
+passed: total 8, failed 0, errors 0, passed 8, cached 0
+[conformance] jvm: exit 0, 339 lines, 679 ms
+[conformance] js-fastLinkJS: exit 0, 339 lines, 2088 ms
+[conformance] js-fullLinkJS: exit 0, 339 lines, 1782 ms
+[conformance] Conformance check (docs/ARCHITECTURE.md 21.3): one program, its log per scenario compared with the golden files
+[conformance] java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0
+[conformance] jvm: 11 scenarios (0 with per-platform golden files), 339 lines, identical to the golden files
+[conformance] js-fastLinkJS: 11 scenarios (0 with per-platform golden files), 339 lines, identical to the golden files
+[conformance] js-fullLinkJS: 11 scenarios (0 with per-platform golden files), 339 lines, identical to the golden files
+[conformance] raw output identical to the JVM's: js-fastLinkJS, js-fullLinkJS (the [per-platform] scenarios differ by design)
+[conformance] result: PASS
+[conformance] jvm: exit 0, 1419 lines, 1348 ms
+[conformance] js-fastLinkJS: exit 0, 1419 lines, 678 ms
+[conformance] js-fullLinkJS: exit 0, 1419 lines, 546 ms
+[conformance] Mapper conformance check (docs/ARCHITECTURE.md 21.2, 21.3): one program, its log per scenario compared with the golden files
+[conformance] java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0
+[conformance] jvm: 55 scenarios (0 with per-platform golden files), 1419 lines, identical to the golden files
+[conformance] js-fastLinkJS: 55 scenarios (0 with per-platform golden files), 1419 lines, identical to the golden files
+[conformance] js-fullLinkJS: 55 scenarios (0 with per-platform golden files), 1419 lines, identical to the golden files
+[conformance] raw output identical to the JVM's: js-fastLinkJS, js-fullLinkJS (the [per-platform] scenarios differ by design)
+[conformance] result: PASS
+[conformance] jvm: exit 0, 54 lines, 843 ms
+[conformance] js-fastLinkJS: exit 0, 54 lines, 265 ms
+[conformance] js-fullLinkJS: exit 0, 54 lines, 225 ms
+[conformance] CDI conformance check (docs/ARCHITECTURE.md 16.3, 21.3, A-J9): one program, its log per scenario compared with the golden files
+[conformance] java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0
+[conformance] jvm: 7 scenarios (0 with per-platform golden files), 54 lines, identical to the golden files
+[conformance] js-fastLinkJS: 7 scenarios (0 with per-platform golden files), 54 lines, identical to the golden files
+[conformance] js-fullLinkJS: 7 scenarios (0 with per-platform golden files), 54 lines, identical to the golden files
+[conformance] raw output identical to the JVM's: js-fastLinkJS, js-fullLinkJS (the [per-platform] scenarios differ by design)
+[conformance] result: PASS
+[conformance] jvm: exit 0, 178 lines, 436 ms
+[conformance] js-fastLinkJS: exit 0, 178 lines, 167 ms
+[conformance] js-fullLinkJS: exit 0, 178 lines, 135 ms
+[conformance] Policy bridge conformance check (docs/ARCHITECTURE.md 11.6, 21.3, A-J11): one program, its log per scenario compared with the golden files
+[conformance] java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0
+[conformance] jvm: 7 scenarios (0 with per-platform golden files), 178 lines, identical to the golden files
+[conformance] js-fastLinkJS: 7 scenarios (0 with per-platform golden files), 178 lines, identical to the golden files
+[conformance] js-fullLinkJS: 7 scenarios (0 with per-platform golden files), 178 lines, identical to the golden files
+[conformance] raw output identical to the JVM's: js-fastLinkJS, js-fullLinkJS (the [per-platform] scenarios differ by design)
+[conformance] result: PASS
+[conformance] jvm: exit 0, 106 lines, 763 ms
+[conformance] js-fastLinkJS: exit 0, 106 lines, 291 ms
+[conformance] J7 pilot check (docs/ARCHITECTURE.md 21.2, docs/j7/report.md): the feature "requests" on the new mapper, its log per scenario compared with the golden files
+[conformance] java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0
+[conformance] jvm: 15 scenarios (0 with per-platform golden files), 106 lines, identical to the golden files
+[conformance] js-fastLinkJS: 15 scenarios (0 with per-platform golden files), 106 lines, identical to the golden files
+[conformance] raw output identical to the JVM's: js-fastLinkJS (the [per-platform] scenarios differ by design)
+[conformance] result: PASS

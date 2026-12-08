@@ -48,6 +48,7 @@ object Main:
     JdkTypeScenarios.run()
     MemberRuleScenarios.run()
     NamedViewScenarios.run()
+    MessageScenarios.run()
 
   // -------------------------------------------------------------------------------------------------------------------
   // Helpers

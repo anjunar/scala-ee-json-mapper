@@ -34,8 +34,8 @@ prepared: ok, 1 changes, 0 notes, 0 created, 0 rounds, 0 identities
   change  /email scalar: (undisclosed) -> "ada@example.org"
 another identity at the root: JsonMappingException: [{"path":["id"],"code":"identity-mismatch","message":"the document names another object than the target (6.8, rule 2)","parameters":{}}]
 the root's own identity is no change: PreparedChange(0 problems, 0 notes, 0 changes, 0 created)
-another class at the root: JsonMappingException: [{"path":["@type"],"code":"type-change","message":"the target is a User, the document names Admin (6.7)","parameters":{}}]
-an immutable root: JsonMappingException: [{"path":[],"code":"read-only","message":"Money is immutable: a merge has no place to put the rebuilt value; read creates one (6.6)","parameters":{}}]
-strict on the builder: JsonMappingException: [{"path":["shoe"],"code":"unknown-property","message":"shoe is not a property of Customer","parameters":{}}]
+another class at the root: JsonMappingException: [{"path":["@type"],"code":"type-change","message":"the target is a User, the document names Admin (6.7)","parameters":{"class":"User","name":"Admin"}}]
+an immutable root: JsonMappingException: [{"path":[],"code":"read-only","message":"Money is immutable: a merge has no place to put the rebuilt value; read creates one (6.6)","parameters":{"class":"Money","reason":"immutable"}}]
+strict on the builder: JsonMappingException: [{"path":["shoe"],"code":"unknown-property","message":"shoe is not a property of Customer","parameters":{"class":"Customer","property":"shoe"}}]
 lenient for one call: /shoe unknown-property: shoe is not a property of Customer
 rules as a value: InputRules(strict: unknownProperty, bound)

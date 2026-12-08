@@ -35,7 +35,7 @@ prepared: ok, 2 changes, 1 notes, 0 created, 0 rounds, 0 identities
   note    /user unknown-property: user is not a property of AdminLogin
   change  /admin plain: "root" -> "boss"
   change  /level plain: 2 -> 3
-  strict: JsonMappingException: [{"path":["note"],"code":"not-accepted","message":"note is not bound for input","parameters":{}}]
+  strict: JsonMappingException: [{"path":["note"],"code":"not-accepted","message":"note is not bound for input","parameters":{"property":"note","reason":"input"}}]
 names for validation and schemas:
   memberNames: url, admin
   {"$schema":"https://json-schema.org/draft/2020-12/schema","anyOf":[{"allOf":[{"$ref":"#/$defs/AdminLogin"},{"properties":{"@type":{"const":"AdminLogin"}},"required":["@type"]}]},{"allOf":[{"$ref":"#/$defs/UserLogin"},{"properties":{"@type":{"const":"UserLogin"}},"required":["@type"]}]}],"$defs":{"AdminLogin":{"type":"object","properties":{"level":{"type":"integer","minimum":-2147483648,"maximum":2147483647},"admin":{"type":"string"},"note":{"type":"string"},"display":{"type":"string"}}},"UserLogin":{"type":"object","properties":{"user":{"type":"string"},"note":{"type":"string"},"display":{"type":"string"}}}}}

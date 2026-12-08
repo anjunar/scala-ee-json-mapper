@@ -69,6 +69,15 @@ class GuideSuite extends munit.FunSuite:
     intercept[JsonMappingException](wrong.orThrow())
   }
 
+  test("5. problems: parameters and messages in German (1.1)") {
+    val c     = Customer()
+    val wrong = mapper.prepare(Json.parse("""{"name":7,"nope":1}"""), c)
+    assertEquals(wrong.problems.all.head.parameters, Map[String, Any]("expected" -> "string", "found" -> "number", "value" -> "7"))
+    val de = JsonMapper.builder.access(AccessControl.permitAll).messages(ProblemMessages.german).build()
+    assertEquals(de.prepare(Json.parse("""{"name":7}"""), c).problems.all.head.message, "Erwartet: eine Zeichenkette, gefunden: 7")
+    assertEquals(wrong.problems.in(ProblemMessages.german).all.head.message, "Erwartet: eine Zeichenkette, gefunden: 7")
+  }
+
   test("6. a patch") {
     val patch = mapper.patch[Customer](Json.parse("""{"email":"ada@example.com"}"""))
     val c     = Customer()

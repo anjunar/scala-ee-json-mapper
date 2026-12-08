@@ -1,0 +1,136 @@
+Scala 3.9.0, Windows 11, all cores. A-J5 (docs/v1.1/report.md, section 9); SCALA_EE_UPDATE_GOLDEN=1 for the new messages.log;
+run 1: sbt "testFull; forbiddenApiCheck; conformanceCheck; mapperConformanceCheck; cdiConformanceCheck; policyConformanceCheck;
+pilotCheck; apiCheck" with SCALA_EE_API_BASELINE=1.0.0. pilotCheck failed there on the two pilot golden files whose problems
+gained parameters (accepted as deviation D1 by the check itself); with those two files updated, run 2: pilotCheck; apiCheck.
+Run 3: GuideSuite on the JVM and Scala.js, after its test of the guide example of A-J5 was added.
+
+--- run 1
+passed: total 1, failed 0, errors 0, passed 1, cached 0
+passed: total 2, failed 0, errors 0, passed 2, cached 0
+  + 14.2 (1.1): type-mismatch, null-not-allowed and required carry the parameters their messages are made of
+  + 14.2 (1.1): messages in German by the builder or afterwards; a violation keeps its message; a note's parameters
+passed: total 3, failed 0, errors 0, passed 3, cached 0
+  + 14.2 (1.1): type-mismatch, null-not-allowed and required carry the parameters their messages are made of
+  + 14.2 (1.1): messages in German by the builder or afterwards; a violation keeps its message; a note's parameters
+passed: total 2, failed 0, errors 0, passed 2, cached 0
+passed: total 8, failed 0, errors 0, passed 8, cached 0
+result: PASS (1 violations; at least one expected)
+result: PASS (0 violations)
+result: PASS (0 violations)
+result: PASS (0 violations)
+result: PASS (0 violations)
+result: PASS (0 violations)
+result: PASS (0 violations)
+result: PASS (0 violations)
+result: PASS (0 violations)
+[conformance] jvm: exit 0, 339 lines, 654 ms
+[conformance] js-fastLinkJS: exit 0, 339 lines, 1610 ms
+[conformance] js-fullLinkJS: exit 0, 339 lines, 1442 ms
+[conformance] native-image build: exit 0, 37094 ms
+[conformance] native-image: exit 0, 339 lines, 310 ms
+[conformance] Conformance check (docs/ARCHITECTURE.md 21.3): one program, its log per scenario compared with the golden files
+[conformance] java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0; native-image: native-image 25.0.4.1 2026-08-18
+[conformance] jvm: 11 scenarios (0 with per-platform golden files), 339 lines, identical to the golden files
+[conformance] js-fastLinkJS: 11 scenarios (0 with per-platform golden files), 339 lines, identical to the golden files
+[conformance] js-fullLinkJS: 11 scenarios (0 with per-platform golden files), 339 lines, identical to the golden files
+[conformance] native-image: 11 scenarios (0 with per-platform golden files), 339 lines, identical to the golden files
+[conformance] raw output identical to the JVM's: js-fastLinkJS, js-fullLinkJS, native-image (the [per-platform] scenarios differ by design)
+[conformance] result: PASS
+[conformance] jvm: exit 0, 1419 lines, 1543 ms
+[conformance] js-fastLinkJS: exit 0, 1419 lines, 858 ms
+[conformance] js-fullLinkJS: exit 0, 1419 lines, 657 ms
+[conformance] native-image build: exit 0, 51308 ms
+[conformance] native-image: exit 0, 1419 lines, 80 ms
+[conformance] Mapper conformance check (docs/ARCHITECTURE.md 21.2, 21.3): one program, its log per scenario compared with the golden files
+[conformance] java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0; native-image: native-image 25.0.4.1 2026-08-18
+[conformance] jvm: 55 scenarios (0 with per-platform golden files), 1419 lines, identical to the golden files
+[conformance] jvm: messages: golden file written (messages.log)
+[conformance] js-fastLinkJS: 55 scenarios (0 with per-platform golden files), 1419 lines, identical to the golden files
+[conformance] js-fullLinkJS: 55 scenarios (0 with per-platform golden files), 1419 lines, identical to the golden files
+[conformance] native-image: 55 scenarios (0 with per-platform golden files), 1419 lines, identical to the golden files
+[conformance] raw output identical to the JVM's: js-fastLinkJS, js-fullLinkJS, native-image (the [per-platform] scenarios differ by design)
+[conformance] result: PASS
+[conformance] jvm: exit 0, 54 lines, 1017 ms
+[conformance] js-fastLinkJS: exit 0, 54 lines, 344 ms
+[conformance] js-fullLinkJS: exit 0, 54 lines, 249 ms
+[conformance] native-image build: exit 0, 63397 ms
+[conformance] native-image: exit 0, 54 lines, 97 ms
+[conformance] CDI conformance check (docs/ARCHITECTURE.md 16.3, 21.3, A-J9): one program, its log per scenario compared with the golden files
+[conformance] java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0; native-image: native-image 25.0.4.1 2026-08-18
+[conformance] jvm: 7 scenarios (0 with per-platform golden files), 54 lines, identical to the golden files
+[conformance] js-fastLinkJS: 7 scenarios (0 with per-platform golden files), 54 lines, identical to the golden files
+[conformance] js-fullLinkJS: 7 scenarios (0 with per-platform golden files), 54 lines, identical to the golden files
+[conformance] native-image: 7 scenarios (0 with per-platform golden files), 54 lines, identical to the golden files
+[conformance] raw output identical to the JVM's: js-fastLinkJS, js-fullLinkJS, native-image (the [per-platform] scenarios differ by design)
+[conformance] result: PASS
+[conformance] jvm: exit 0, 178 lines, 738 ms
+[conformance] js-fastLinkJS: exit 0, 178 lines, 244 ms
+[conformance] js-fullLinkJS: exit 0, 178 lines, 217 ms
+[conformance] native-image build: exit 0, 35648 ms
+[conformance] native-image: exit 0, 178 lines, 56 ms
+[conformance] Policy bridge conformance check (docs/ARCHITECTURE.md 11.6, 21.3, A-J11): one program, its log per scenario compared with the golden files
+[conformance] java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0; native-image: native-image 25.0.4.1 2026-08-18
+[conformance] jvm: 7 scenarios (0 with per-platform golden files), 178 lines, identical to the golden files
+[conformance] js-fastLinkJS: 7 scenarios (0 with per-platform golden files), 178 lines, identical to the golden files
+[conformance] js-fullLinkJS: 7 scenarios (0 with per-platform golden files), 178 lines, identical to the golden files
+[conformance] native-image: 7 scenarios (0 with per-platform golden files), 178 lines, identical to the golden files
+[conformance] raw output identical to the JVM's: js-fastLinkJS, js-fullLinkJS, native-image (the [per-platform] scenarios differ by design)
+[conformance] result: PASS
+[conformance] jvm: exit 0, 106 lines, 739 ms
+[conformance] js-fastLinkJS: exit 0, 106 lines, 273 ms
+[conformance] J7 pilot check (docs/ARCHITECTURE.md 21.2, docs/j7/report.md): the feature "requests" on the new mapper, its log per scenario compared with the golden files
+[conformance] java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0
+[conformance] jvm: 15 scenarios (0 with per-platform golden files), 106 lines, 2 differences
+[conformance] jvm: j7-update-wrong-values: differs from j7-update-wrong-values.log
+[conformance]     line 3: golden new: {"errors":[{"path":["status"],"code":"type-mismatch","message":"UNKNOWN is not a case of InquiryStatus","parameters":{}},{"path":["note"],"code":"type-mismatch","message":"expected a string, found a number","parameters":{}}]} | jvm new: {"errors":[{"path":["status"],"code":"type-mismatch","message":"UNKNOWN is not a case of InquiryStatus","parameters":{"expected":"case","found":"string","type":"InquiryStatus","value":"UNKNOWN"}},{"path":["note"],"code":"type-mismatch","message":"expected a string, found a number","parameters":{"expected":"string","found":"number","value":"42"}}]}
+[conformance]     line 6: golden accepted added /errors/0/parameters: {} (D1 the problem form adds fields, 14.3) | jvm accepted added /errors/0/parameters: {"expected":"case","found":"string","type":"InquiryStatus","value":"UNKNOWN"} (D1 the problem form adds fields, 14.3)
+[conformance]     line 9: golden accepted added /errors/1/parameters: {} (D1 the problem form adds fields, 14.3) | jvm accepted added /errors/1/parameters: {"expected":"string","found":"number","value":"42"} (D1 the problem form adds fields, 14.3)
+[conformance] jvm: j7-submit-wrong-values: differs from j7-submit-wrong-values.log
+[conformance]     line 1: golden new: {"errors":[{"path":["name"],"code":"type-mismatch","message":"expected a string, found a number","parameters":{}},{"path":["privacyConsent"],"code":"type-mismatch","message":"expected a boolean, found a string","parameters":{}},{"path":["answers"],"code":"type-mismatch","message":"expected an array, found an object","parameters":{}}]} | jvm new: {"errors":[{"path":["name"],"code":"type-mismatch","message":"expected a string, found a number","parameters":{"expected":"string","found":"number","value":"7"}},{"path":["privacyConsent"],"code":"type-mismatch","message":"expected a boolean, found a string","parameters":{"expected":"boolean","found":"string","value":"yes"}},{"path":["answers"],"code":"type-mismatch","message":"expected an array, found an object","parameters":{"expected":"array","found":"object"}}]}
+[conformance]     line 4: golden accepted added /errors/0/parameters: {} (D1 the problem form adds fields, 14.3) | jvm accepted added /errors/0/parameters: {"expected":"string","found":"number","value":"7"} (D1 the problem form adds fields, 14.3)
+[conformance]     line 7: golden accepted added /errors/1/parameters: {} (D1 the problem form adds fields, 14.3) | jvm accepted added /errors/1/parameters: {"expected":"boolean","found":"string","value":"yes"} (D1 the problem form adds fields, 14.3)
+[conformance]     line 10: golden accepted added /errors/2/parameters: {} (D1 the problem form adds fields, 14.3) | jvm accepted added /errors/2/parameters: {"expected":"array","found":"object"} (D1 the problem form adds fields, 14.3)
+[conformance] js-fastLinkJS: 15 scenarios (0 with per-platform golden files), 106 lines, 2 differences
+[conformance] js-fastLinkJS: j7-update-wrong-values: differs from j7-update-wrong-values.log
+[conformance]     line 3: golden new: {"errors":[{"path":["status"],"code":"type-mismatch","message":"UNKNOWN is not a case of InquiryStatus","parameters":{}},{"path":["note"],"code":"type-mismatch","message":"expected a string, found a number","parameters":{}}]} | js-fastLinkJS new: {"errors":[{"path":["status"],"code":"type-mismatch","message":"UNKNOWN is not a case of InquiryStatus","parameters":{"expected":"case","found":"string","type":"InquiryStatus","value":"UNKNOWN"}},{"path":["note"],"code":"type-mismatch","message":"expected a string, found a number","parameters":{"expected":"string","found":"number","value":"42"}}]}
+[conformance]     line 6: golden accepted added /errors/0/parameters: {} (D1 the problem form adds fields, 14.3) | js-fastLinkJS accepted added /errors/0/parameters: {"expected":"case","found":"string","type":"InquiryStatus","value":"UNKNOWN"} (D1 the problem form adds fields, 14.3)
+[conformance]     line 9: golden accepted added /errors/1/parameters: {} (D1 the problem form adds fields, 14.3) | js-fastLinkJS accepted added /errors/1/parameters: {"expected":"string","found":"number","value":"42"} (D1 the problem form adds fields, 14.3)
+[conformance] js-fastLinkJS: j7-submit-wrong-values: differs from j7-submit-wrong-values.log
+[conformance]     line 1: golden new: {"errors":[{"path":["name"],"code":"type-mismatch","message":"expected a string, found a number","parameters":{}},{"path":["privacyConsent"],"code":"type-mismatch","message":"expected a boolean, found a string","parameters":{}},{"path":["answers"],"code":"type-mismatch","message":"expected an array, found an object","parameters":{}}]} | js-fastLinkJS new: {"errors":[{"path":["name"],"code":"type-mismatch","message":"expected a string, found a number","parameters":{"expected":"string","found":"number","value":"7"}},{"path":["privacyConsent"],"code":"type-mismatch","message":"expected a boolean, found a string","parameters":{"expected":"boolean","found":"string","value":"yes"}},{"path":["answers"],"code":"type-mismatch","message":"expected an array, found an object","parameters":{"expected":"array","found":"object"}}]}
+[conformance]     line 4: golden accepted added /errors/0/parameters: {} (D1 the problem form adds fields, 14.3) | js-fastLinkJS accepted added /errors/0/parameters: {"expected":"string","found":"number","value":"7"} (D1 the problem form adds fields, 14.3)
+[conformance]     line 7: golden accepted added /errors/1/parameters: {} (D1 the problem form adds fields, 14.3) | js-fastLinkJS accepted added /errors/1/parameters: {"expected":"boolean","found":"string","value":"yes"} (D1 the problem form adds fields, 14.3)
+[conformance]     line 10: golden accepted added /errors/2/parameters: {} (D1 the problem form adds fields, 14.3) | js-fastLinkJS accepted added /errors/2/parameters: {"expected":"array","found":"object"} (D1 the problem form adds fields, 14.3)
+[conformance] raw output identical to the JVM's: js-fastLinkJS (the [per-platform] scenarios differ by design)
+[conformance] result: FAIL (4 differences)
+--- run 2
+[conformance] jvm: exit 0, 106 lines, 965 ms
+[conformance] js-fastLinkJS: exit 0, 106 lines, 357 ms
+[conformance] J7 pilot check (docs/ARCHITECTURE.md 21.2, docs/j7/report.md): the feature "requests" on the new mapper, its log per scenario compared with the golden files
+[conformance] java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0
+[conformance] jvm: 15 scenarios (0 with per-platform golden files), 106 lines, identical to the golden files
+[conformance] js-fastLinkJS: 15 scenarios (0 with per-platform golden files), 106 lines, identical to the golden files
+[conformance] raw output identical to the JVM's: js-fastLinkJS (the [per-platform] scenarios differ by design)
+[conformance] result: PASS
+[api] fixture: MiMa 3, TASTy-MiMa 3 problem(s)
+[api] json-itself: MiMa 0, TASTy-MiMa 0 problem(s)
+[api] mapper-itself: MiMa 0, TASTy-MiMa 0 problem(s)
+[api] validation-itself: MiMa 0, TASTy-MiMa 0 problem(s)
+[api] time-itself: MiMa 0, TASTy-MiMa 0 problem(s)
+[api] cdi-itself: MiMa 0, TASTy-MiMa 0 problem(s)
+[api] validation-cdi-itself: MiMa 0, TASTy-MiMa 0 problem(s)
+[api] policy-itself: MiMa 0, TASTy-MiMa 0 problem(s)
+[api] json-release: MiMa 0, TASTy-MiMa 0 problem(s)
+[api] mapper-release: MiMa 0, TASTy-MiMa 0 problem(s)
+[api] validation-release: MiMa 0, TASTy-MiMa 0 problem(s)
+[api] time-release: MiMa 0, TASTy-MiMa 0 problem(s)
+[api] cdi-release: MiMa 0, TASTy-MiMa 0 problem(s)
+[api] validation-cdi-release: MiMa 0, TASTy-MiMa 0 problem(s)
+[api] policy-release: MiMa 0, TASTy-MiMa 0 problem(s)
+[api] result: PASS; C:\Users\Patrick\IdeaProjects\scala-ee-json-mapper\target\j6\api\summary.txt
+--- run 3
+  + 5. problems: parameters and messages in German (1.1)
+passed: total 1, failed 0, errors 0, passed 1, cached 0
+passed: total 1, failed 0, errors 0, passed 1, cached 0
+  + 5. problems: parameters and messages in German (1.1)
+passed: total 1, failed 0, errors 0, passed 1, cached 0
+passed: total 1, failed 0, errors 0, passed 1, cached 0

@@ -125,6 +125,18 @@ mapper.prepare(doc, c, View.all[Customer], MergeOptions().withRules(InputRules.s
 
 `problems.toJson` is the answer a REST resource sends (14.3).
 
+Since 1.1 every problem and note carries the parameters its message is made of, the same in every language (14.2):
+`/name` above has `{"expected":"string","found":"number","value":"7"}`. A client builds its own text from them, or the
+builder gives the mapper's messages in German, or in an application's own `ProblemMessages`:
+
+```scala
+val de = JsonMapper.builder.access(AccessControl.permitAll).messages(ProblemMessages.german).build()
+de.prepare(Json.parse("""{"name":7}"""), c).problems.all.head.message   // Erwartet: eine Zeichenkette, gefunden: 7
+wrong.problems.in(ProblemMessages.german)                               // afterwards, as a glue does per request
+```
+
+A violation keeps Validation's message, which Validation localises.
+
 ## 6. A patch
 
 A `Patch[T]` is a typed partial document, bound without a target, applied later (9.8):

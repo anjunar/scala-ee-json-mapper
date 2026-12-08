@@ -11,6 +11,7 @@ private[mapper] object FormsPlatform:
       "Locale",
       null,
       "a language tag (BCP 47)",
+      "language-tag",
       v => v.asInstanceOf[Locale].toLanguageTag,
       s =>
         try new Locale.Builder().setLanguageTag(s).build()

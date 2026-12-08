@@ -133,6 +133,11 @@ trait JsonMapper:
     */
   def defaultView[E](using t: TypeToken[E]): View[E] = View.all[E]
 
+  /** The messages of the problems and notes this mapper reports (`Builder.messages`), for problems a glue makes itself,
+    * such as `Problems.of` a syntax error: `Problems.of(e).in(mapper.messages)`. Since 1.1.
+    */
+  def messages: ProblemMessages = ProblemMessages.english
+
 object JsonMapper:
   def builder: Builder = new Builder
 
@@ -175,6 +180,7 @@ object JsonMapper:
     private var memberRules                         = Vector.empty[(ClassDescriptor[?], Members.Rule)]
     private var named                               = scala.collection.immutable.VectorMap.empty[String, View[?]]
     private var defaults                            = Vector.empty[(ClassDescriptor[?], View[?])]
+    private var problemMessages: ProblemMessages     = ProblemMessages.english
     // The bindings of the mapper built last, for `memberNames`, which other threads read: a map of one entry, since
     // the mapper has no volatile fields (forbiddenApiCheck).
     private val built = new ConcurrentHashMap[Integer, Bindings](1, 1f, 1)
@@ -254,6 +260,11 @@ object JsonMapper:
     def defaultView[E](v: View[E]): Builder =
       defaults = defaults :+ (Reflection.of[E](using v.root) -> v); this
 
+    /** The language of the problems and notes this builder's mappers report (14.2): `ProblemMessages.english` by default,
+      * `ProblemMessages.german`, or an application's own. A violation keeps Validation's message. Since 1.1.
+      */
+    def messages(m: ProblemMessages): Builder = { problemMessages = m; this }
+
     /** The type key (6.7), `@type` by default. */
     def typeKey(k: String): Builder = { key = k; this }
 
@@ -306,7 +317,7 @@ object JsonMapper:
       )
       val bindings = new Bindings(config)
       built.put(0, bindings)
-      new Impl(new Shared(bindings, key, keyEverywhere, unwrap, include, rules, validation, accessName, named, defaults), accessControl.nn, references)
+      new Impl(new Shared(bindings, key, keyEverywhere, unwrap, include, rules, validation, accessName, named, defaults, problemMessages), accessControl.nn, references)
 
   /** What the mappers of one builder share, whatever their access control: bindings and compiled views. */
   private final class Shared(
@@ -319,7 +330,8 @@ object JsonMapper:
       val validator: ObjectValidator | Null,
       val accessField: String,
       val named: Map[String, View[?]] = Map.empty,
-      val defaults: Vector[(ClassDescriptor[?], View[?])] = Vector.empty
+      val defaults: Vector[(ClassDescriptor[?], View[?])] = Vector.empty,
+      val messages: ProblemMessages = ProblemMessages.english
   ):
     private val views = new ConcurrentHashMap[View[?], ViewNode]()
     // The default view per root type (7.3), or `noDefault`: found on first use.
@@ -397,9 +409,10 @@ object JsonMapper:
     private def reader(options: MergeOptions): Reader =
       new Reader(
         new ReadConfig(typeKey, typeKeyEverywhere, unwrapper, access, resolver, options.rules.getOrElse(rules), show,
-          shared.validator, options.groups, options.scope, accessField)
+          shared.validator, options.groups, options.scope, accessField, shared.messages)
       )
 
+    override def messages: ProblemMessages = shared.messages
     override def views: Map[String, View[?]] = shared.named
     override def defaultView[E](using t: TypeToken[E]): View[E] =
       val v = defaultOf(t.tpe)
@@ -467,7 +480,7 @@ object JsonMapper:
     private def check(json: Json, tpe: Type, view: View[?] | Null): Unit =
       val c = new PatchCheck(typeKey, rules, accessField)
       c.root(json, rootForm(tpe), nodeOf(view, tpe))
-      if c.problems.nonEmpty then throw JsonMappingException(new Problems(c.problems.toVector))
+      if c.problems.nonEmpty then throw JsonMappingException(new Problems(c.problems.toVector).in(shared.messages))
 
     def prepare[T](patch: Patch[T], target: T): PreparedChange[T] = prepare(patch, target, MergeOptions.default)
     def prepare[T](patch: Patch[T], target: T, options: MergeOptions): PreparedChange[T] =
@@ -482,7 +495,7 @@ object JsonMapper:
       val node     = nodeOf(view, tpe)
       val required = if options.required == null then ViewNode.Nothing else compiled(options.required.nn)
       val w = new Writer(
-        new WriteConfig(typeKey, typeKeyEverywhere, options.inclusion.getOrElse(inclusion), unwrapper, access, accessField = if options.access then accessField else null),
+        new WriteConfig(typeKey, typeKeyEverywhere, options.inclusion.getOrElse(inclusion), unwrapper, access, accessField = if options.access then accessField else null, messages = shared.messages),
         required
       )
       w.result(w.root(value, form, node))
@@ -499,7 +512,7 @@ object JsonMapper:
       val viewNode   = ViewNode.union(nodeOf(view, tpe), alwaysNode)
       val tracking   = new Tracking(typeKey)
       def snapshot(): Json =
-        val w = new Writer(new WriteConfig(typeKey, typeKeyEverywhere, Inclusion.All, unwrapper, access, inputOnly = true), ViewNode.Nothing)
+        val w = new Writer(new WriteConfig(typeKey, typeKeyEverywhere, Inclusion.All, unwrapper, access, inputOnly = true, messages = shared.messages), ViewNode.Nothing)
         w.result(w.root(model, form, viewNode))
       new Tracked[Any](model, () => snapshot(), (b, n) => tracking.root(b, n, form, alwaysNode))
 

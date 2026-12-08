@@ -4,7 +4,7 @@ import scala.collection.immutable.{ArraySeq, VectorMap}
 import scala.collection.mutable.ArrayBuffer
 
 import com.anjunar.scalaee.json.{Json, Numbers}
-import com.anjunar.scalaee.json.mapper.{Inclusion, InputRules, Note, PlannedChange, PreparedChange, Problem, Problems, UnknownType, ValidationScope}
+import com.anjunar.scalaee.json.mapper.{Inclusion, InputRules, Note, PlannedChange, PreparedChange, Problem, ProblemMessages, Problems, UnknownType, ValidationScope}
 import com.anjunar.scalaee.json.mapper.spi.{AccessControl, EntityResolver, Found, ObjectAccess, ObjectState, ObjectValidator, ReferenceRequest, Resolution, Unwrapper}
 import com.anjunar.scalaee.reflection.{Arguments, ClassDescriptor, ClassKind, ObjectDescriptor}
 
@@ -21,7 +21,9 @@ private[mapper] final class ReadConfig(
     val groups: Seq[Class[?]],
     val scope: ValidationScope,
     /** The access field of 13.3, ignored on input. */
-    val accessField: String = "$access"
+    val accessField: String = "$access",
+    /** The language of the problems and notes (14.2; 1.1). */
+    val messages: ProblemMessages = ProblemMessages.english
 )
 
 // The decoded document (docs/ARCHITECTURE.md 9.1): what phase 1 knows before the resolver has answered and before the
@@ -153,10 +155,15 @@ private[mapper] final class Reader(config: ReadConfig):
     pop()
     DFailed
 
+  /** A value refused by its form (14.2): its code, message and parameters. */
+  private def refuse(r: Form.Refusal): D = problem(r.code, r.message, r.parameters)
+
+  private def refuseAt(key: Any, r: Form.Refusal): D = problemAt(key, r.code, r.message, r.parameters)
+
   /** A case of 9.2 that the rules either report or ignore and note. */
-  private def ignored(strict: Boolean, code: String, message: String): Unit =
-    if strict then problems += new Problem(here(), code, message)
-    else notes += new Note(here(), code, message)
+  private def ignored(strict: Boolean, code: String, message: String, parameters: Map[String, Any]): Unit =
+    if strict then problems += new Problem(here(), code, message, parameters)
+    else notes += new Note(here(), code, message, parameters)
 
   /** A problem since `from` at a key of the object being decoded: at the depth `depth`, which the key's own path has. */
   private def direct(from: Int, depth: Int): Boolean =
@@ -199,13 +206,13 @@ private[mapper] final class Reader(config: ReadConfig):
           val why = form.notAdmitted(t)
           problem("not-described", if why != null then why else s"${t.getClass.getName} is not described by Scala EE Reflection, or not a class this position admits", Map("class" -> t.getClass.getName))
         else if b.immutableValue then
-          problem("read-only", s"${b.typeName} is immutable: a merge has no place to put the rebuilt value; read creates one (6.6)")
+          problem("read-only", s"${b.typeName} is immutable: a merge has no place to put the rebuilt value; read creates one (6.6)", Map("reason" -> "immutable", "class" -> b.typeName))
         else
           o.get(typeKey) match
             case Some(Json.Str(name)) if name != b.typeName =>
-              problemAt(typeKey, "type-change", s"the target is a ${b.typeName}, the document names $name (6.7)")
+              problemAt(typeKey, "type-change", s"the target is a ${b.typeName}, the document names $name (6.7)", Map("class" -> b.typeName, "name" -> name))
             case Some(Json.Str(_)) | None => ()
-            case Some(other)              => problemAt(typeKey, "type-mismatch", s"expected a string, found ${Form.found(other)}")
+            case Some(other)              => refuseAt(typeKey, Form.refusal("a string", "string", other))
           val id = b.identityImpl
           if id != null && state == ObjectState.Existing then
             o.get(id.name).foreach { j =>
@@ -224,7 +231,7 @@ private[mapper] final class Reader(config: ReadConfig):
           mergeInto(t, b, o, node.forClass(b.descriptor), config.access.root(t, b.model, state), state == ObjectState.New, Nil)
           // The root's identity or type key at fault: the document is not about this object, which is not validated.
           if validating && direct(p0, 1) then subjectOf(t, Vector.empty, state == ObjectState.New).skip = true
-      case other => problem("type-mismatch", s"expected an object, found ${Form.found(other)}")
+      case other => refuse(Form.refusal("an object", "object", other))
 
   /** Creating the root from the document (6.6). A root object is not resolved (9.4, rule 2): it takes the document's
     * identity if the caller may write it on a new object. Other roots (a list, an `Option`, a value) are decoded as
@@ -237,8 +244,8 @@ private[mapper] final class Reader(config: ReadConfig):
           case o: Json.Obj =>
             val b = bindingByKey(o, f, null)
             if b == null then DFailed else createNew(o, b, node, null, null, null, rootPlaces(b, o, documentIdentity(b, o)))
-          case Json.Null => problem("null-not-allowed", "null for the root, which is not optional")
-          case other     => problem("type-mismatch", s"expected an object, found ${Form.found(other)}")
+          case Json.Null => problem("null-not-allowed", "null for the root, which is not optional", Map("position" -> "root"))
+          case other     => refuse(Form.refusal("an object", "object", other))
       case other => decodeForm(json, other, null, node, null, null, null, ownerNew = true)
     newRoot
 
@@ -341,7 +348,7 @@ private[mapper] final class Reader(config: ReadConfig):
         val p = b.propertyImpl(key)
         // Refinement 2: what the caller may neither read nor write does not exist for the caller.
         if p == null || (!acc.mayRead(p.logical) && !writeOnly(p, acc)) then
-          ignored(rules.unknownProperty, "unknown-property", s"$key is not a property of ${b.typeName}")
+          ignored(rules.unknownProperty, "unknown-property", s"$key is not a property of ${b.typeName}", Map("property" -> key, "class" -> b.typeName))
         else if !acc.mayRead(p.logical) then
           // Write-only (11.6, point 1; Q-J18): planned without comparing it with the value, which the caller may not see.
           val reason = refusal(o, p, node, acc)
@@ -383,11 +390,11 @@ private[mapper] final class Reader(config: ReadConfig):
     */
   private def refusedUnseen(p: BoundPropertyImpl, reason: Int): Unit =
     reason match
-      case NotSelected => ignored(rules.notAccepted, "not-accepted", s"${p.name} is not selected by the view")
-      case NotInput    => ignored(rules.notAccepted, "not-accepted", s"${p.name} is not bound for input")
-      case ReadOnly    => ignored(rules.readOnly, "read-only", readOnly(p))
-      case Bound       => ignored(rules.bound, "bound", s"${p.name} is bound")
-      case _           => ignored(rules.denied, "denied", s"${p.name} may not be written")
+      case NotSelected => ignored(rules.notAccepted, "not-accepted", s"${p.name} is not selected by the view", Map("property" -> p.name, "reason" -> "view"))
+      case NotInput    => ignored(rules.notAccepted, "not-accepted", s"${p.name} is not bound for input", Map("property" -> p.name, "reason" -> "input"))
+      case ReadOnly    => ignored(rules.readOnly, "read-only", readOnly(p), Map("property" -> p.name))
+      case Bound       => ignored(rules.bound, "bound", s"${p.name} is bound", Map("property" -> p.name))
+      case _           => ignored(rules.denied, "denied", s"${p.name} may not be written", Map("property" -> p.name))
 
   /** A property that may not be written (9.2): a value equal to the current one asks for nothing (refinement 1), else the
     * rules decide. A property that holds objects is not decoded, which would merge, create and ask the resolver for a
@@ -405,11 +412,11 @@ private[mapper] final class Reader(config: ReadConfig):
           case d    => p.same(p.current(o), realize(d.nn))
     if !equal then
       reason match
-        case NotSelected => ignored(rules.notAccepted, "not-accepted", s"${p.name} is not selected by the view")
-        case NotInput    => ignored(rules.notAccepted, "not-accepted", s"${p.name} is not bound for input")
-        case ReadOnly    => ignored(rules.readOnly, "read-only", readOnly(p))
-        case Bound       => ignored(rules.bound, "bound", s"${p.name} is bound")
-        case _           => ignored(rules.denied, "denied", s"${p.name} may not be written")
+        case NotSelected => ignored(rules.notAccepted, "not-accepted", s"${p.name} is not selected by the view", Map("property" -> p.name, "reason" -> "view"))
+        case NotInput    => ignored(rules.notAccepted, "not-accepted", s"${p.name} is not bound for input", Map("property" -> p.name, "reason" -> "input"))
+        case ReadOnly    => ignored(rules.readOnly, "read-only", readOnly(p), Map("property" -> p.name))
+        case Bound       => ignored(rules.bound, "bound", s"${p.name} is bound", Map("property" -> p.name))
+        case _           => ignored(rules.denied, "denied", s"${p.name} may not be written", Map("property" -> p.name))
 
   /** What the read-only case of 9.2 says of `p`. */
   private def readOnly(p: BoundPropertyImpl): String =
@@ -434,20 +441,20 @@ private[mapper] final class Reader(config: ReadConfig):
             val cur = if before == null then Vector.empty else before.asInstanceOf[Vector[Any]]
             decodeElements(es, p.valueForm, cur, node, acc, p, owner, ownerNew, if p.kind == SetK then distinct else vector, p.kind == SetK)
           case Json.Null => nullCollection(Vector.empty)
-          case other     => problem("type-mismatch", s"expected an array, found ${Form.found(other)}")
+          case other     => refuse(Form.refusal("an array", "array", other))
       case MapK =>
         jv match
           case o: Json.Obj =>
             val cur = if before == null then null else before.asInstanceOf[scala.collection.Map[Any, Any]]
             decodeEntries(o, p.keyForm.nn, p.valueForm, cur, node, acc, p, owner, ownerNew)
           case Json.Null => nullCollection(VectorMap.empty[Any, Any])
-          case other     => problem("type-mismatch", s"expected an object, found ${Form.found(other)}")
+          case other     => refuse(Form.refusal("an object", "object", other))
       case _ => decodeForm(jv, p.valueForm, before, node, acc, p, owner, ownerNew)
 
   private def nullCollection(empty: Any): D =
-    if rules.nullCollection then problem("null-not-allowed", "null for a collection")
+    if rules.nullCollection then problem("null-not-allowed", "null for a collection", Map("position" -> "collection"))
     else
-      notes += new Note(here(), "cleared", "null for a collection: cleared")
+      notes += new Note(here(), "cleared", "null for a collection: cleared", Map.empty)
       new DValue(empty)
 
   private def decodeForm(jv: Json, form: Form, current: Any, node: ViewNode, acc: ObjectAccess | Null, p: BoundPropertyImpl | Null, owner: AnyRef | Null, ownerNew: Boolean): D =
@@ -461,11 +468,11 @@ private[mapper] final class Reader(config: ReadConfig):
             case DFailed   => DFailed
             case d         => new DSome(d, o)
       case r: Form.Ref => decodeRef(jv, r, current, p, owner)
-      case _ if jv == Json.Null && (form ne Form.AnyJson) => problem("null-not-allowed", "null for a property that is not optional")
+      case _ if jv == Json.Null && (form ne Form.AnyJson) => problem("null-not-allowed", "null for a property that is not optional", Map("position" -> "property"))
       case l: Form.Leaf =>
         l.decode(jv) match
           case Right(v)            => new DValue(v)
-          case Left((code, cause)) => problem(code, cause)
+          case Left(r)            => refuse(r)
       case o: Form.Obj =>
         val cur = current.asInstanceOf[AnyRef]
         decodeObject(jv, o, if cur == null then null else unwrap(cur), null, node, acc, p, owner, ownerNew, element = false)
@@ -475,7 +482,7 @@ private[mapper] final class Reader(config: ReadConfig):
             val it  = c.iterable(current)
             val cur = if it == null then Vector.empty[Any] else it.toVector
             decodeElements(es, c.element, cur, node, acc, p, owner, ownerNew, v => c.build(v), c.kind == Form.CollKind.Set)
-          case other => problem("type-mismatch", s"expected an array, found ${Form.found(other)}")
+          case other => refuse(Form.refusal("an array", "array", other))
       case m: Form.MapF =>
         jv match
           case o: Json.Obj =>
@@ -483,7 +490,7 @@ private[mapper] final class Reader(config: ReadConfig):
               case mm: scala.collection.Map[?, ?] => mm.asInstanceOf[scala.collection.Map[Any, Any]]
               case _                              => null
             decodeEntries(o, m.key, m.value, cur, node, acc, p, owner, ownerNew)
-          case other => problem("type-mismatch", s"expected an object, found ${Form.found(other)}")
+          case other => refuse(Form.refusal("an object", "object", other))
 
   /** A map's entries by key (9.5): an existing key's value is merged into or replaced, a new key added, one the document
     * does not list removed.
@@ -497,9 +504,9 @@ private[mapper] final class Reader(config: ReadConfig):
       val (k, jv) = o.fields(i)
       push(k)
       decodeKey(k, keyForm) match
-        case Left((code, cause)) =>
+        case Left(r) =>
           keys(i) = k
-          values(i) = problem(code, cause)
+          values(i) = refuse(r)
         case Right(key) =>
           keys(i) = key
           val cur = if current == null then null else current.getOrElse(key, null)
@@ -610,13 +617,13 @@ private[mapper] final class Reader(config: ReadConfig):
               case None =>
                 if rules.unknownType == UnknownType.Declared then
                   push(typeKey)
-                  notes += new Note(here(), "unknown-subtype", s"${r.target.unknownSubtype(name)}, read as ${r.target.declaredClass.name} (6.7)")
+                  notes += new Note(here(), "unknown-subtype", s"${r.target.unknownSubtype(name)}, read as ${r.target.declaredClass.name} (6.7)", Map("name" -> name, "readAs" -> r.target.declaredClass.name))
                   pop()
                 else
                   problemAt(typeKey, "unknown-subtype", s"${r.target.unknownSubtype(name)} (6.7)", Map("name" -> name))
                   bad = true
           case Some(other) =>
-            problemAt(typeKey, "type-mismatch", s"expected a string, found ${Form.found(other)}")
+            refuseAt(typeKey, Form.refusal("a string", "string", other))
             bad = true
           case None => ()
         val fields = o.fields
@@ -625,12 +632,12 @@ private[mapper] final class Reader(config: ReadConfig):
           val k = fields(i)._1
           if k != typeKey && k != accessKey && k != idp.name && isLast(fields, i) then
             push(k)
-            ignored(rules.notAccepted, "not-accepted", s"$k belongs to the target, which a document does not change through a reference (8.4)")
+            ignored(rules.notAccepted, "not-accepted", s"$k belongs to the target, which a document does not change through a reference (8.4)", Map("property" -> k, "reason" -> "reference"))
             pop()
           i += 1
         val idJson = o.get(idp.name)
         if idJson.isEmpty || noIdentity(idJson.get) then
-          problem("reference-not-found", s"a reference names an existing ${actual.name} by its identity; without one it would be new, and a document does not create the target of a reference (8.4)")
+          problem("reference-not-found", s"a reference names an existing ${actual.name} by its identity; without one it would be new, and a document does not create the target of a reference (8.4)", Map("class" -> actual.name))
         else
           push(idp.name)
           val id = identityOf(idp, idJson.get, report = true)
@@ -642,7 +649,7 @@ private[mapper] final class Reader(config: ReadConfig):
             r.adapter.loaded(current) match
               case Some(t) if !actual.isInstance(unwrap(t)) =>
                 val vb = r.target.bindingFor(unwrap(t))
-                problemAt(typeKey, "type-change", s"the reference names a ${actual.name}, and $id is a ${if vb == null then unwrap(t).getClass.getName else vb.typeName} (6.7)")
+                problemAt(typeKey, "type-change", s"the reference names a ${actual.name}, and $id is a ${if vb == null then unwrap(t).getClass.getName else vb.typeName} (6.7)", Map("class" -> (if vb == null then unwrap(t).getClass.getName else vb.typeName), "name" -> actual.name))
               case _ => new DValue(current)
           else
             val req     = new ReferenceRequest(r.target.declaredClass, actual, id, None, Option(owner), if p == null then None else Some(p.logical), here())
@@ -652,13 +659,13 @@ private[mapper] final class Reader(config: ReadConfig):
               pending.answer = answer match
                 case Resolution.Existing(found) => referenceTo(found, req, r)
                 case Resolution.New =>
-                  problem("reference-not-found", s"no ${actual.name} with this identity: a reference names an existing object, and a document does not create one (8.4)", Map("id" -> id))
+                  problem("reference-not-found", s"no ${actual.name} with this identity: a reference names an existing object, and a document does not create one (8.4)", Map("id" -> id, "class" -> actual.name))
                 case Resolution.Refused(reason) => problem("reference-refused", "the reference was refused", Map("reason" -> reason))
                 case null                       => throw IllegalStateException(s"the resolver answered null for $req (9.4)")
               clearPath()
             }
             pending
-      case other => problem("type-mismatch", s"expected null or an object with the identity of ${r.target.declaredClass.name} (a reference), found ${Form.found(other)}")
+      case other => refuse(Form.refusal(s"null or an object with the identity of ${r.target.declaredClass.name} (a reference)", "reference", other, "type" -> r.target.declaredClass.name))
 
   /** The reference an answer `Existing` gives (8.4): to the object, an instance of the target's class with the requested
     * identity; or the answer itself where it is a reference to that identity, which a resolver builds when it accepts the
@@ -676,7 +683,7 @@ private[mapper] final class Reader(config: ReadConfig):
       if vb == null || !r.target.declaredClass.isInstance(v) || vb.identityOf(v) != req.id then
         throw IllegalStateException(s"the resolver answered a ${v.getClass.getName} with the identity ${if vb == null then "?" else String.valueOf(vb.identityOf(v))} for $req (9.4, rule 6)")
       if !req.actual.isInstance(v) then
-        problemAt(typeKey, "type-change", s"the reference names a ${req.actual.name}, and ${req.id} is a ${vb.typeName} (6.7)")
+        problemAt(typeKey, "type-change", s"the reference names a ${req.actual.name}, and ${req.id} is a ${vb.typeName} (6.7)", Map("class" -> vb.typeName, "name" -> req.actual.name))
       else new DValue(r.adapter.of(v))
 
   /** The identity through which a position matches its objects (6.8, rule 6): the declared type's at a polymorphic
@@ -713,8 +720,8 @@ private[mapper] final class Reader(config: ReadConfig):
         case l: Form.Leaf =>
           l.decode(j) match
             case Right(v) => Bindings.identityValue(v)
-            case Left((code, cause)) =>
-              if report then problem(code, cause)
+            case Left(r) =>
+              if report then refuse(r)
               Bad
         case _ => Bad
 
@@ -731,28 +738,28 @@ private[mapper] final class Reader(config: ReadConfig):
             val declared = declaredFor(form)
             if declared != null then
               push(typeKey)
-              notes += new Note(here(), "unknown-subtype", s"${form.unknownSubtype(name)}, read as ${form.declaredClass.name} (6.7)")
+              notes += new Note(here(), "unknown-subtype", s"${form.unknownSubtype(name)}, read as ${form.declaredClass.name} (6.7)", Map("name" -> name, "readAs" -> form.declaredClass.name))
               pop()
               declared
             else
               problemAt(typeKey, "unknown-subtype", s"${form.unknownSubtype(name)} (6.7)", Map("name" -> name))
               null
       case Some(other) =>
-        problemAt(typeKey, "type-mismatch", s"expected a string, found ${Form.found(other)}")
+        refuseAt(typeKey, Form.refusal("a string", "string", other))
         null
       case None =>
         if !form.polymorphic then form.onlyBinding
         else if fallback != null then
           val b = form.bindingFor(fallback)
-          if b == null then problem("not-described", s"${fallback.getClass.getName} is not a class this position admits")
+          if b == null then problem("not-described", s"${fallback.getClass.getName} is not a class this position admits", Map("class" -> fallback.getClass.getName))
           b
         else
           val declared = declaredFor(form)
           if declared != null then
-            notes += new Note(here(), "missing-type", s"${form.declaredClass.name} without $typeKey, read as ${form.declaredClass.name} (6.7)")
+            notes += new Note(here(), "missing-type", s"${form.declaredClass.name} without $typeKey, read as ${form.declaredClass.name} (6.7)", Map("class" -> form.declaredClass.name, "key" -> typeKey, "readAs" -> form.declaredClass.name))
             declared
           else
-            problem("missing-type", s"${form.declaredClass.name} needs $typeKey here (6.7)")
+            problem("missing-type", s"${form.declaredClass.name} needs $typeKey here (6.7)", Map("class" -> form.declaredClass.name, "key" -> typeKey))
             null
 
   /** The declared class's binding where the rules read an unknown or missing type key as it and it is concrete. */
@@ -787,7 +794,7 @@ private[mapper] final class Reader(config: ReadConfig):
           if b == null then DFailed
           else if docId != null then
             if h != null && (form.bindingFor(h) ne b) then
-              problemAt(typeKey, "type-change", s"an object does not change its class: ${b.typeName} named for a ${h.getClass.getSimpleName} (6.7)")
+              problemAt(typeKey, "type-change", s"an object does not change its class: ${b.typeName} named for a ${h.getClass.getSimpleName} (6.7)", Map("class" -> h.getClass.getSimpleName, "name" -> b.typeName))
             else
               val ps = register(b, docId, o, idp.nn.name)
               if ps == null then DFailed else request(o, form, b, docId, h, node, acc, p, owner, ownerNew, ps)
@@ -801,8 +808,8 @@ private[mapper] final class Reader(config: ReadConfig):
               mergeInto(current, b, o, node.forClass(b.descriptor), a, ownerNew, Nil)
               new DExisting(current)
           else createNew(o, b, node, acc, p, null, null)
-      case Json.Null => problem("null-not-allowed", "null for a property that is not optional")
-      case other     => problem("type-mismatch", s"expected an object, found ${Form.found(other)}")
+      case Json.Null => problem("null-not-allowed", "null for a property that is not optional", Map("position" -> "property"))
+      case other     => refuse(Form.refusal("an object", "object", other))
 
   /** An identity for the resolver (9.4); decoding below it continues with its answer, in the next round. Every place
     * is asked (rule 1); the places of one class and identity are one object (Q-J16): one that an answer names as
@@ -812,7 +819,7 @@ private[mapper] final class Reader(config: ReadConfig):
     val req = new ReferenceRequest(form.declaredClass, b.descriptor, id, Option(held), Option(owner), if p == null then None else Some(p.logical), here())
     val pending = new DPending(req, form, ps, node)
     def typeChange(vb: BindingImpl): D =
-      problemAt(typeKey, "type-change", s"an object does not change its class: ${b.typeName} named for a ${vb.typeName} (6.7)")
+      problemAt(typeKey, "type-change", s"an object does not change its class: ${b.typeName} named for a ${vb.typeName} (6.7)", Map("class" -> vb.typeName, "name" -> b.typeName))
     def existing(v: AnyRef): D =
       // The contract is the declared class and the identity; a class other than the one named is `type-change`.
       val vb = form.bindingFor(v).nn
@@ -865,7 +872,8 @@ private[mapper] final class Reader(config: ReadConfig):
     if !b.creatable then
       return problem(
         "construction-failed",
-        s"${b.descriptor.name} cannot be created: ${if Bindings.isConcrete(b.descriptor) then "Reflection describes no primary constructor" else "it is abstract"} (6.6)"
+        s"${b.descriptor.name} cannot be created: ${if Bindings.isConcrete(b.descriptor) then "Reflection describes no primary constructor" else "it is abstract"} (6.6)",
+        Map("class" -> b.typeName)
       )
     val state = if base == null then ObjectState.New else ObjectState.Existing
     val a     = accessFor(parent, p, base, b, state)
@@ -894,7 +902,7 @@ private[mapper] final class Reader(config: ReadConfig):
         push(key)
         val bp = b.propertyImpl(key)
         if bp == null || (!a.mayRead(bp.logical) && !writeOnly(bp, a)) then
-          ignored(rules.unknownProperty, "unknown-property", s"$key is not a property of ${b.typeName}")
+          ignored(rules.unknownProperty, "unknown-property", s"$key is not a property of ${b.typeName}", Map("property" -> key, "class" -> b.typeName))
         else if base != null && !a.mayRead(bp.logical) then
           // A rebuilt value's write-only property (11.6, point 1): taken without comparing, or refused unseen.
           val reason = createRefusal(bp, nodeC, a)
@@ -911,10 +919,10 @@ private[mapper] final class Reader(config: ReadConfig):
           else if base != null then refused(base, bp, jv, below, a, reason)
           else
             reason match
-              case NotSelected => ignored(rules.notAccepted, "not-accepted", s"${bp.name} is not selected by the view")
-              case NotInput    => ignored(rules.notAccepted, "not-accepted", s"${bp.name} is not bound for input")
-              case ReadOnly    => ignored(rules.readOnly, "read-only", readOnly(bp))
-              case _           => ignored(rules.denied, "denied", s"${bp.name} may not be written")
+              case NotSelected => ignored(rules.notAccepted, "not-accepted", s"${bp.name} is not selected by the view", Map("property" -> bp.name, "reason" -> "view"))
+              case NotInput    => ignored(rules.notAccepted, "not-accepted", s"${bp.name} is not bound for input", Map("property" -> bp.name, "reason" -> "input"))
+              case ReadOnly    => ignored(rules.readOnly, "read-only", readOnly(bp), Map("property" -> bp.name))
+              case _           => ignored(rules.denied, "denied", s"${bp.name} may not be written", Map("property" -> bp.name))
         if validating && direct(p0, depth) then n.skip = true
         pop()
       i += 1
@@ -928,7 +936,7 @@ private[mapper] final class Reader(config: ReadConfig):
       val bp = b.ctorBound(required(j))
       if bp == null || n.indexOf(bp) < 0 then
         val name = if bp == null then b.ctorParams(required(j)).name else bp.name
-        problemAt(name, "required", s"${b.typeName} needs $name (6.6)")
+        problemAt(name, "required", s"${b.typeName} needs $name (6.6)", Map("property" -> name, "class" -> b.typeName))
         n.failed = true
       j += 1
 
@@ -1090,7 +1098,7 @@ private[mapper] final class Reader(config: ReadConfig):
       catch
         case e: IllegalArgumentException =>
           setPath(n.path)
-          problem("construction-failed", String.valueOf(e.getMessage))
+          problem("construction-failed", String.valueOf(e.getMessage), Map("class" -> b.typeName, "reason" -> String.valueOf(e.getMessage)))
           clearPath()
           null
     if obj == null then
@@ -1112,7 +1120,7 @@ private[mapper] final class Reader(config: ReadConfig):
     if !cyclic then
       cyclic = true
       setPath(n.path)
-      problem("cycle", s"a new ${n.binding.typeName} refers to itself through constructor parameters: it cannot be constructed (9.4)")
+      problem("cycle", s"a new ${n.binding.typeName} refers to itself through constructor parameters: it cannot be constructed (9.4)", Map("class" -> n.binding.typeName))
       clearPath()
 
   /** The plan (9.2, 9.7): per candidate the value the document asks for; equal to the current one, it asks for nothing.
@@ -1158,7 +1166,7 @@ private[mapper] final class Reader(config: ReadConfig):
     val kept = Vector.newBuilder[AnyRef]
     for n <- created if n.built != null do
       if n.placed then kept += n.built.nn
-      else notes += new Note(n.path, "not-placed", s"created and not placed: ${config.show(n.built)}")
+      else notes += new Note(n.path, "not-placed", s"created and not placed: ${config.show(n.built)}", Map("class" -> n.binding.typeName))
     result(target, plan.result(), kept.result())
 
   /** The calls of 10.1, in the order phase 1 met the objects; each call's problems at the object's position (10.4). An
@@ -1229,7 +1237,7 @@ private[mapper] final class Reader(config: ReadConfig):
       i += 1
 
   private def result[T](target: T, changes: Vector[PlannedChange], made: Vector[AnyRef]): PreparedChange[T] =
-    new PreparedChange[T](target, new Problems(problems.toVector), notes.toVector, changes, made, rounds, requests)
+    new PreparedChange[T](target, new Problems(problems.toVector).in(config.messages), notes.toVector.map(_.in(config.messages)), changes, made, rounds, requests)
 
   /** The created root of `prepareNew`, after the rounds; `null` if it cannot be built. */
   def realizeRoot(d: D): Any =
@@ -1316,7 +1324,7 @@ private[mapper] object Reader:
     true
 
   /** A map's key from its string form (6.4). */
-  def decodeKey(k: String, form: Form.Leaf): Either[(String, String), Any] =
+  def decodeKey(k: String, form: Form.Leaf): Either[Form.Refusal, Any] =
     if form eq Form.Str then Right(k)
     else
       form.decode(Json.Str(k)) match
@@ -1325,8 +1333,8 @@ private[mapper] object Reader:
           if Numbers.isValidLexeme(k) then
             form.decode(Json.Num(k)) match
               case r @ Right(_) => r
-              case _            => Left(("type-mismatch", s"$k is not a key of the form ${form.label}"))
-          else Left(("type-mismatch", s"$k is not a key of the form ${form.label}"))
+              case _            => Left(Form.keyRefusal(k, form))
+          else Left(Form.keyRefusal(k, form))
 
   /** Whether the document `in` asks for nothing beyond `written` (9.2, refinement 1): an object's keys are a subset with
     * equal values (a missing key leaves a property), an array has the same elements, a value is equal. A type key that

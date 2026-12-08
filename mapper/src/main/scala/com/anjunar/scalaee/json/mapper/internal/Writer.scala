@@ -3,7 +3,7 @@ package com.anjunar.scalaee.json.mapper.internal
 import scala.collection.immutable.VectorBuilder
 
 import com.anjunar.scalaee.json.Json
-import com.anjunar.scalaee.json.mapper.{Inclusion, JsonMappingException, Problem, Problems}
+import com.anjunar.scalaee.json.mapper.{Inclusion, JsonMappingException, Problem, ProblemMessages, Problems}
 import com.anjunar.scalaee.json.mapper.spi.{AccessControl, ObjectAccess, ObjectState, Unwrapper}
 
 /** What one `write` is configured with. */
@@ -16,7 +16,9 @@ private[mapper] final class WriteConfig(
     /** Only the properties input takes, and identities: the baseline of change tracking (12.2). */
     val inputOnly: Boolean = false,
     /** The name of the access field to add to every object, or `null` for none (13.3). */
-    val accessField: String | Null = null
+    val accessField: String | Null = null,
+    /** The language of the problems (14.2; 1.1). */
+    val messages: ProblemMessages = ProblemMessages.english
 )
 
 /** The walk of docs/ARCHITECTURE.md 8.1: the object graph beside the binding of each object's run-time class, the
@@ -68,7 +70,7 @@ private[mapper] final class Writer(config: WriteConfig, required: ViewNode):
     Json.Null
 
   def result(json: Json): Json =
-    if failed then throw JsonMappingException(new Problems(problems.result()))
+    if failed then throw JsonMappingException(new Problems(problems.result()).in(config.messages))
     json
 
   /** The value of `p` of `o` as `write` gives it under `node` (9.2, refinement 1); `null` if writing it fails. */
@@ -243,7 +245,7 @@ private[mapper] final class Writer(config: WriteConfig, required: ViewNode):
           path.add(idp.name)
           val encoded =
             try r.identityLeaf.encode(id)
-            catch case e: IllegalArgumentException => problem("invalid-value", s"the identity has no JSON form: ${e.getMessage}")
+            catch case e: IllegalArgumentException => problem("invalid-value", s"the identity has no JSON form: ${e.getMessage}", Map("reason" -> String.valueOf(e.getMessage)))
           f += idp.name -> encoded
           path.remove(path.size - 1)
           new Json.Obj(close(f))
@@ -269,7 +271,7 @@ private[mapper] final class Writer(config: WriteConfig, required: ViewNode):
           catch
             case e: IllegalArgumentException =>
               l match
-                case _: Form.Codec => problem("invalid-value", s"the codec refused the value: ${e.getMessage}")
+                case _: Form.Codec => problem("invalid-value", s"the codec refused the value: ${e.getMessage}", Map("reason" -> String.valueOf(e.getMessage)))
                 case _             => problem("not-finite", s"$v has no JSON form", Map("value" -> v.toString))
         case o: Form.Opt =>
           o.toOption(v) match

@@ -37,6 +37,14 @@
 * `scala-ee-json-mapper`: `View.at` on a path that ends at a collection's elements or a map's values
   (`at(PropertyPath[BlogPost](_.tags.each))`) gives a view of the element class; 1.0 kept the element step in the
   paths it gave (`View(Tag[*].label)`).
+* `scala-ee-json-mapper`: parameters and messages (the plan's A-J5, 14.2). Every problem carries the parameters its
+  message is made of: `type-mismatch` its `expected` and `found` tokens, the `value` and, where it applies, the `type`,
+  `min` and `max`; `null-not-allowed` its `position`; `required`, `unknown-property` and `not-accepted` the `property`
+  and `class` or `reason`; the other codes theirs. Notes carry them too (`Note.parameters`). The new
+  `ProblemMessages` makes a message from a code and its parameters: `english`, the default, and `german`. The builder's
+  `messages(m)` sets it for a mapper's problems and notes, `mapper.messages` says which, and `Problem.in`,
+  `Problems.in` and `Note.in` translate afterwards. A violation keeps Validation's message. The problems' JSON form
+  now lists these parameters, which it listed as `{}` before.
 
 ## 1.0.0 (2026-12-08)
 

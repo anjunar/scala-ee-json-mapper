@@ -2,13 +2,13 @@
 
 One section per item of the Anjunar Stack plan (`IdeaProjects/ANJUNAR-STACK-PLAN.md`, section 3), in the order they
 were built on `master`: A-J1, references and owner pointers, in sections 1 to 5; A-J2, the JDK types, in section 6; A-J3, names and
-exclusions on the builder, in section 7; A-J4, views by name, by default and mounted, in section 8.
+exclusions on the builder, in section 7; A-J4, views by name, by default and mounted, in section 8; A-J5, parameters and messages, in section 9.
 
 | | |
 |---|---|
 | Work | The ORM's XR-O4 (the reference SPI for its `Ref[T]`) and XR-O6 (its `@Owner` members), decided by the owner for the mapper's 1.1 (docs/ARCHITECTURE.md 21.4); the Anjunar Stack plan's A-J1 (`IdeaProjects/ANJUNAR-STACK-PLAN.md`, section 3), which the owner approved on 2026-12-08 |
 | Started | 2026-12-08, at the owner's "Dann mal v1.1", on `master` (1.1.0-SNAPSHOT) after 1.0.0 was tagged |
-| State | A-J1 implemented and verified on Windows, Scala 3.9.0 and 3.10.1; committed locally on `master` (`5ebc6af`), published to `~/.ivy2/local` as 1.1.0-SNAPSHOT, not pushed. A-J2 committed as `c641ee8` and published the same way (section 6); A-J3 committed as `977141e` (section 7); A-J4 as section 8 says |
+| State | A-J1 implemented and verified on Windows, Scala 3.9.0 and 3.10.1; committed locally on `master` (`5ebc6af`), published to `~/.ivy2/local` as 1.1.0-SNAPSHOT, not pushed. A-J2 committed as `c641ee8` and published the same way (section 6); A-J3 committed as `977141e` (section 7); A-J4 as `777ac67` (section 8), both published; A-J5 as section 9 says |
 | Acceptance | The ORM's WP7 gate: "the mapper's conformance cases for references run against the ORM". The cases are the scenarios `references` and `owner-pointers`, whose model stands in for the ORM's types, so the ORM can run them against its own (section 4) |
 | Evidence | E-J14: `mapper-tests/golden/references.log`, `mapper-tests/golden/owner-pointers.log`, `MapperSuite`, `GuideSuite`, this report |
 
@@ -241,5 +241,53 @@ Decisions taken in the work:
 | Unit tests | `MapperSuite`: two tests (mounting: equality with the written-out paths, `at`, `View.all`, `View.none`, compiled nodes; names and defaults: the three errors, the nearest base class, a write through an `Option`, the default as the input's whitelist); `GuideSuite`: the guide's examples of A-J3 and A-J4; on the JVM and Scala.js rows |
 | `forbiddenApiCheck`, `apiCheck` against 1.0.0, the other programs, `pilotCheck` | PASS; `apiCheck` without a problem in any module, against 1.0.0 and against itself (`evidence/checks-aj4-3.9.0.txt`) |
 | Scala 3.10.1 | `testFull` and the five programs without the native image: PASS, the same 54 scenarios and 1,371 lines (`evidence/checks-aj4-3.10.1.txt`) |
+
+Both runs used all cores.
+
+## 9. A-J5: parameters and messages
+
+The audit found the mapper's messages English only, and `type-mismatch`, `null-not-allowed` and `required` without
+the parameters a client needs to say the same in its own words (its 6.5). Every problem and note now carries them, and
+the mapper speaks German on request (14.2, E-J18).
+
+```scala
+val de = JsonMapper.builder.access(access).messages(ProblemMessages.german).build()
+de.read[Coupon](Json.parse("""{"percent": "x"}"""))
+// [{"path":["percent"],"code":"type-mismatch","message":"Erwartet: eine ganze Zahl (Int), gefunden: „x“",
+//   "parameters":{"expected":"integer","found":"string","type":"Int","value":"x"}},
+//  {"path":["code"],"code":"required","message":"Die Pflichtangabe code fehlt","parameters":{"class":"Coupon","property":"code"}}]
+```
+
+Decisions taken in the work:
+
+1. **Parameters for every code, not only the three.** 14.2 now has a column of them. They are the facts a message is
+   made of, with tokens where a message has words: `expected` is `integer` where the message says "an integer (Int)",
+   with `type` `Int`; `found` the JSON type. A `value` is a string's content or a number's lexeme, cut at 80 characters
+   so that a problem does not repeat a long document back. Names are JSON names, as paths are.
+2. **Notes carry them too.** `Note` gained `parameters`; its 1.0 constructor stays. A note that read the declared class
+   (XR-UI11) adds `readAs`, so that its message can say so.
+3. **A message is made from code, parameters and the English message.** `ProblemMessages.message(code, parameters,
+   english)` returns the English message for what it has no text for, so an application's own falls back without
+   knowing every code, and a new code of a later version is never without a message.
+4. **Applied where problems leave the mapper.** The reader, the writer and the patch check make English messages as
+   before; `PreparedChange`, `JsonMappingException` and the patch check's exception get them in the builder's
+   language. Nothing on phase 1's path changes, so B-J2 is untouched, and `Problems.in` gives a glue the same per
+   request (a user's language) without a second mapper. `in` on English problems is all it needs: the English message
+   is the fallback.
+5. **A violation keeps Validation's message.** Validation localises its own (10.4); `in` leaves `constraint` alone.
+6. **German, not a catalogue.** `ProblemMessages.german` is code, written for people who fill in a form: "Die
+   Pflichtangabe code fehlt", "null ist für eine Sammlung nicht erlaubt". No resource bundle and no locale lookup, which
+   the browser's bundle would pay for; an application with more languages implements the trait.
+7. **The problems' JSON form changes by its parameters only.** Ten scenarios' golden files changed, each only where a
+   problem's `parameters` were `{}`; the messages, paths and codes are the same. The pilot's deviation D1 (the problem
+   form adds fields) covers it for `json-mapper` 1.2.0's clients; its two golden files with problems changed the same
+   way.
+
+| What | Result |
+|---|---|
+| `mapperConformanceCheck` | 55 scenarios with the new `messages`, 1,419 lines, identical to the golden files on HotSpot, in a native image and on Node.js after `fastLinkJS` and `fullLinkJS`; ten others changed by their parameters only (decision 7), the remaining 44 unchanged |
+| Unit tests | `MapperSuite`: two tests (the parameters of `type-mismatch`, `null-not-allowed`, `required`, a range and a long value; German by the builder and afterwards, a violation, a note, the 1.0 constructor of `Note`, `withAccess`); `GuideSuite`: the guide's example; on the JVM and Scala.js rows |
+| `forbiddenApiCheck`, `apiCheck` against 1.0.0, the other programs, `pilotCheck` | PASS; `apiCheck` without a problem in any module, against 1.0.0 and against itself. `pilotCheck` first failed on its two golden files with problems, which it reported as the accepted deviation D1 with other text; updated, it passes (`evidence/checks-aj5-3.9.0.txt`, runs 1 to 3) |
+| Scala 3.10.1 | `testFull` and the five programs without the native image: PASS, the same 55 scenarios and 1,419 lines (`evidence/checks-aj5-3.10.1.txt`) |
 
 Both runs used all cores.

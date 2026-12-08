@@ -22,8 +22,8 @@ private[mapper] object Form:
   sealed abstract class Leaf(val label: String) extends Form:
     def encode(v: Any): Json
 
-    /** `Left((code, message))` or the value. Used from J3 on; here for the codecs' symmetry and the tests. */
-    def decode(j: Json): Either[(String, String), Any]
+    /** The value, or why it is refused (14.2). */
+    def decode(j: Json): Either[Refusal, Any]
 
   def found(j: Json): String = j match
     case Json.Null    => "null"
@@ -33,19 +33,62 @@ private[mapper] object Form:
     case _: Json.Arr  => "an array"
     case _: Json.Obj  => "an object"
 
-  private def mismatch(expected: String, j: Json) = Left(("type-mismatch", s"expected $expected, found ${found(j)}"))
+  /** Why a value is refused (14.2): its code, the mapper's English message and, since 1.1, the parameters the message is
+    * made of, from which another language builds its own (`ProblemMessages`).
+    */
+  final class Refusal(val code: String, val message: String, val parameters: Map[String, Any]):
+    override def toString: String = s"$code: $message"
+
+  /** The parameter `found` (14.2): the JSON type of `j` as a token. */
+  def foundToken(j: Json): String = j match
+    case Json.Null    => "null"
+    case _: Json.Bool => "boolean"
+    case _: Json.Num  => "number"
+    case _: Json.Str  => "string"
+    case _: Json.Arr  => "array"
+    case _: Json.Obj  => "object"
+
+  /** The parameter `value` (14.2): a string's content or a number's lexeme, at most 80 characters, so that a problem
+    * does not repeat a long document back.
+    */
+  def valueText(s: String): String =
+    if s.length <= 80 then s
+    else
+      val n = if Character.isHighSurrogate(s.charAt(79)) then 79 else 80
+      s.substring(0, n) + "..."
+
+  /** The parameters of a `type-mismatch` (14.2): `expected` as a token (`string`, `integer`, `object`, …), `found`,
+    * and `value` for a string or a number.
+    */
+  def mismatchParameters(expected: String, j: Json): Map[String, Any] =
+    val base = Map[String, Any]("expected" -> expected, "found" -> foundToken(j))
+    j match
+      case Json.Str(s) => base.updated("value", valueText(s))
+      case n: Json.Num => base.updated("value", valueText(n.lexeme))
+      case _           => base
+
+  /** A value of the wrong JSON type: `expected` in words for the message, `token` for the parameter. */
+  def refusal(expected: String, token: String, j: Json, more: (String, Any)*): Refusal =
+    new Refusal("type-mismatch", s"expected $expected, found ${found(j)}", mismatchParameters(token, j) ++ more)
+
+  def mismatch(expected: String, token: String, j: Json, more: (String, Any)*): Left[Refusal, Nothing] =
+    Left(refusal(expected, token, j, more*))
+
+  /** A map's key that is no key of the form `form` (6.4). */
+  def keyRefusal(k: String, form: Leaf): Refusal =
+    new Refusal("type-mismatch", s"$k is not a key of the form ${form.label}", mismatchParameters("key", Json.Str(k)).updated("type", form.label))
 
   object Str extends Leaf("String"):
     def encode(v: Any): Json = Json.Str(v.asInstanceOf[String])
     def decode(j: Json) = j match
       case Json.Str(s) => Right(s)
-      case _           => mismatch("a string", j)
+      case _           => mismatch("a string", "string", j)
 
   object Bool extends Leaf("Boolean"):
     def encode(v: Any): Json = if v.asInstanceOf[Boolean] then Json.True else Json.False
     def decode(j: Json) = j match
       case Json.Bool(b) => Right(b)
-      case _            => mismatch("a boolean", j)
+      case _            => mismatch("a boolean", "boolean", j)
 
   /** Byte, Short, Int, Long: an integer lexeme in range; `Long` also from a string of digits, and as a string when the
     * mapper writes `Long` so (6.4).
@@ -56,16 +99,20 @@ private[mapper] object Form:
       val s = v.toString
       if asString then Json.Str(s) else Json.Num(s)
     def decode(j: Json) = j match
-      case n: Json.Num                    => integer(n.lexeme)
-      case Json.Str(s) if fromString      => if Numbers.isValidLexeme(s) then integer(s) else mismatch(s"an integer ($label)", j)
-      case _                              => mismatch(s"an integer ($label)", j)
-    private def integer(lexeme: String): Either[(String, String), Any] =
-      if !Numbers.isIntegerLexeme(lexeme) then Left(("type-mismatch", s"expected an integer ($label), found $lexeme"))
+      case n: Json.Num                    => integer(n.lexeme, j)
+      case Json.Str(s) if fromString      => if Numbers.isValidLexeme(s) then integer(s, j) else mismatch(s"an integer ($label)", "integer", j, "type" -> label)
+      case _                              => mismatch(s"an integer ($label)", "integer", j, "type" -> label)
+    private def integer(lexeme: String, j: Json): Either[Refusal, Any] =
+      if !Numbers.isIntegerLexeme(lexeme) then
+        Left(new Refusal("type-mismatch", s"expected an integer ($label), found $lexeme", mismatchParameters("integer", j).updated("type", label)))
       else
         try
           val v = java.lang.Long.parseLong(lexeme)
-          if v < min || v > max then Left(("type-mismatch", s"$lexeme is out of the range of $label")) else Right(box(v))
-        catch case _: NumberFormatException => Left(("type-mismatch", s"$lexeme is out of the range of $label"))
+          if v < min || v > max then outOfRange(lexeme, j) else Right(box(v))
+        catch case _: NumberFormatException => outOfRange(lexeme, j)
+    private def outOfRange(lexeme: String, j: Json): Either[Refusal, Any] =
+      Left(new Refusal("type-mismatch", s"$lexeme is out of the range of $label",
+        mismatchParameters("integer", j) ++ Map("type" -> label, "min" -> min, "max" -> max)))
 
   val I8  = new Integral("Byte", Byte.MinValue, Byte.MaxValue, false, false, _.toByte)
   val I16 = new Integral("Short", Short.MinValue, Short.MaxValue, false, false, _.toShort)
@@ -77,13 +124,13 @@ private[mapper] object Form:
     def encode(v: Any): Json = Json.Num(v.asInstanceOf[Double])
     def decode(j: Json) = j match
       case n: Json.Num => Right(n.toDouble)
-      case _           => mismatch("a number", j)
+      case _           => mismatch("a number", "number", j)
 
   object F32 extends Leaf("Float"):
     def encode(v: Any): Json = Json.Num(v.asInstanceOf[Float])
     def decode(j: Json) = j match
       case n: Json.Num => Right(java.lang.Float.parseFloat(n.lexeme))
-      case _           => mismatch("a number", j)
+      case _           => mismatch("a number", "number", j)
 
   /** Plain notation, as the old mapper writes it. */
   object BigD extends Leaf("BigDecimal"):
@@ -91,14 +138,14 @@ private[mapper] object Form:
     def decode(j: Json) = j match
       case n: Json.Num => Right(BigDecimal(new java.math.BigDecimal(n.lexeme)))
       case Json.Str(s) if Numbers.isValidLexeme(s) => Right(BigDecimal(new java.math.BigDecimal(s)))
-      case _ => mismatch("a decimal number", j)
+      case _ => mismatch("a decimal number", "decimal", j)
 
   object BigI extends Leaf("BigInt"):
     def encode(v: Any): Json = Json.Num(v.toString)
     def decode(j: Json) = j match
       case n: Json.Num if n.isIntegerLexeme => Right(BigInt(n.lexeme))
       case Json.Str(s) if Numbers.isValidLexeme(s) && Numbers.isIntegerLexeme(s) => Right(BigInt(s))
-      case _ => mismatch("an integer", j)
+      case _ => mismatch("an integer", "integer", j, "type" -> "BigInt")
 
   /** `java.math.BigDecimal` (1.1): as `BigDecimal`, in plain notation. */
   object JBigD extends Leaf("java.math.BigDecimal"):
@@ -106,7 +153,7 @@ private[mapper] object Form:
     def decode(j: Json) = j match
       case n: Json.Num => Right(new java.math.BigDecimal(n.lexeme))
       case Json.Str(s) if Numbers.isValidLexeme(s) => Right(new java.math.BigDecimal(s))
-      case _ => mismatch("a decimal number", j)
+      case _ => mismatch("a decimal number", "decimal", j)
 
   /** `java.math.BigInteger` (1.1): as `BigInt`. */
   object JBigI extends Leaf("java.math.BigInteger"):
@@ -114,21 +161,21 @@ private[mapper] object Form:
     def decode(j: Json) = j match
       case n: Json.Num if n.isIntegerLexeme => Right(new java.math.BigInteger(n.lexeme))
       case Json.Str(s) if Numbers.isValidLexeme(s) && Numbers.isIntegerLexeme(s) => Right(new java.math.BigInteger(s))
-      case _ => mismatch("an integer", j)
+      case _ => mismatch("an integer", "integer", j, "type" -> "BigInteger")
 
   /** A value written as a string of its own syntax (1.1): `java.net.URI`, `java.util.Locale` (on the JVM). `parse` gives
     * the value or `null` for a string that is not one; `format` is the schema's, if JSON Schema has one.
     */
-  final class Text(label: String, val format: String | Null, expected: String, show: Any => String, parse: String => Any | Null)
+  final class Text(label: String, val format: String | Null, expected: String, token: String, show: Any => String, parse: String => Any | Null)
       extends Leaf(label):
     def encode(v: Any): Json = Json.Str(show(v))
     def decode(j: Json) = j match
       case Json.Str(s) =>
         val v = parse(s)
-        if v == null then Left(("type-mismatch", s"expected $expected, found \"$s\"")) else Right(v)
-      case _ => mismatch(expected, j)
+        if v == null then Left(new Refusal("type-mismatch", s"expected $expected, found \"$s\"", mismatchParameters(token, j))) else Right(v)
+      case _ => mismatch(expected, token, j)
 
-  val Uri = new Text("URI", "uri-reference", "a URI", _.toString, s =>
+  val Uri = new Text("URI", "uri-reference", "a URI", "uri", _.toString, s =>
     try new java.net.URI(s)
     catch case _: java.net.URISyntaxException => null)
 
@@ -136,15 +183,15 @@ private[mapper] object Form:
     def encode(v: Any): Json = Json.Str(v.toString)
     def decode(j: Json) = j match
       case Json.Str(s) if s.length == 1 => Right(s.charAt(0))
-      case _                            => mismatch("a string of one character", j)
+      case _                            => mismatch("a string of one character", "character", j)
 
   object Uuid extends Leaf("UUID"):
     def encode(v: Any): Json = Json.Str(v.toString)
     def decode(j: Json) = j match
       case Json.Str(s) =>
         val u = parse(s)
-        if u == null then mismatch("a canonical UUID", j) else Right(u)
-      case _ => mismatch("a canonical UUID", j)
+        if u == null then mismatch("a canonical UUID", "uuid", j) else Right(u)
+      case _ => mismatch("a canonical UUID", "uuid", j)
 
     /** The canonical form, 8-4-4-4-12 hexadecimal digits of ASCII in either case, or `null`. */
     private def parse(s: String): UUID | Null =
@@ -171,8 +218,8 @@ private[mapper] object Form:
     def decode(j: Json) = j match
       case Json.Str(s) =>
         try Right(java.util.Base64.getDecoder.decode(s))
-        catch case _: IllegalArgumentException => Left(("type-mismatch", "expected a base64 string"))
-      case _ => mismatch("a base64 string", j)
+        catch case _: IllegalArgumentException => Left(new Refusal("type-mismatch", "expected a base64 string", mismatchParameters("base64", j)))
+      case _ => mismatch("a base64 string", "base64", j)
 
   object AnyJson extends Leaf("Json"):
     def encode(v: Any): Json = v.asInstanceOf[Json]
@@ -181,7 +228,7 @@ private[mapper] object Form:
   /** A codec's value: a leaf (6.5). */
   final class Codec(val codec: JsonCodec[Any], val of: String) extends Leaf(s"codec ${codec.getClass.getSimpleName.stripSuffix("$")} for $of"):
     def encode(v: Any): Json = codec.encode(v)
-    def decode(j: Json)      = codec.decode(j).left.map(reason => ("invalid-value", reason))
+    def decode(j: Json)      = codec.decode(j).left.map(reason => new Refusal("invalid-value", reason, Map("reason" -> reason)))
 
   /** The singleton cases of an enum, by name. */
   final class Enum(val descriptor: EnumDescriptor[Any]) extends Leaf(s"enum ${descriptor.name}"):
@@ -189,8 +236,9 @@ private[mapper] object Form:
     val caseNames: Vector[String]       = descriptor.cases.map(_.name).toVector
     def encode(v: Any): Json            = Json.Str(names(v))
     def decode(j: Json) = j match
-      case Json.Str(s) => descriptor.valueOf(s).toRight(("type-mismatch", s"$s is not a case of ${descriptor.name}"))
-      case _           => mismatch(s"a case of ${descriptor.name}", j)
+      case Json.Str(s) => descriptor.valueOf(s).toRight(
+          new Refusal("type-mismatch", s"$s is not a case of ${descriptor.name}", mismatchParameters("case", j).updated("type", descriptor.name)))
+      case _ => mismatch(s"a case of ${descriptor.name}", "case", j, "type" -> descriptor.name)
 
   /** What an optional value is in the model (1.1 adds the second and third). */
   enum OptKind:
