@@ -4,10 +4,10 @@
 |---|---|
 | Phase | J7 of docs/ARCHITECTURE.md 21.2: migration aids if Q-J5 asks for them, a pilot on one feature of the application; then 1.0 prepared as in the siblings |
 | Started | 2026-12-08, at the owner's request to bring the mapper to 1.0 locally, with J7 and the open questions Q-J1, Q-J2 and B-J7 |
-| Owner's decisions | Asked on 2026-12-08, all at once and each with a recommendation (section 5). Answered the same day, "alles wie empfohlen": every question as recommended, the ORM's requests XR-O1 and XR-O3 included, which are applied (section 8) |
+| Owner's decisions | Asked on 2026-12-08, all at once and each with a recommendation (section 5). Answered the same day, "alles wie empfohlen": every question as recommended, the ORM's requests XR-O1 and XR-O3 included, which are applied (section 8). JAX-RS's F-RS7-1 fixed in 1.0 at his word, "Mach es in 1.0" (section 9) |
 | State | Implemented and verified on Windows, Scala 3.9.0 and 3.10.1; committed locally on `master`, not pushed |
 | Acceptance (21.2) | "The feature's documents equal the old ones but for the deviations accepted in Q-J7": **met**, with five deviations (section 4), which the owner accepted (Q-J7) |
-| Evidence | `docs/j7/evidence/`, cited as E-J11; the answers and XR-O3's scenario as E-J12 |
+| Evidence | `docs/j7/evidence/`, cited as E-J11; the answers and XR-O3's scenario as E-J12; F-RS7-1 as E-J13 (section 9) |
 
 ## 1. The result in brief
 
@@ -153,7 +153,35 @@ reached before 1.0. With the 1.0.0-SNAPSHOT just published locally as the baseli
 has none of them (they are compiled into `reflect-classes`). With that baseline every module gives MiMa 0 and
 TASTy-MiMa 0 (`evidence/api-check-baseline-summary.txt`).
 
-## 9. Open
+## 9. F-RS7-1: generic subtypes, in 1.0
+
+Scala EE JAX-RS's pilot (its `docs/rs7/report.md`, F-RS7-1) ports the application's service root, which writes its
+modules at a position `Seq[DTO]`. `DTO`'s subtypes include `Table[C]` and `Data[E]`, classes with type parameters of
+their own that the position does not fix; 6.7 had them as **[U]**. The mapper built a binding for every candidate of
+a polymorphic position before it wrote one, so every write there failed, even of a list with one plain module:
+"Table.rows: no JSON form for Table#0". The pilot narrowed the position to a marker trait. The owner wants the fix in
+1.0 ("Mach es in 1.0", 2026-12-08).
+
+**The change.** A subtype with type parameters of its own is no candidate of a position of its supertype
+(`Form.Obj.candidates`); the declared class stays one where it is generic, since the declared type gives its
+arguments. Where such a class still turns up, the problem names the reason: an object of it is `not-described`, a type
+key naming it `unknown-subtype`, both with "… has type parameters of its own, which a position of … does not fix; it
+is no candidate there (6.7)"; schemas list the candidates only. No signature changes; every other message is as before.
+A subtype whose parameters the position fixes through its parent (`class Box[T] extends Holder[T]` at
+`Holder[String]`) stays **[U]**, no candidate either.
+
+**Verification.** Reproduced first with the new unit test in `MapperSuite` (the error above), then green after the
+change. The conformance program's new scenario `generic-subtypes` (test classes `Panel`, `Welcome`, `Inbox`,
+`Grid[C]`, `Dashboard` in `model/Panels.scala`): the candidates, writing and reading the panels, a `Grid` among them
+refused, `Grid[String]` and `Data[Grid[Int]]` written where their parameters are fixed, a type key `Grid` refused, the
+schema. With it the program has 49 scenarios and 1,017 lines, the same on HotSpot, in a native image and on Node.js
+after `fastLinkJS` and `fullLinkJS` on Scala 3.9.0, and on HotSpot and Node.js on 3.10.1. On 3.9.0 also the seven unit
+suites (`testFull`), `forbiddenApiCheck`, the JSON layer's, the CDI and the policy programs on four targets,
+`pilotCheck` and `apiCheck`, the last also against the local 1.0.0-SNAPSHOT published before the change: MiMa 0 and
+TASTy-MiMa 0 for every module (`evidence/mapper-conformance-summary.txt`, `evidence/api-check-baseline-summary.txt`,
+`evidence/scala-3.10.1.txt`). The fourteen artifacts are published locally again.
+
+## 10. Open
 
 * The release itself (`docs/release.md`): after Reflection, Property, Validation and CDI are on Maven Central, the
   versions in `build.sbt`, the release commit and the tag, all the owner's.

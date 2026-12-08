@@ -1,0 +1,9 @@
+Dashboard.panels: Seq[Panel]; candidates (sorted) Inbox, Welcome; polymorphic true
+the panels: {"panels":[{"@type":"Welcome","title":"hello"},{"@type":"Inbox","unread":3}]}
+Seq[Panel] at the root: [{"@type":"Inbox","unread":1},{"@type":"Welcome","title":"again"}]
+a Grid among them: JsonMappingException: [{"path":["panels",1],"code":"not-described","message":"Grid has type parameters of its own, which a position of Panel does not fix; it is no candidate there (6.7)","parameters":{"class":"com.anjunar.scalaee.json.mapper.conformance.model.Grid"}}]
+Grid[String] at the root: {"rows":["a","b"],"size":2}
+Data[Grid[Int]]: {"data":{"rows":[1,2],"size":2},"links":[]}
+read: {"panels":[{"@type":"Inbox","unread":4},{"@type":"Welcome","title":"back"}]}
+read, a Grid: JsonMappingException: [{"path":["panels",0,"@type"],"code":"unknown-subtype","message":"Grid has type parameters of its own, which a position of Panel does not fix; it is no candidate there (6.7)","parameters":{"name":"Grid"}}]
+schema: {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"panels":{"type":"array","items":{"anyOf":[{"allOf":[{"$ref":"#/$defs/Inbox"},{"properties":{"@type":{"const":"Inbox"}},"required":["@type"]}]},{"allOf":[{"$ref":"#/$defs/Welcome"},{"properties":{"@type":{"const":"Welcome"}},"required":["@type"]}]}]}}},"$defs":{"Inbox":{"type":"object","properties":{"unread":{"type":"integer","minimum":-2147483648,"maximum":2147483647}}},"Welcome":{"type":"object","properties":{"title":{"type":"string"}}}}}

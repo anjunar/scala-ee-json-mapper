@@ -36,6 +36,18 @@ class MapperSuite extends munit.FunSuite:
     assert(keys(w("items").asInstanceOf[Json.Arr].elements.head).contains("@type"))
   }
 
+  test("6.7: a subtype with type parameters of its own is no candidate of a position of its supertype (F-RS7-1)") {
+    val d = Dashboard(Seq(Welcome("hi"), Inbox(2)))
+    assertEquals(mapper.write(d).render, """{"panels":[{"@type":"Welcome","title":"hi"},{"@type":"Inbox","unread":2}]}""")
+    val back = mapper.read[Dashboard](Json.parse("""{"panels":[{"@type":"Inbox","unread":3}]}"""))
+    assertEquals(back.panels.map(_.getClass.getSimpleName), Seq("Inbox"))
+    val e = intercept[JsonMappingException](mapper.write(Dashboard(Seq(Grid(Vector("a"), 1L)))))
+    assert(e.problems.toJson.render.contains("type parameters of its own"), e.problems.toJson.render)
+    val r = intercept[JsonMappingException](mapper.read[Dashboard](Json.parse("""{"panels":[{"@type":"Grid","size":1}]}""")))
+    assert(r.problems.toJson.render.contains("unknown-subtype"), r.problems.toJson.render)
+    assertEquals(mapper.write(Grid(Vector("a", "b"), 2L)).render, """{"rows":["a","b"],"size":2}""")
+  }
+
   test("6.7: @JsonTypeName is the type name") {
     assertEquals(mapper.bindingOf[Video].typeName, "clip")
   }

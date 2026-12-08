@@ -38,7 +38,7 @@ private[mapper] final class PatchCheck(typeKey: String, rules: InputRules, acces
           case null =>
             // Under UnknownType.Declared a concrete declared class reads it (6.7); prepare notes it.
             val declared = if rules.unknownType == UnknownType.Declared then form.concreteDeclaredBinding else null
-            if declared == null then at(typeKey)(problem("unknown-subtype", s"$n is no subtype of ${form.declaredClass.name} (6.7)"))
+            if declared == null then at(typeKey)(problem("unknown-subtype", s"${form.unknownSubtype(n)} (6.7)"))
             declared
           case b => b
       case Some(other) =>

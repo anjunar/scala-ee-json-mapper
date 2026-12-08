@@ -25,6 +25,7 @@ object Main:
   def main(args: Array[String]): Unit =
     bindings()
     subtypes()
+    genericSubtypes()
     forms()
     shapes()
     inclusion()
@@ -140,6 +141,24 @@ object Main:
         case other                => throw IllegalStateException(other.label)
       val o = obj(b.valueForm)
       line(s"Gallery.$p: ${b.form}; candidates (sorted) ${o.candidates.map(_.name).sorted.mkString(", ")}; polymorphic ${o.polymorphic}")
+  }
+
+  /** F-RS7-1 (6.7): a subtype with type parameters of its own is no candidate of a position of its supertype, so the
+    * others are written and read there; where its own type is declared, its parameters are fixed and it is written.
+    */
+  private def genericSubtypes(): Unit = section("generic-subtypes") {
+    val b = mapper.bindingOf[Dashboard].asInstanceOf[internal.BindingImpl].propertyImpl("panels").nn
+    val o = b.valueForm.asInstanceOf[internal.Form.Coll].element.asInstanceOf[internal.Form.Obj]
+    line(s"Dashboard.panels: ${b.form}; candidates (sorted) ${o.candidates.map(_.name).sorted.mkString(", ")}; polymorphic ${o.polymorphic}")
+    line(s"the panels: ${outcome(mapper.write(Dashboard(Seq(Welcome("hello"), Inbox(3)))))}")
+    line(s"Seq[Panel] at the root: ${outcome(mapper.write[Seq[Panel]](Seq(Inbox(1), Welcome("again"))))}")
+    line(s"a Grid among them: ${outcome(mapper.write(Dashboard(Seq(Welcome("hello"), Grid(Vector("a"), 1L)))))}")
+    line(s"Grid[String] at the root: ${outcome(mapper.write(Grid(Vector("a", "b"), 2L)))}")
+    line(s"Data[Grid[Int]]: ${outcome(mapper.write(Data(Grid(Vector(1, 2), 2L))))}")
+    val read = mapper.read[Dashboard](j("{'panels': [{'@type': 'Inbox', 'unread': 4}, {'@type': 'Welcome', 'title': 'back'}]}"))
+    line(s"read: ${outcome(mapper.write(read))}")
+    line(s"read, a Grid: ${outcome(mapper.read[Dashboard](j("{'panels': [{'@type': 'Grid', 'size': 1}]}")))}")
+    line(s"schema: ${outcome(mapper.schema[Dashboard])}")
   }
 
   private def forms(): Unit = section("forms") {

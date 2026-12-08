@@ -1,3 +1,5 @@
+F-RS7-1, 2026-12-08: the baseline is the local 1.0.0-SNAPSHOT published before the change; the API is unchanged.
+
 API check (docs/ARCHITECTURE.md 21.3, phase J6): MiMa (mima-core 1.2.1) and TASTy-MiMa (1.4.1 with tasty-query 1.10.0)
 baseline: the published release 1.0.0-SNAPSHOT (SCALA_EE_API_BASELINE) (every published module of the mapper)
 not API (api-check/exclusions.txt): --private-package=com.anjunar.scalaee.json --private-package=com.anjunar.scalaee.json.mapper --private-package=com.anjunar.scalaee.json.mapper.cdi --private-package=com.anjunar.scalaee.json.mapper.policy --private-package=com.anjunar.scalaee.json.mapper.validation --private-package=com.anjunar.scalaee.json.mapper.validation.cdi --exclude=com\.anjunar\.scalaee\.json\.mapper\.internal\..* --exclude=com\.anjunar\.scalaee\.json\.internal\..*

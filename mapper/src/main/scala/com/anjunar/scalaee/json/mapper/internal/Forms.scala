@@ -4,6 +4,7 @@ import java.util.UUID
 
 import com.anjunar.scalaee.json.{Json, Numbers}
 import com.anjunar.scalaee.json.mapper.BindingException
+import com.anjunar.scalaee.json.mapper.annotation.JsonTypeName
 import com.anjunar.scalaee.json.mapper.spi.JsonCodec
 import com.anjunar.scalaee.reflection.{ClassDescriptor, EnumDescriptor, Reflection, Type, TypeToken}
 
@@ -200,7 +201,8 @@ private[mapper] object Form:
     def label: String = declared.show
 
     /** The concrete described classes this position admits: the declared class if it is concrete, and its subtypes
-      * (sealedChildren to the leaves for a sealed hierarchy, registry.subtypesOf for an open one).
+      * (sealedChildren to the leaves for a sealed hierarchy, registry.subtypesOf for an open one), without a subtype
+      * that has type parameters of its own: the declared type does not fix them, so it has no form here (6.7, F-RS7-1).
       */
     def candidates: Vector[ClassDescriptor[?]] = once(0)(computeCandidates)
 
@@ -215,11 +217,42 @@ private[mapper] object Form:
         val prior = memo.putIfAbsent(k, v)
         if prior != null then prior.asInstanceOf[T] else v
 
-    private def computeCandidates: Vector[ClassDescriptor[?]] =
+    /** The concrete described classes of the hierarchy, the generic subtypes of 6.7 included. */
+    private def concrete: Vector[ClassDescriptor[?]] = once(4)(computeConcrete)
+
+    private def computeConcrete: Vector[ClassDescriptor[?]] =
       val subtypes =
         if declaredClass.modifiers.isSealed then Bindings.sealedDescendants(declaredClass)
         else Reflection.registry.subtypesOf(using new TypeToken[Any](Type.Class(declaredClass.id))).toVector
       (Vector(declaredClass) ++ subtypes).filter(Bindings.isConcrete).distinctBy(_.id)
+
+    private def computeCandidates: Vector[ClassDescriptor[?]] = concrete.filterNot(generic)
+
+    /** A subtype with type parameters of its own, which a position of the declared type does not fix (6.7): no
+      * candidate. The declared class itself is one where it is generic, since the declared type gives its arguments.
+      */
+    private def generic(d: ClassDescriptor[?]): Boolean = d.id != declaredClass.id && d.typeParameters.nonEmpty
+
+    /** The generic subtypes left out, by their type names: only to say why a document's type key names none. */
+    private def genericByName: Map[String, ClassDescriptor[?]] =
+      once(5)(concrete.filter(generic).map(d => d.annotation[JsonTypeName].map(_.name).getOrElse(d.name) -> d).toMap)
+
+    private def genericReason(d: ClassDescriptor[?]): String =
+      s"${d.name} has type parameters of its own, which a position of ${declared.show} does not fix; it is no candidate there"
+
+    /** Why an object is not admitted here, where a rule of 6.7 says why: its class is a subtype with type parameters
+      * of its own. `null` otherwise, and for an object of a candidate.
+      */
+    def notAdmitted(o: AnyRef): String | Null =
+      Reflection.ofInstance(o) match
+        case Some(d) if generic(d) && declaredClass.isInstance(o) => genericReason(d) + " (6.7)"
+        case _                                                    => null
+
+    /** Why a type key names no candidate, without the section: a generic subtype's reason, else "no subtype". */
+    def unknownSubtype(name: String): String =
+      genericByName.get(name) match
+        case Some(d) => genericReason(d)
+        case None    => s"$name is no subtype of ${declaredClass.name}"
 
     def polymorphic: Boolean = candidates.size > 1
 

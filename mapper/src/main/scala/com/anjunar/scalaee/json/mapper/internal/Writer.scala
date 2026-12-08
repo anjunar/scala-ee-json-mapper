@@ -83,7 +83,7 @@ private[mapper] final class Writer(config: WriteConfig, required: ViewNode):
         else
           val obj = unwrap(rootValue.asInstanceOf[AnyRef])
           val b   = o.bindingFor(obj)
-          if b == null then notDescribed(obj)
+          if b == null then notDescribed(obj, o)
           else writeObject(obj, b, o, node, required, config.access.root(obj, b.model, ObjectState.Existing))
       case other => value(rootValue, other, node, required, null, null)
 
@@ -91,8 +91,10 @@ private[mapper] final class Writer(config: WriteConfig, required: ViewNode):
     val u = config.unwrapper
     if u == null then o else u.unwrap(o)
 
-  private def notDescribed(o: AnyRef): Json =
-    problem("not-described", s"${o.getClass.getName} is not described by Scala EE Reflection, or not a class this position admits", Map("class" -> o.getClass.getName))
+  private def notDescribed(o: AnyRef, form: Form.Obj): Json =
+    val why = form.notAdmitted(o)
+    val message = if why != null then why else s"${o.getClass.getName} is not described by Scala EE Reflection, or not a class this position admits"
+    problem("not-described", message, Map("class" -> o.getClass.getName))
 
   private def onPathContains(o: AnyRef): Boolean =
     var i = 0
@@ -229,7 +231,7 @@ private[mapper] final class Writer(config: WriteConfig, required: ViewNode):
         case o: Form.Obj =>
           val obj = unwrap(v.asInstanceOf[AnyRef])
           val b   = o.bindingFor(obj)
-          if b == null then notDescribed(obj)
+          if b == null then notDescribed(obj, o)
           else
             val nested =
               if access == null then config.access.root(obj, b.model, ObjectState.Existing)

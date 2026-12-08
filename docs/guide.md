@@ -164,3 +164,7 @@ empty it.
 * **A value that may be absent in a plain holder.** A document's `null` for a `Property[String]` is the problem
   `null-not-allowed`; it clears a `Property[Option[String]]`. When porting a JPA entity, a column without
   `nullable = false` becomes `Property[Option[T]]`, which is also how the ORM maps it (F-J7-2).
+* **A generic class among the subtypes.** At a position of a supertype (`Seq[DTO]`) a subtype with type parameters
+  of its own (`Table[C]`) is no candidate: the position does not say what `C` is. The other subtypes are written and
+  read there; a `Table` at that position is refused with the reason. Declare its own type where it is written
+  (`Table[User]`, `Data[Table[User]]`) and it is written as any class (6.7).

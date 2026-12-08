@@ -46,3 +46,53 @@ sbt mapperConformanceCheck:
   js-fullLinkJS: 48 scenarios (0 with per-platform golden files), 1007 lines, identical to the golden files
   raw output identical to the JVM's: js-fastLinkJS, js-fullLinkJS (the [per-platform] scenarios differ by design)
   result: PASS
+
+F-RS7-1 (generic subtypes, in 1.0 at the owner's word), 2026-12-08: the scenario generic-subtypes added (E-J13). Scala 3.10.1, HotSpot and Node.js
+
+sbt testFull:
+  passed: total 7, failed 0, errors 0, passed 7, cached 0 (also on 3.9.0)
+
+sbt "testFull; conformanceCheck; mapperConformanceCheck; cdiConformanceCheck; policyConformanceCheck; pilotCheck":
+  jvm: exit 0, 339 lines, 594 ms
+  js-fastLinkJS: exit 0, 339 lines, 1464 ms
+  js-fullLinkJS: exit 0, 339 lines, 1298 ms
+  java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0
+  jvm: 11 scenarios (0 with per-platform golden files), 339 lines, identical to the golden files
+  js-fastLinkJS: 11 scenarios (0 with per-platform golden files), 339 lines, identical to the golden files
+  js-fullLinkJS: 11 scenarios (0 with per-platform golden files), 339 lines, identical to the golden files
+  raw output identical to the JVM's: js-fastLinkJS, js-fullLinkJS (the [per-platform] scenarios differ by design)
+  result: PASS
+  jvm: exit 0, 1017 lines, 940 ms
+  js-fastLinkJS: exit 0, 1017 lines, 484 ms
+  js-fullLinkJS: exit 0, 1017 lines, 384 ms
+  java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0
+  jvm: 49 scenarios (0 with per-platform golden files), 1017 lines, identical to the golden files
+  js-fastLinkJS: 49 scenarios (0 with per-platform golden files), 1017 lines, identical to the golden files
+  js-fullLinkJS: 49 scenarios (0 with per-platform golden files), 1017 lines, identical to the golden files
+  raw output identical to the JVM's: js-fastLinkJS, js-fullLinkJS (the [per-platform] scenarios differ by design)
+  result: PASS
+  jvm: exit 0, 54 lines, 680 ms
+  js-fastLinkJS: exit 0, 54 lines, 240 ms
+  js-fullLinkJS: exit 0, 54 lines, 200 ms
+  java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0
+  jvm: 7 scenarios (0 with per-platform golden files), 54 lines, identical to the golden files
+  js-fastLinkJS: 7 scenarios (0 with per-platform golden files), 54 lines, identical to the golden files
+  js-fullLinkJS: 7 scenarios (0 with per-platform golden files), 54 lines, identical to the golden files
+  raw output identical to the JVM's: js-fastLinkJS, js-fullLinkJS (the [per-platform] scenarios differ by design)
+  result: PASS
+  jvm: exit 0, 178 lines, 425 ms
+  js-fastLinkJS: exit 0, 178 lines, 162 ms
+  js-fullLinkJS: exit 0, 178 lines, 134 ms
+  java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0
+  jvm: 7 scenarios (0 with per-platform golden files), 178 lines, identical to the golden files
+  js-fastLinkJS: 7 scenarios (0 with per-platform golden files), 178 lines, identical to the golden files
+  js-fullLinkJS: 7 scenarios (0 with per-platform golden files), 178 lines, identical to the golden files
+  raw output identical to the JVM's: js-fastLinkJS, js-fullLinkJS (the [per-platform] scenarios differ by design)
+  result: PASS
+  jvm: exit 0, 106 lines, 621 ms
+  js-fastLinkJS: exit 0, 106 lines, 238 ms
+  java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0
+  jvm: 15 scenarios (0 with per-platform golden files), 106 lines, identical to the golden files
+  js-fastLinkJS: 15 scenarios (0 with per-platform golden files), 106 lines, identical to the golden files
+  raw output identical to the JVM's: js-fastLinkJS (the [per-platform] scenarios differ by design)
+  result: PASS

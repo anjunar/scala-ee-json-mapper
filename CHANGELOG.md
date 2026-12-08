@@ -72,3 +72,8 @@
   as the ORM's do, are now stated and tested (`merge-loading`): `write` reads what the view selects; `prepare` reads
   every collection the document names and no other, and `apply()` none it did not. A resolver may suspend between
   rounds, never in `apply()`.
+* `scala-ee-json-mapper` (Scala EE JAX-RS's F-RS7-1, in 1.0 at the owner's word, 2026-12-08): a subtype with type
+  parameters of its own is no candidate of a position of its supertype, so a position like the application's
+  `Seq[DTO]`, where `DTO` has `Table[C]` among its subtypes, writes and reads its other classes instead of failing for
+  every value. An object of such a class there is the problem `not-described`, a type key naming it `unknown-subtype`,
+  each with the reason; schemas list the candidates only. No change of the API.

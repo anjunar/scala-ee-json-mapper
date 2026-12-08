@@ -193,7 +193,8 @@ private[mapper] final class Reader(config: ReadConfig):
         val t  = unwrap(target)
         val b  = form.bindingFor(t)
         if b == null then
-          problem("not-described", s"${t.getClass.getName} is not described by Scala EE Reflection, or not a class this position admits", Map("class" -> t.getClass.getName))
+          val why = form.notAdmitted(t)
+          problem("not-described", if why != null then why else s"${t.getClass.getName} is not described by Scala EE Reflection, or not a class this position admits", Map("class" -> t.getClass.getName))
         else if b.immutableValue then
           problem("read-only", s"${b.typeName} is immutable: a merge has no place to put the rebuilt value; read creates one (6.6)")
         else
@@ -598,11 +599,11 @@ private[mapper] final class Reader(config: ReadConfig):
             val declared = declaredFor(form)
             if declared != null then
               push(typeKey)
-              notes += new Note(here(), "unknown-subtype", s"$name is no subtype of ${form.declaredClass.name}, read as ${form.declaredClass.name} (6.7)")
+              notes += new Note(here(), "unknown-subtype", s"${form.unknownSubtype(name)}, read as ${form.declaredClass.name} (6.7)")
               pop()
               declared
             else
-              problemAt(typeKey, "unknown-subtype", s"$name is no subtype of ${form.declaredClass.name} (6.7)", Map("name" -> name))
+              problemAt(typeKey, "unknown-subtype", s"${form.unknownSubtype(name)} (6.7)", Map("name" -> name))
               null
       case Some(other) =>
         problemAt(typeKey, "type-mismatch", s"expected a string, found ${Form.found(other)}")
