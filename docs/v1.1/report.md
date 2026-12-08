@@ -436,3 +436,44 @@ problem. The Type form, which may name no view, gives the view it tracked with.
 | Scala 3.10.1 | `testFull` and the five programs without the native image: PASS, the same 59 scenarios and 1,510 lines (`evidence/checks-tv-3.10.1.txt`) |
 
 Both runs used all cores.
+
+## 14. A version, for the ORM's WP21
+
+Built on 2026-12-08, draft 0.29 (E-J22). The mapper's answer to JAX-RS's `Change[T]` (section 13) noted that a version
+is no lock by itself. The ORM confirmed the gap in its WP21 (F-OV1): a client that read version *n* overwrote another
+writer's change, because the mapper only noted the document's version and the save compared with a root loaded in
+the same request. The ORM closed it in `OrmJson.prepare`, which compares the version before the mapper plans, and asked
+for a way to close it in every `prepare`, not only in its own.
+
+```scala
+val mapper = JsonMapper.builder.access(policy).version[Root](_.version).build()   // the ORM's OrmJson.configure
+mapper.prepare(Json.parse("""{"version": 2, "title": "New"}"""), postAt3)
+// problems: /version stale {property: version, version: 2, current: 3}, nothing planned
+```
+
+Decisions taken in the work:
+
+1. **Declared like an identity.** `Builder.version[E](_.member)`, for `E` and its subclasses, the form a member must
+   have checked when the binding is built: a string or a number, not the identity, not an owner pointer, one per class.
+   A declaration rather than a callback: the mapper compares two values of one form, which needs no code of the ORM's,
+   and a callback would see the document's value before its form is checked.
+2. **`stale` is a problem under every rule**, like `identity-mismatch`: a lenient preset ignores what a client may send
+   by mistake, not a document written against another state. It is a problem, not an exception, so that it travels with
+   the others to the client; a glue that maps problems to statuses may answer it with 409.
+3. **Never written, compared whatever the view selects**: equal asks nothing, without a note, so that clients can send
+   back what they read. A missing version and `null` ask nothing, as the ORM's default `VersionCheck.IfPresent` does;
+   its `Required` stays in the ORM. A new object, and a root declared new, keep their own.
+4. **At every existing object**, the root and objects matched below it, since the binding knows the version wherever
+   the class appears. A patch takes the version whatever its view selects; `prepare` compares it.
+5. **Output and tracking unchanged.** A view selects the version as any property; a client sends it with
+   `track(model, view, always = View[Post](_.version))`. Without the declaration a version is an ordinary property, as
+   in 1.0.
+
+| What | Result |
+|---|---|
+| `mapperConformanceCheck` | 60 scenarios with the new `versions`, 1,539 lines, identical to the golden files on HotSpot, in a native image and on Node.js after `fastLinkJS` and `fullLinkJS`; the other 59 unchanged |
+| Unit tests | `MapperSuite`: one test (the problem, its parameters and German text, equal and missing versions, a new object, the bindings refused); on the JVM and Scala.js rows |
+| `forbiddenApiCheck`, `apiCheck` against 1.0.0, the other programs, `pilotCheck` | PASS; `apiCheck` without a problem in any module, against 1.0.0 and against itself; the pilot unchanged (`evidence/checks-ver-3.9.0.txt`) |
+| Scala 3.10.1 | `testFull` and the five programs without the native image: PASS, the same 60 scenarios and 1,539 lines (`evidence/checks-ver-3.10.1.txt`) |
+
+Both runs used all cores.

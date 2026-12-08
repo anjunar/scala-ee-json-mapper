@@ -337,6 +337,24 @@ class MapperSuite extends munit.FunSuite:
     assertEquals(refs.prepare(Json.parse("""{"assignee":[1]}"""), ticket).problems.all.head.message, "expected null, an identity or an object with the identity of Member (a reference), found an array")
   }
 
+  test("6.8 (1.1, the ORM's WP21): a version is never written, and a stale one is refused under every rule") {
+    val m     = JsonMapper.builder.access(AccessControl.permitAll).version[Entity](_.version).build()
+    val p     = BlogPost(); p.version.set(3L)
+    val stale = m.prepare(Json.parse("""{"version":2,"title":"T"}"""), p)
+    assertEquals(stale.problems.all.map(x => x.pathText -> x.code), Vector("/version" -> "stale"))
+    assertEquals(stale.problems.all.head.parameters, Map[String, Any]("property" -> "version", "version" -> 2L, "current" -> 3L))
+    assertEquals(stale.problems.in(ProblemMessages.german).all.head.message, "Das Dokument wurde zu Version 2 geschrieben, das Objekt ist bei 3: es wurde inzwischen geändert")
+    val same = m.prepare(Json.parse("""{"version":3,"title":"T"}"""), p, View[BlogPost](_.title))
+    assert(same.ok && same.notes.isEmpty, same.toString)
+    assertEquals(same.changes.map(_.pathText), Vector("/title"))
+    assert(m.prepare(Json.parse("""{"title":"T"}"""), p).ok)
+    assertEquals(m.read[BlogPost](Json.parse("""{"version":9}""")).version.get, 0L)
+    val _ = m.prepare(Json.parse("""{"version":3,"title":"T"}"""), p).orThrow().apply()
+    assertEquals((p.title.get, p.version.get), ("T", 3L))
+    intercept[BindingException](JsonMapper.builder.access(AccessControl.permitAll).version[Customer](_.vip).build().write(Customer()))
+    intercept[IllegalArgumentException](JsonMapper.builder.access(AccessControl.permitAll).version[BlogPost](_.author.get.get.version))
+  }
+
   test("12.2 (1.1, for JAX-RS's A-RS11): a tracked model names its view and its always view") {
     val c       = Customer(); c.name.set("Ada")
     val view    = View[Customer](_.name, _.email)

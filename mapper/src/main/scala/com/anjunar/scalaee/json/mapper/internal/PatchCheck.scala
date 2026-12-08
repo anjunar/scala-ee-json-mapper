@@ -59,7 +59,9 @@ private[mapper] final class PatchCheck(typeKey: String, rules: InputRules, acces
               val bp = p.nn
               // An owner pointer is never read (XR-O6); whether the document only repeats it needs the target: prepare decides.
               if bp.ownerPointer then ()
-              else if !(bp.isIdentity || bp.always || nodeC.selects(bp.memberName)) then
+              // A version is compared by prepare, whatever the view selects (6.8, Builder.version); null asks nothing.
+              else if bp.isVersion && v == Json.Null then ()
+              else if !(bp.isIdentity || bp.isVersion || bp.always || nodeC.selects(bp.memberName)) then
                 if rules.notAccepted then problem("not-accepted", s"${bp.name} is not selected by the view", Map("property" -> bp.name, "reason" -> "view"))
               else if !bp.input then
                 if rules.notAccepted then problem("not-accepted", s"${bp.name} is not bound for input", Map("property" -> bp.name, "reason" -> "input"))

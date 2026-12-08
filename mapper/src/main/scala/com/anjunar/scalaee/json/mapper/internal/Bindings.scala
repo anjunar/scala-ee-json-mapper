@@ -25,7 +25,9 @@ private[mapper] final class BoundPropertyImpl(
     val isIdentity: Boolean,
     val always: Boolean,
     val inline: Boolean,
-    override val ownerPointer: Boolean = false
+    override val ownerPointer: Boolean = false,
+    /** The version of its class (6.8, `Builder.version`): never written from a document, compared on input. */
+    val isVersion: Boolean = false
 ) extends BoundProperty:
   import BoundPropertyImpl.*
   def memberName: String = logical.name
@@ -377,7 +379,9 @@ private[mapper] final class BindingConfig(
     /** The reference adapters by their reference class (8.4, XR-O4). */
     val references: Map[SymbolId, ReferenceAdapter[Any]] = Map.empty,
     /** The builder's names and exclusions per member, by the class they were given for (6.9, `bind`), in the order given. */
-    val memberRules: Vector[(ClassDescriptor[?], Members.Rule)] = Vector.empty
+    val memberRules: Vector[(ClassDescriptor[?], Members.Rule)] = Vector.empty,
+    /** The builder's versions, by the class they were given for (6.8, `Builder.version`). */
+    val versions: Vector[(ClassDescriptor[?], String)] = Vector.empty
 )
 
 /** The bindings and forms of one mapper, built on first use and cached per type (6.10, 18.1). */
@@ -461,6 +465,8 @@ private[mapper] final class Bindings(val config: BindingConfig):
     }
     val ids = props.filter(_.isIdentity)
     if ids.size > 1 then throw BindingException(s"${d.name}: two identities, ${ids.map(_.memberName).mkString(" and ")} (6.8)")
+    val versions = props.filter(_.isVersion)
+    if versions.size > 1 then throw BindingException(s"${d.name}: two versions, ${versions.map(_.memberName).mkString(" and ")} (6.8)")
     val typeName = d.annotation[JsonTypeName].map(_.name).getOrElse(d.name)
     val inlined = props.filter(_.inline)
     if inlined.size > 1 && inlined.exists(_.input) then
@@ -542,10 +548,12 @@ private[mapper] final class Bindings(val config: BindingConfig):
                 case _             => false
           if !stringKeys then throw BindingException(s"$where: @JsonInline needs a map with String keys, not ${valueForm.label} (6.9)")
         val isIdentity = m.isAnnotated[JsonId] || config.identities.exists((d, member) => member == p.name && (owner.id == d.id || owner.isSubclassOf(d)))
+        val isVersion  = config.versions.exists((d, member) => member == p.name && (owner.id == d.id || owner.isSubclassOf(d)))
         val ownerPointer = config.ownerMarks.exists(t => m.isAnnotated[Any](using t))
         if ownerPointer then
           def notOwner(why: String) = throw BindingException(s"$where: an owner pointer $why (8.5, XR-O6)")
           if isIdentity then notOwner("is no identity")
+          if isVersion then notOwner("is no version")
           if m.isAnnotated[JsonAlways] then notOwner("is written only where a view names it, not with @JsonAlways")
           if inline then notOwner("holds one object, it is no inlined map")
           val holdsOne = (kind == BoundPropertyImpl.Scalar || kind == BoundPropertyImpl.Plain) && (valueForm match
@@ -556,6 +564,9 @@ private[mapper] final class Bindings(val config: BindingConfig):
           if !holdsOne then notOwner(s"holds one described object or an Option of one, not ${valueForm.label}")
         if isIdentity && !identityForm(kind, valueForm) then
           throw BindingException(s"$where: an identity's JSON form must be a string or a number, not ${valueForm.label} (6.8)")
+        if isVersion && isIdentity then throw BindingException(s"$where: a version is not the identity (6.8)")
+        if isVersion && !identityForm(kind, valueForm) then
+          throw BindingException(s"$where: a version's JSON form must be a string or a number, not ${valueForm.label} (6.8)")
         Some(
           new BoundPropertyImpl(
             p,
@@ -570,7 +581,8 @@ private[mapper] final class Bindings(val config: BindingConfig):
             isIdentity = isIdentity,
             always = m.isAnnotated[JsonAlways],
             inline = inline,
-            ownerPointer = ownerPointer
+            ownerPointer = ownerPointer,
+            isVersion = isVersion
           )
         )
 

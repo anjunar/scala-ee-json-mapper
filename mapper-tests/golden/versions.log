@@ -1,0 +1,28 @@
+an existing object at version 3:
+  the same version: problems [], notes [], planned [/title]
+  an older version: problems [/version stale current=3,property=version,version=2: version: the document was written against 2, the object is at 3 (6.8)], notes [], planned []
+  an older version, strict: problems [/version stale current=3,property=version,version=2: version: the document was written against 2, the object is at 3 (6.8)], notes [], planned []
+  a newer version: problems [/version stale current=3,property=version,version=4: version: the document was written against 4, the object is at 3 (6.8)], notes [], planned []
+  no version: problems [], notes [], planned [/title]
+  null: problems [], notes [], planned [/title]
+  a view without it, the same: problems [], notes [], planned [/title]
+  a view without it, older: problems [/version stale current=3,property=version,version=2: version: the document was written against 2, the object is at 3 (6.8)], notes [], planned []
+  not a version: problems [/version type-mismatch expected=integer,found=string,type=Long,value=x: expected an integer (Long), found a string], notes [], planned []
+  applied: title New, version 3
+ok   a stale document changes nothing
+a nested object with an identity:
+  its older version: problems [/author/version stale current=5,property=version,version=4: version: the document was written against 4, the object is at 5 (6.8)], notes [], planned []
+  its version: problems [], notes [], planned [/author/nickName]
+a new object keeps its own:
+  read: version 0
+  a target declared new: problems [], notes [], planned [/title]
+a patch:
+  checked strictly without a target, the version outside the view: {"version":2,"title":"New"}
+  prepared on version 3: problems [/version stale current=3,property=version,version=2: version: the document was written against 2, the object is at 3 (6.8)], notes [], planned []
+  prepared on version 2: problems [], notes [], planned [/title]
+without a version on the builder (1.0):
+  an older version: problems [], notes [], planned [/version,/title]
+refused at startup:
+  a boolean: BindingException: Customer.vip: a version's JSON form must be a string or a number, not Boolean (6.8)
+  the identity: BindingException: Tag.id: a version is not the identity (6.8)
+  a path: IllegalArgumentException: a version is a member of the class itself, not BlogPost.author.version (6.8)

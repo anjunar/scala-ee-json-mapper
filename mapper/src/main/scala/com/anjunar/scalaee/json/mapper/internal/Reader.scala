@@ -356,6 +356,8 @@ private[mapper] final class Reader(config: ReadConfig):
             candidates += new Candidate(o, ownerPath, p, p.current(o), decodeProperty(jv, p, null, ViewNode.Nothing, acc, o, isNew), undisclosed = true)
           else refusedUnseen(p, reason)
         else if p.isIdentity && (!isNew || noIdentity(jv)) then ()
+        // A version is never written; on an existing object a stale one is refused (6.8, Builder.version).
+        else if p.isVersion then { if !isNew then version(o, p, jv, acc) }
         // The identity of an existing object never changes (6.8, rule 1): it is the one matching chose, or the root's
         // mismatch. A root declared new takes the document's if the caller may write it (rule 3).
         else
@@ -368,6 +370,25 @@ private[mapper] final class Reader(config: ReadConfig):
         if subject != null && direct(p0, depth) then subject.skip = true
         pop()
       i += 1
+
+  /** A version in a document that writes into an existing object (6.8, `Builder.version`; the ORM's request of
+    * 2026-12-08): never written; `null` asks nothing; a value other than the current one is `stale` under every input
+    * rule, the document having been written against an older state. A value of the wrong form is reported as such.
+    */
+  private def version(o: AnyRef, p: BoundPropertyImpl, jv: Json, acc: ObjectAccess): Unit =
+    if jv != Json.Null then
+      val before = problems.size
+      val d      = decodeProperty(jv, p, null, ViewNode.Nothing, acc, o, ownerNew = false)
+      if problems.size == before then
+        val sent = realize(d)
+        if !isFailed(sent) then
+          val current = p.current(o)
+          if !p.same(current, sent) then
+            val _ = problem(
+              "stale",
+              s"${p.name}: the document was written against ${String.valueOf(sent)}, the object is at ${String.valueOf(current)} (6.8)",
+              Map("property" -> p.name, "version" -> sent, "current" -> current)
+            )
 
   /** Why a property of an existing object may not be written, or 0 (9.2). */
   private def refusal(o: AnyRef, p: BoundPropertyImpl, node: ViewNode, acc: ObjectAccess): Int =
@@ -930,6 +951,8 @@ private[mapper] final class Reader(config: ReadConfig):
           else refusedUnseen(bp, reason)
         // An identity of `null` or `""` is "no identity yet" (6.8, rule 4): the class's own value stays.
         else if bp.isIdentity && (base != null || noIdentity(jv)) then ()
+        // A new or rebuilt object keeps its own version (6.8, Builder.version).
+        else if bp.isVersion then ()
         else
           val below  = if bp.isIdentity then ViewNode.All else nodeC.below(bp.memberName)
           val reason = createRefusal(bp, nodeC, a)

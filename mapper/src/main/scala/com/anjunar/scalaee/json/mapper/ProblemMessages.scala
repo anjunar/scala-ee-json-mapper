@@ -80,6 +80,9 @@ object ProblemMessages:
           if has("class", "name") then s"Das Objekt ist vom Typ ${p("class")}, das Dokument nennt ${p("name")}: ein Objekt ändert seine Klasse nicht"
           else "Ein Objekt ändert seine Klasse nicht"
         case "identity-mismatch" => "Das Dokument nennt ein anderes Objekt als das Ziel"
+        case "stale" =>
+          if has("version", "current") then s"Das Dokument wurde zu Version ${p("version")} geschrieben, das Objekt ist bei ${p("current")}: es wurde inzwischen geändert"
+          else "Das Dokument wurde zu einem älteren Stand geschrieben"
         case "duplicate-identity" =>
           if has("id") then s"${p("id")} kommt in einem Array zweimal vor" else "Eine Identität kommt in einem Array zweimal vor"
         case "identity-conflict" =>

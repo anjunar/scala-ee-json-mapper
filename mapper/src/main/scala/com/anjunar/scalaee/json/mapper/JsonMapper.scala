@@ -184,6 +184,7 @@ object JsonMapper:
     private var naming                              = NamingStrategy.identity
     private var codecs                              = Map.empty[Type, JsonCodec[Any]]
     private var identities                          = Vector.empty[(ClassDescriptor[?], String)]
+    private var versions                            = Vector.empty[(ClassDescriptor[?], String)]
     private var key                                 = "@type"
     private var keyEverywhere                       = false
     private var longString                          = false
@@ -232,6 +233,22 @@ object JsonMapper:
         case List(PathStep.Member(name)) =>
           identities = identities :+ (Reflection.of[E](using t) -> name); this
         case _ => throw IllegalArgumentException(s"an identity is a member of the class itself, not ${path.render} (6.8)")
+
+    /** `.version[Root](_.version)`: `version` is the version of `E` and of every subclass (6.8, the ORM's request of
+      * 2026-12-08). A document never writes a version; one that carries a version other than the current one of an
+      * existing object it writes into was written against an older state, and is `stale` under every input rule, so that
+      * a server's `prepare` refuses it before anything is planned. A missing version or `null` asks nothing; a new object
+      * keeps its own. Its JSON form is a string or a number; output is unchanged, a view selects it as any property.
+      * Since 1.1.
+      */
+    inline def version[E](inline selector: E => Any)(using t: TypeToken[E]): Builder =
+      versionOf(t, PropertyPath.all[E](selector).head)
+
+    def versionOf[E](t: TypeToken[E], path: PropertyPath[E, ?]): Builder =
+      path.steps.toList match
+        case List(PathStep.Member(name)) =>
+          versions = versions :+ (Reflection.of[E](using t) -> name); this
+        case _ => throw IllegalArgumentException(s"a version is a member of the class itself, not ${path.render} (6.8)")
 
     /** A reference type (8.4, 16.4; the ORM's XR-O4): every position whose type is the adapter's reference class applied
       * to a target, `Ref[Customer]`, is written as `null`, the target's identity or, where it is loaded and a view
@@ -329,7 +346,8 @@ object JsonMapper:
         longString,
         owners,
         adapters,
-        memberRules
+        memberRules,
+        versions
       )
       val bindings = new Bindings(config)
       built.put(0, bindings)

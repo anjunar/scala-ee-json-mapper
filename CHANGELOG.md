@@ -64,6 +64,10 @@
   and an identity not yet assigned; an object of another class is an `IllegalArgumentException`.
 * `scala-ee-json-mapper`: `Tracked.view` and `Tracked.always`, the views a tracked model was tracked with (12.2), so that a
   client refuses to send changes a server's view would not take (Scala EE JAX-RS's A-RS11).
+* `scala-ee-json-mapper`: a version, `Builder.version[E](_.version)` (6.8, the ORM's WP21): a document never writes it,
+  and one whose version is not the current one of an existing object it writes into gets the new problem `stale` under
+  every input rule, so that every `prepare` refuses a client's stale document before anything is planned. A missing
+  version or `null` asks nothing; a new object keeps its own.
 
 ## 1.0.0 (2026-12-08)
 

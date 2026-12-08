@@ -52,6 +52,7 @@ object Main:
     MessageScenarios.run()
     MessageScenarios.readBack()
     ClientScenarios.views()
+    VersionScenarios.run()
 
   // -------------------------------------------------------------------------------------------------------------------
   // Helpers
