@@ -1,0 +1,22 @@
+ann's member, written for the request's caller; the mapper prepares the call through the proxy:
+  bob: {"id":1,"nickName":"ann","emailAddress":"ann@example.org"}, loads [1/emailAddress]
+  cid: {"id":1,"nickName":"ann"}, loads [1/emailAddress]
+  ann: {"id":1,"nickName":"ann","emailAddress":"ann@example.org"}, no load
+  nobody: {"id":1,"nickName":"ann"}, no load
+bob, preparesAsync true, prepareAsync completed true, loads [1/emailAddress]
+bob changes ann's nick name: no problem, notes [/nickName denied], no load
+outside a request: ContextNotActiveException: No request context (@RequestScoped) is active on thread main
+the policy on a property resolver of its own:
+  C299 error com.anjunar.scalaee.json.mapper.policy.cdi.PolicyAccessExtension: added in AfterDeploymentValidation: java.lang.IllegalStateException: the mapper and the policy were built with different property resolvers; give both the same one (docs/ARCHITECTURE.md 11.6, point 7)
+a class bound before the check that the policy does not cover:
+  C299 error com.anjunar.scalaee.json.mapper.policy.cdi.PolicyAccessExtension: added in AfterDeploymentValidation: java.lang.IllegalStateException: the mapper binds classes outside the policy (docs/ARCHITECTURE.md 11.6, PP 5.7): Team: Team has no rules: neither it nor a base type has a section (5.7)
+no session:
+  C299 error com.anjunar.scalaee.json.mapper.policy.cdi.PolicyAccessExtension: added in AfterDeploymentValidation: java.lang.IllegalStateException: the policy's access control (scala-ee-json-mapper-policy-cdi, docs/ARCHITECTURE.md 16.3) needs a PolicySession bean: add scala-ee-property-policy-cdi, or declare one, @Produces @RequestScoped def session(...): PolicySession
+a session every caller would share:
+  C299 error com.anjunar.scalaee.json.mapper.policy.cdi.PolicyAccessExtension: added in AfterDeploymentValidation: java.lang.IllegalStateException: the PolicySession bean producer method com.anjunar.scalaee.json.mapper.cdi.tests.SharedSession.session would be shared by every caller: a session is one caller's, so make it request-scoped (16.3)
+no policy bean:
+  C299 error com.anjunar.scalaee.json.mapper.policy.cdi.PolicyAccessExtension: added in AfterDeploymentValidation: java.lang.IllegalStateException: the policy's access control (16.3) checks the policy against the mapper at startup (PolicyAccess.check, 11.6 point 7) and needs the application's Policy bean: declare it, @Produces @Singleton def policy(...): Policy[C, K]
+a validation run (BootstrapMode.Validate) creates no bean, so it checks the beans only, not the policy:
+  no problem
+  C299 error com.anjunar.scalaee.json.mapper.policy.cdi.PolicyAccessExtension: added in AfterDeploymentValidation: java.lang.IllegalStateException: the PolicySession bean producer method com.anjunar.scalaee.json.mapper.cdi.tests.SharedSession.session would be shared by every caller: a session is one caller's, so make it request-scoped (16.3)
+  C299 error com.anjunar.scalaee.json.mapper.policy.cdi.PolicyAccessExtension: added in AfterDeploymentValidation: java.lang.IllegalStateException: the policy's access control (16.3) checks the policy against the mapper at startup (PolicyAccess.check, 11.6 point 7) and needs the application's Policy bean: declare it, @Produces @Singleton def policy(...): Policy[C, K]

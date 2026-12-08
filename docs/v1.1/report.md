@@ -2,7 +2,7 @@
 
 One section per item of the Anjunar Stack plan (`IdeaProjects/ANJUNAR-STACK-PLAN.md`, section 3), in the order they
 were built on `master`: A-J1, references and owner pointers, in sections 1 to 5; A-J2, the JDK types, in section 6; A-J3, names and
-exclusions on the builder, in section 7; A-J4, views by name, by default and mounted, in section 8; A-J5, parameters and messages, in section 9; A-J6, the documents, in section 10; JAX-RS's XR-RS3 rest and the ORM's F-W7-1 in section 11; A-J7, an object's identity, in section 12; a tracked model's views in section 13; the ORM's version in section 14; Property's XR-PP-C2, the access control's turn before a call, in section 15.
+exclusions on the builder, in section 7; A-J4, views by name, by default and mounted, in section 8; A-J5, parameters and messages, in section 9; A-J6, the documents, in section 10; JAX-RS's XR-RS3 rest and the ORM's F-W7-1 in section 11; A-J7, an object's identity, in section 12; a tracked model's views in section 13; the ORM's version in section 14; Property's XR-PP-C2, the access control's turn before a call, in section 15; its XR-PP-C1, the policy's CDI module, in section 16.
 
 | | |
 |---|---|
@@ -530,3 +530,57 @@ Decisions taken in the work:
 | Bundle | the conformance program after `fullLinkJS`: 7,289,708 bytes, 907,017 with `gzip -9`, against 7,280,029 and 905,560 before (+9,679, +1,457): the descriptions of `CallKind` and the three members, and the kept reaches |
 
 Both runs used all cores.
+
+## 16. The policy's access control as a CDI bean, for Property's XR-PP-C1
+
+Built on 2026-12-08, draft 0.31 (E-J24). Scala EE Property's CDI module for the policy (its A-P3, Q-PP9;
+`scala-ee-property/docs/policy/cdi-module.md` section 4) produces the request's `PolicySession` from the caller and the
+application's fact loaders, and leaves the mapper's access control over it to the mapper. The mapper's CDI module
+requires exactly one `AccessControl` bean, so a bean in Property's module, or in the bridge, would collide with an
+application's own access control. Property therefore asked for a separate artifact that an application adds when it
+wants the policy, with `PolicyAccess.check` when the container starts.
+
+```scala
+// build.sbt: "com.anjunar" %% "scala-ee-json-mapper-policy-cdi" % "1.1.0", beside -cdi and Property's -policy-cdi
+@Singleton object Policies:
+  @Produces @Singleton def policy(properties: PropertyResolver): Policy[Caller, String] = Policy.build(properties, Access)(users, posts)
+
+@ApplicationScoped class Members(mapper: JsonMapper):
+  def show(user: User): Json = mapper.write(user)   // in a request: the caller's policy, its facts loaded first (section 15)
+```
+
+Decisions taken in the work:
+
+1. **A synthetic bean from an extension**, `PolicyAccessExtension`, not a producer in a described object. An extension
+   is found as Reflection's subtype of `Extension`, as the mapper's own is, and needs no bean class that discovery
+   would have to find. The bean is `PolicyAccess(session, mapper)` on the `PolicySession` bean and the mapper bean,
+   request-scoped, with the types `AccessControl` and `Any`.
+2. **Request-scoped, behind `AccessControl`'s client proxy**, which `scala-ee-json-mapper-cdi` generates and which
+   forwards section 15's three members. The `@Singleton` mapper holds the proxy, and each request gets its caller's
+   `PolicyAccess`. A mapper call outside a request fails with `ContextNotActiveException`, as with any request-scoped
+   access control (16.3).
+3. **The session is not this module's.** It does not depend on Property's `scala-ee-property-policy-cdi`, so an
+   application may produce the session itself. A session bean of a scope every caller shares, `@Singleton` or
+   `@ApplicationScoped`, is a deployment problem: a session is one caller's and keeps that caller's decisions and
+   facts. No session bean is one too. A request-scoped session is reached through its own client proxy, whose shape
+   Property's module registers; an application that produces the session itself registers it in its build.
+4. **The check runs when the deployment is validated, after the preload.** `PolicyAccess.check` compares the classes
+   the mapper has bound with the policy's coverage, so it needs them bound. Scala EE JAX-RS's deployment preloads the
+   views of every resource method in an `AfterDeploymentValidation` observer of the default priority. This module's
+   observer runs at `Interceptor.Priority.LibraryAfter`, after every observer of the default priority, so it sees what
+   they bound. Its failure, and no or a second `Policy` bean, are deployment problems: the start fails, not the first
+   request.
+5. **A validation run checks presence only.** In `BootstrapMode.Validate` no bean is created, so the module reports a
+   missing session or policy bean and a shared session, and leaves `PolicyAccess.check` to the run. Like every
+   `AfterDeploymentValidation` observer it runs only when the container found no problem before; an unsatisfied
+   injection point, such as a session producer without its policy, is reported first.
+
+| What | Result |
+|---|---|
+| `cdiConformanceCheck` | 8 scenarios with the new `cdi-policy`, 77 lines, identical to the golden files on HotSpot, in a native image and on Node.js after `fastLinkJS` and `fullLinkJS`; the other 7 unchanged. `cdi-policy`: ann's member written for bob (her address shared with him), cid, ann and nobody, each in its own request, with the loads of the request's session; `preparesAsync` and a completed `prepareAsync` through the client proxy; bob's merge noted `denied`, its fact already loaded in the request; a call outside a request; the deployment problems (two property resolvers, a class bound before the check and outside the policy, no session, a shared session, no policy bean); a validation run that skips the check |
+| `forbiddenApiCheck` | the new module's class files: CDI's API, the mapper's, the policy's and Reflection's public API only, PASS |
+| `apiCheck` | the new module compared with itself, no release yet; every other module without a problem against 1.0.0 and against itself (`evidence/checks-c1-3.9.0.txt`) |
+| The other programs, `testFull`, `pilotCheck` | PASS, unchanged |
+| Scala 3.10.1 | `testFull` and the five programs without the native image: PASS, the same scenarios and lines (`evidence/checks-c1-3.10.1.txt`) |
+
+Both runs used all cores. The core is unchanged, so the bundle of a program without the module is too.

@@ -46,6 +46,7 @@ member is at 1.0.
 | `scala-ee-json-mapper-cdi` | JVM, Scala.js | the mapper, Scala EE CDI's API |
 | `scala-ee-json-mapper-validation-cdi` | JVM, Scala.js | `-cdi`, `-validation`, Scala EE CDI's API |
 | `scala-ee-json-mapper-policy` | JVM, Scala.js | the mapper, `scala-ee-property-policy` |
+| `scala-ee-json-mapper-policy-cdi` (1.1) | JVM, Scala.js | `-policy`, `-cdi`, Scala EE CDI's API |
 
 ```scala
 import com.anjunar.scalaee.json.mapper.JsonMapper
@@ -88,6 +89,19 @@ val access = PolicyAccess(policy.session(caller).using(Access.sharing, store), m
 mapper.withAccess(access).write(user, view)   // prepares Mode.Read first; a merge Mode.Input
 // with loaders that answer through a Future (Node.js), the glue awaits this first:
 // mapper.withAccess(access).prepareAsync(user, view, CallKind.Write)
+```
+
+Under Scala EE CDI, `scala-ee-json-mapper-policy-cdi` (since 1.1) makes the policy the mapper bean's access control:
+its extension adds a request-scoped `AccessControl` bean over the request's `PolicySession` bean, which Scala EE
+Property's `scala-ee-property-policy-cdi` produces, and runs `PolicyAccess.check` with the application's one `Policy`
+bean when the deployment is validated, after Scala EE JAX-RS has preloaded its views:
+
+```scala
+@Singleton object Policies:
+  @Produces @Singleton def policy(properties: PropertyResolver): Policy[Caller, String] = Policy.build(properties, Access)(users, posts)
+
+@ApplicationScoped class Members(mapper: JsonMapper):   // in a request: the caller's policy, its facts loaded per call
+  def show(user: User): Json = mapper.write(user)
 ```
 
 ## Building

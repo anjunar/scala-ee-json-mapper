@@ -1,12 +1,14 @@
 package com.anjunar.scalaee.json.mapper.cdi.tests
 
 import com.anjunar.scalaee.cdi.context.ContextNotActiveException
+import com.anjunar.scalaee.cdi.runtime.{Level, Validation as CdiValidation}
 import com.anjunar.scalaee.cdi.spi.DeploymentException
 import com.anjunar.scalaee.cdi.testkit.CdiTestKit
 import com.anjunar.scalaee.json.Json
 import com.anjunar.scalaee.json.mapper.{JsonMapper, JsonMappingException, PreparedChange, SchemaFor, View}
 import com.anjunar.scalaee.json.mapper.cdi.JsonMapperExtension
-import com.anjunar.scalaee.json.mapper.spi.{AccessControl, ObjectValidator, Unwrapper}
+import com.anjunar.scalaee.json.mapper.policy.cdi.PolicyAccessExtension
+import com.anjunar.scalaee.json.mapper.spi.{AccessControl, CallKind, ObjectValidator, Unwrapper}
 import com.anjunar.scalaee.json.mapper.validation.violation
 import com.anjunar.scalaee.json.mapper.validation.cdi.MapperValidationExtension
 import com.anjunar.scalaee.reflection.{ClassDescriptor, Reflection}
@@ -29,6 +31,7 @@ object Main:
     spis()
     validation()
     unwrappers()
+    policies()
 
   // -------------------------------------------------------------------------------------------------------------------
   // Helpers
@@ -216,4 +219,58 @@ object Main:
       check("with the application's own mapper unwrapper none is adapted", c.select[Unwrapper].isResolvable)
       check("and the application's is used", c.select[Unwrapper].get eq Unwrapping.unwrapper)
     }
+  }
+
+  /** 1.1 (11.6 point 10, 16.3; Property's XR-PP-C1): `scala-ee-json-mapper-policy-cdi`, the Property Policy as the mapper
+    * bean's access control: a request-scoped `PolicyAccess` behind `AccessControl`'s client proxy, which forwards the
+    * mapper's turn before each call (point 9), and `PolicyAccess.check` when the deployment is validated, after the
+    * observers of a lower priority.
+    */
+  private def policies(): Unit = section("cdi-policy") {
+    def policyKit(classes: ClassDescriptor[?]*): CdiTestKit =
+      CdiTestKit.of((classes ++ Seq(Reflection.of[CurrentUser], described("SharedProperties")))*)
+        .extensions(JsonMapperExtension(), PolicyAccessExtension())
+    def loads(): String =
+      val s = if Sharings.loads.isEmpty then "no load" else Sharings.loads.mkString("loads ", " ", "")
+      Sharings.loads.clear()
+      s
+    val ann = member(1, "ann", "ann@example.org")
+    policyKit(described("RequestSession"), described("MemberPolicy")).run { c =>
+      val mapper = c.select[JsonMapper].get
+      line("ann's member, written for the request's caller; the mapper prepares the call through the proxy:")
+      for who <- Seq("bob", "cid", "ann", "nobody") do
+        c.inRequest {
+          c.select[CurrentUser].get.login(who)
+          line(s"  $who: ${mapper.write(ann).render}, ${loads()}")
+        }
+      c.inRequest {
+        c.select[CurrentUser].get.login("bob")
+        val f = mapper.prepareAsync(ann, View.all[Member], CallKind.Write)
+        line(s"bob, preparesAsync ${mapper.preparesAsync}, prepareAsync completed ${f.isCompleted}, ${loads()}")
+        val pc = mapper.prepare(j("{'id':1,'nickName':'ann2'}"), ann)
+        line(s"bob changes ann's nick name: ${problems(pc)}, notes ${pc.notes.map(n => s"${n.pathText} ${n.code}").mkString("[", ", ", "]")}, ${loads()}")
+      }
+      line(s"outside a request: ${outcome(mapper.write(ann))}")
+    }
+    line("the policy on a property resolver of its own:")
+    problemsOf(policyKit(described("RequestSession"), described("OwnResolverPolicy")))
+    line("a class bound before the check that the policy does not cover:")
+    problemsOf(policyKit(described("RequestSession"), described("MemberPolicy")).extensions(TeamPreload()))
+    line("no session:")
+    problemsOf(policyKit(described("MemberPolicy")))
+    line("a session every caller would share:")
+    problemsOf(policyKit(described("SharedSession"), described("MemberPolicy")))
+    line("no policy bean:")
+    problemsOf(policyKit(described("SessionWithoutPolicyBean")))
+    line("a validation run (BootstrapMode.Validate) creates no bean, so it checks the beans only, not the policy:")
+    def validated(classes: ClassDescriptor[?]*): Unit =
+      val report = CdiValidation.runSelected(
+        Level.Deployment,
+        classes ++ Seq(Reflection.of[CurrentUser], described("SharedProperties")),
+        Seq(JsonMapperExtension(), PolicyAccessExtension())
+      )
+      if report.diagnostics.isEmpty then line("  no problem") else report.diagnostics.foreach(d => line("  " + d.render))
+    validated(described("RequestSession"), described("OwnResolverPolicy"))
+    validated(described("SharedSession"), described("MemberPolicy"))
+    validated(described("SessionWithoutPolicyBean"))
   }

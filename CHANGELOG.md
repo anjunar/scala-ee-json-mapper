@@ -80,6 +80,12 @@
   does, the call loads nothing more. A call that nobody prepared, which failed with `FactNotLoaded` in 1.0, now gets its
   facts; with asynchronous loaders it fails with the session's "use prepareAsync" unless the glue awaited
   `prepareAsync`.
+* `scala-ee-json-mapper-policy-cdi`, a new module (11.6 point 10, 16.3, Scala EE Property's XR-PP-C1): its extension
+  `PolicyAccessExtension` adds a request-scoped `AccessControl` bean, `PolicyAccess(session, mapper)` on the
+  application's `PolicySession` bean (Property's `scala-ee-property-policy-cdi` produces one) and the mapper bean, and
+  runs `PolicyAccess.check` with the one `Policy` bean when the deployment is validated, at the priority `LibraryAfter`,
+  after the observers that preload views. No session, a session every caller would share (`@Singleton`,
+  `@ApplicationScoped`), no or a second `Policy` bean and a failed check are deployment problems.
 
 ## 1.0.0 (2026-12-08)
 

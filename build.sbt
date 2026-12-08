@@ -219,7 +219,7 @@ lazy val mapperValidationCdi = projectMatrix
 lazy val mapperCdiTests = projectMatrix
   .in(file("mapper-cdi-tests"))
   .withId("scalaEeJsonMapperCdiTests")
-  .dependsOn(mapperCdi, mapperValidationCdi)
+  .dependsOn(mapperCdi, mapperValidationCdi, mapperPolicyCdi)
   .enablePlugins(ScalaEeReflectionPlugin)
   .settings(
     name           := "scala-ee-json-mapper-cdi-tests",
@@ -228,6 +228,15 @@ lazy val mapperCdiTests = projectMatrix
       "com.anjunar" %% "scala-ee-cdi-runtime"    % cdiV,
       "com.anjunar" %% "scala-ee-cdi-testkit"    % cdiV,
       "com.anjunar" %% "scala-ee-validation-cdi" % validationV
+    ),
+    // The client proxy of a request-scoped PolicySession, which an application's producer or Scala EE Property's
+    // scala-ee-property-policy-cdi registers (cdi-policy, 16.3).
+    reflectionProxyShapes += Seq("com.anjunar.scalaee.property.policy.PolicySession"),
+    // The policy's vocabulary, rules and loader are no beans: undescribed, without the DSL's inline members.
+    reflectionExclude := Seq(
+      "com.anjunar.scalaee.json.mapper.cdi.tests.MemberAccess",
+      "com.anjunar.scalaee.json.mapper.cdi.tests.MemberRules",
+      "com.anjunar.scalaee.json.mapper.cdi.tests.Sharings"
     ),
     Compile / mainClass := Some("com.anjunar.scalaee.json.mapper.cdi.tests.Main")
   )
@@ -246,6 +255,23 @@ lazy val mapperPolicy = projectMatrix
     libraryDependencies += "com.anjunar" %% "scala-ee-property-policy" % propertyV
   )
   .jvmPlatform(scalaVersions = Seq(scalaV), settings = apiBaselineSettings)
+  .jsPlatform(scalaVersions = Seq(scalaV))
+
+// The Property Policy as the mapper bean's access control (since 1.1; 11.6 point 10, 16.3; Scala EE Property's
+// XR-PP-C1): a request-scoped AccessControl bean on the application's PolicySession bean and PolicyAccess.check when the
+// deployment is validated. A separate artifact, so that a library bean never collides with an application's own access
+// control. New in 1.1: no release to compare with yet, so no apiBaselineSettings.
+lazy val mapperPolicyCdi = projectMatrix
+  .in(file("mapper-policy-cdi"))
+  .withId("scalaEeJsonMapperPolicyCdi")
+  .dependsOn(mapperPolicy, mapperCdi)
+  .enablePlugins(ScalaEeReflectionPlugin)
+  .settings(
+    name            := "scala-ee-json-mapper-policy-cdi",
+    reflectionScope := ReflectionScope.Annotated,
+    libraryDependencies += "com.anjunar" %% "scala-ee-cdi-api" % cdiV
+  )
+  .jvmPlatform(scalaVersions = Seq(scalaV))
   .jsPlatform(scalaVersions = Seq(scalaV))
 
 // The bridge's conformance program (21.3, 11.6, A-J11): a model with the application's kinds of rules, a policy, callers;
@@ -401,17 +427,17 @@ lazy val pilotCheck = taskKey[Unit]("21.2, J7: the pilot on the application's fe
 lazy val sizeReport = taskKey[Unit]("B-J4: fullLinkJS of the size programs; sizes and gzip sizes to target/j6/size-*.txt.")
 lazy val forbiddenApiCheck = taskKey[Unit]("21.3, 4.1, 4.2: the JSON layer's class files, sources and dependencies.")
 
-// The published artifacts (docs/release.md): the JSON layer, the mapper and its five modules, for the JVM and Scala.js.
+// The published artifacts (docs/release.md): the JSON layer, the mapper and its six modules, for the JVM and Scala.js.
 lazy val publishedProjects = Seq(
   "scalaEeJson", "scalaEeJsonJS", "scalaEeJsonMapper", "scalaEeJsonMapperJS",
   "scalaEeJsonMapperValidation", "scalaEeJsonMapperValidationJS", "scalaEeJsonMapperTime", "scalaEeJsonMapperTimeJS",
   "scalaEeJsonMapperCdi", "scalaEeJsonMapperCdiJS", "scalaEeJsonMapperValidationCdi", "scalaEeJsonMapperValidationCdiJS",
-  "scalaEeJsonMapperPolicy", "scalaEeJsonMapperPolicyJS"
+  "scalaEeJsonMapperPolicy", "scalaEeJsonMapperPolicyJS", "scalaEeJsonMapperPolicyCdi", "scalaEeJsonMapperPolicyCdiJS"
 )
 
 lazy val root = project
   .in(file("."))
-  .aggregate((json.projectRefs ++ jsonTests.projectRefs ++ mapper.projectRefs ++ mapperValidation.projectRefs ++ mapperTime.projectRefs ++ mapperTests.projectRefs ++ mapperCdi.projectRefs ++ mapperValidationCdi.projectRefs ++ mapperCdiTests.projectRefs ++ mapperPolicy.projectRefs ++ mapperPolicyTests.projectRefs :+ (mapperBench: ProjectReference))*)
+  .aggregate((json.projectRefs ++ jsonTests.projectRefs ++ mapper.projectRefs ++ mapperValidation.projectRefs ++ mapperTime.projectRefs ++ mapperTests.projectRefs ++ mapperCdi.projectRefs ++ mapperValidationCdi.projectRefs ++ mapperCdiTests.projectRefs ++ mapperPolicy.projectRefs ++ mapperPolicyCdi.projectRefs ++ mapperPolicyTests.projectRefs :+ (mapperBench: ProjectReference))*)
   .settings(
     name           := "scala-ee-json-mapper-root",
     publish / skip := true,
@@ -567,17 +593,21 @@ lazy val root = project
         extra = Seq("com/anjunar/scalaee/json/mapper/internal/" -> "the mapper's internals"),
         restricted = Seq(("com/anjunar/", Seq("com/anjunar/scalaee/json/", "com/anjunar/scalaee/reflection/"), "only the mapper's public API (4.2)"))
       )
-      // The CDI modules (J5; 4.1, 4.2, 16.3): CDI's API besides the mapper's and its siblings'; neither of them may
-      // reach CDI's runtime, the core's internals or Validation's CDI module.
+      // The CDI modules (J5; 4.1, 4.2, 16.3; the policy's since 1.1): CDI's API besides the mapper's and its siblings';
+      // none of them may reach CDI's runtime, the core's internals or Validation's CDI module.
       val ______  = (mapperCdi.jvm(scalaV) / Compile / compile).value
       val _______ = (mapperValidationCdi.jvm(scalaV) / Compile / compile).value
+      val _________ = (mapperPolicyCdi.jvm(scalaV) / Compile / compile).value
       val cdiClasses           = (mapperCdi.jvm(scalaV) / Compile / classDirectory).value
       val validationCdiClasses = (mapperValidationCdi.jvm(scalaV) / Compile / classDirectory).value
+      val policyCdiClasses     = (mapperPolicyCdi.jvm(scalaV) / Compile / classDirectory).value
       for ((classes, own, report, apis) <- Seq(
              (cdiClasses, "com/anjunar/scalaee/json/mapper/cdi/", "forbidden-api-scan-cdi.txt",
                Seq("com/anjunar/scalaee/reflection/", "com/anjunar/scalaee/property/", "com/anjunar/scalaee/cdi/", "com/anjunar/scalaee/json/")),
              (validationCdiClasses, "com/anjunar/scalaee/json/mapper/validation/cdi/", "forbidden-api-scan-validation-cdi.txt",
-               Seq("com/anjunar/scalaee/reflection/", "com/anjunar/scalaee/property/", "com/anjunar/scalaee/cdi/", "com/anjunar/scalaee/validation/", "com/anjunar/scalaee/json/"))
+               Seq("com/anjunar/scalaee/reflection/", "com/anjunar/scalaee/property/", "com/anjunar/scalaee/cdi/", "com/anjunar/scalaee/validation/", "com/anjunar/scalaee/json/")),
+             (policyCdiClasses, "com/anjunar/scalaee/json/mapper/policy/cdi/", "forbidden-api-scan-policy-cdi.txt",
+               Seq("com/anjunar/scalaee/reflection/", "com/anjunar/scalaee/property/", "com/anjunar/scalaee/cdi/", "com/anjunar/scalaee/json/"))
            )) {
         ForbiddenApiScan.run(
           classes,
@@ -589,6 +619,7 @@ lazy val root = project
           extra = Seq(
             "com/anjunar/scalaee/reflection/internal/"     -> "Reflection's internals",
             "com/anjunar/scalaee/property/internal/"       -> "Property's internals",
+            "com/anjunar/scalaee/property/policy/internal/" -> "the policy's internals",
             "com/anjunar/scalaee/validation/internal/"     -> "Validation's internals",
             "com/anjunar/scalaee/cdi/runtime/"             -> "CDI's runtime",
             "com/anjunar/scalaee/validation/cdi/"          -> "Validation's CDI module",
@@ -650,7 +681,10 @@ lazy val root = project
         ("validation-cdi", (mapperValidationCdi.jvm(scalaV) / Compile / compile).value, (mapperValidationCdi.jvm(scalaV) / Compile / classDirectory).value,
           files((mapperValidationCdi.jvm(scalaV) / Compile / dependencyClasspath).value), (mapperValidationCdi.jvm(scalaV) / mimaPreviousClassfiles).value.values.toSeq),
         ("policy", (mapperPolicy.jvm(scalaV) / Compile / compile).value, (mapperPolicy.jvm(scalaV) / Compile / classDirectory).value,
-          files((mapperPolicy.jvm(scalaV) / Compile / dependencyClasspath).value), (mapperPolicy.jvm(scalaV) / mimaPreviousClassfiles).value.values.toSeq)
+          files((mapperPolicy.jvm(scalaV) / Compile / dependencyClasspath).value), (mapperPolicy.jvm(scalaV) / mimaPreviousClassfiles).value.values.toSeq),
+        // New in 1.1: compared with itself only, until a release exists.
+        ("policy-cdi", (mapperPolicyCdi.jvm(scalaV) / Compile / compile).value, (mapperPolicyCdi.jvm(scalaV) / Compile / classDirectory).value,
+          files((mapperPolicyCdi.jvm(scalaV) / Compile / dependencyClasspath).value), Nil)
       )
       val same     = modules.map { case (n, _, dir, cp, _) => ApiCheck.compare(tool, s"$n-itself", dir, dir, cp, notApi, out, log) }
       // A released JAR without what Reflection's plug-in generates (ApiCheck.withoutGenerated).

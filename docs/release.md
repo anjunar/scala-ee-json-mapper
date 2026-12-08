@@ -24,7 +24,7 @@ and are not part of 1.0.
 | Item | Where |
 |---|---|
 | One version for every published artifact: a snapshot between releases; a release commit sets the release version and is tagged `v<version>`, the commit after it the next snapshot | `version.sbt` |
-| The published artifacts, each for the JVM and Scala.js: `scala-ee-json`, `scala-ee-json-mapper`, `scala-ee-json-mapper-validation`, `scala-ee-json-mapper-time`, `scala-ee-json-mapper-cdi`, `scala-ee-json-mapper-validation-cdi` and `scala-ee-json-mapper-policy`. The conformance programs, the pilot, the benchmark, the size programs and the API check's tool are not published | `publishedProjects` in `build.sbt` |
+| The published artifacts, each for the JVM and Scala.js: `scala-ee-json`, `scala-ee-json-mapper`, `scala-ee-json-mapper-validation`, `scala-ee-json-mapper-time`, `scala-ee-json-mapper-cdi`, `scala-ee-json-mapper-validation-cdi`, `scala-ee-json-mapper-policy` and, since 1.1, `scala-ee-json-mapper-policy-cdi`. The conformance programs, the pilot, the benchmark, the size programs and the API check's tool are not published | `publishedProjects` in `build.sbt` |
 | One command for all of them | `publishAllLocal` (into the local Ivy repository) and `publishAllSigned` (signed, into `target/sona-staging`) |
 | POM metadata: description, home page, SCM (`https://github.com/anjunar/scala-ee-json-mapper`), developer (`anjunar`, no e-mail address), licence MIT, `versionScheme := "early-semver"`, no repositories | `build.sbt`, `ThisBuild / ...` |
 | The licence: MIT, the owner's choice for every member of the family (2026-12-05). Nothing is ported from code under another licence | `LICENSE`, `ThisBuild / licenses` |
