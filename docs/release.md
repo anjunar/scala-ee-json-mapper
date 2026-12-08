@@ -39,15 +39,16 @@ Portal, the Portal user token (`SONATYPE_CENTRAL_USERNAME` and `SONATYPE_CENTRAL
 
 ## 3. Before the release
 
-1. Reflection 1.0.0, Property 1.0.0 (with `scala-ee-property-policy`), Validation 1.0.0 (with
+1. Reflection 1.0.1, Property 1.0.0 (with `scala-ee-property-policy`), Validation 1.0.0 (with
    `scala-ee-validation-property` and, for the CDI program, `scala-ee-validation-cdi`) and CDI 1.0.0 on Maven Central,
    published by the owner with the rest of the family. `propertyV`, `validationV` and `cdiV` in `build.sbt` set to
-   `1.0.0` instead of the snapshots; `reflectionV` and the plug-in in `project/plugins.sbt` already name 1.0.0.
+   `1.0.0` instead of the snapshots.
    **Reflection 1.0.1** (decided by the owner on 2026-12-08): Reflection's fix after its tag (`0f3c37d`) is released
-   as 1.0.1 and published together with 1.0.0. Shortly before the publication every member of the family moves to
-   1.0.1 at once, so that no application mixes two Reflection releases: here `reflectionV` in `build.sbt` and
-   `sbt-scala-ee-reflection` in `project/plugins.sbt` set to `1.0.1`, then step 2 again. Not earlier: until then 1.0.1
-   exists only as a snapshot.
+   as 1.0.1 and published together with 1.0.0, and every member of the family moves to 1.0.1 at once, so that no
+   application mixes two Reflection releases: here `reflectionV` in `build.sbt` and `sbt-scala-ee-reflection` in
+   `project/plugins.sbt`, then step 2 again. **Done on 2026-12-08 against the snapshot:** both name `1.0.1-SNAPSHOT`
+   (Reflection `510ca35` in the local Ivy repository), and step 2 passed on it with the siblings republished on it.
+   Left for the release: once Reflection's release commit sets 1.0.1, both drop `-SNAPSHOT` (no other change).
 2. The README's checks green with Scala 3.9.0 and with 3.10.1 (`SCALA_EE_SCALA_VERSION=3.10.1`): the unit tests on the
    JVM and on Node.js, `forbiddenApiCheck`, the four conformance programs on HotSpot, as a native image and on Node.js,
    `pilotCheck`, `apiCheck`.

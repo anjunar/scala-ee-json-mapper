@@ -91,10 +91,12 @@ lazy val jsonTests = projectMatrix
   .jvmPlatform(scalaVersions = Seq(scalaV), settings = Seq(run / fork := true))
   .jsPlatform(scalaVersions = Seq(scalaV), settings = Seq(scalaJSUseMainModuleInitializer := true))
 
-// The mapper (phase J2 on): Scala EE Reflection 1.0.0 and Property 1.0.0-SNAPSHOT from the local Ivy repository until
+// The mapper (phase J2 on): Scala EE Reflection 1.0.1 and Property 1.0.0-SNAPSHOT from the local Ivy repository until
 // the family is on Maven Central (4.4). Reflection's plugin describes only the classes that carry @reflect here: the
-// mapper's annotation classes (6.9), so that a member's annotation is read as a typed instance.
-lazy val reflectionV = "1.0.0"
+// mapper's annotation classes (6.9), so that a member's annotation is read as a typed instance. Reflection: since
+// 2026-12-08 the family's 1.0.1 (the owner's decision, docs/release.md section 3), its snapshot until Reflection's
+// release commit, which drops "-SNAPSHOT" here and in project/plugins.sbt.
+lazy val reflectionV = "1.0.1-SNAPSHOT"
 lazy val propertyV   = "1.0.0-SNAPSHOT"
 
 lazy val mapper = projectMatrix
