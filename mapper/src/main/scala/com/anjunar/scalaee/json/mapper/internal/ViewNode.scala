@@ -78,6 +78,29 @@ private[mapper] object ViewNode:
       }
       of(view.paths.map(_.steps), view.bare.map(_.steps), view.narrowings.map(n => (n.at, n.subtype, compile(n.view, resolver))))
 
+  /** The tree of `view` as `compile` builds it, without resolving its paths against a model; `All` for `null`. */
+  def shape(view: View[?] | Null): ViewNode =
+    if view == null || view.isAll then All
+    else of(view.paths.map(_.steps), view.bare.map(_.steps), view.narrowings.map(n => (n.at, n.subtype, shape(n.view))))
+
+  /** Whether `a` selects everything `b` selects (`JsonMapper.covers`): `a` everything, or `b` not everything and each
+    * member `b` selects selected by `a` with what is below it, for every object, so also for the subtypes `b` narrows
+    * to (rule 7), `a` with its narrowings to them. An object of another class gets the base selections of both, which
+    * the first comparison covers; one below several subtypes gets the union of theirs, which their comparisons cover.
+    */
+  def covers(a: ViewNode, b: ViewNode): Boolean =
+    if a.all || (a eq b) then true
+    else if b.all then false
+    else
+      var ok = true
+      val it = b.children.entrySet.iterator
+      while ok && it.hasNext do
+        val e = it.next()
+        val c = a.children.get(e.getKey)
+        ok = c != null && covers(c, e.getValue)
+      ok && b.narrowings.forall((s, _) => covers(a.forClass(s), b.forClass(s)))
+
+
   /** The tree of rule 3, with each narrowing at the node its members reach (rule 7). A bare position (a mounted
     * `View.none`, rule 10) is selected with nothing below it. A narrowing at a position the view does not select, or below
     * which it selects everything, changes nothing and is dropped.

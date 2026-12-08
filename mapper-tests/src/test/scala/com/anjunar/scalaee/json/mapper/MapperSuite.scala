@@ -449,6 +449,40 @@ class MapperSuite extends munit.FunSuite:
     assertEquals(mapper.write(Map("a" -> 1), tpe[Map[String, Int]], View.all[Int], WriteOptions.default).render, """{"a":1}""")
   }
 
+  test("7.3 (1.1, JAX-RS's F-ER-1): covers says whether the reading view selects everything the writing view selects") {
+    def tpe[T](using t: TypeToken[T]) = t.tpe
+    val title  = View[BlogPost](_.title)
+    val author = View[BlogPost](_.title, _.author)
+    val nick   = View[BlogPost](_.title, _.author.get.get.nickName)
+    assert(mapper.covers(title, title) && mapper.covers(View.all[BlogPost], author), "a view itself, and View.all every view")
+    assert(!mapper.covers(author, View.all[BlogPost]), "everything only under everything, not under named members")
+    assert(mapper.covers(author, nick) && !mapper.covers(nick, author), "a path that ends at a property covers what is below it (rule 3)")
+    assert(!mapper.covers(title, View[BlogPost](_.content)) && !mapper.covers(View[BlogPost](_.content), title))
+    assert(mapper.covers(title, View.none[BlogPost]), "the identity and @JsonAlways belong to both (rule 6)")
+    assert(mapper.covers(View[BlogPost](_.tags), View[BlogPost](_.tags.each.label)), "through a collection (rule 4)")
+    assert(!mapper.covers(View[BlogPost](_.tags.each.label), View[BlogPost](_.tags)))
+    assert(mapper.covers(View[BlogPost](_.title).mount(_.author, View[User](_.nickName)), nick), "a mount is its paths written out (rule 10)")
+    val bare = View[BlogPost](_.title).mount(_.author, View.none[User])
+    assert(mapper.covers(nick, bare) && !mapper.covers(title, bare), "a bare position, covered where the position is selected")
+    assert(!mapper.covers(bare, nick))
+    val version = View[Entity](_.version)
+    val admins  = version.narrow[Admin](View[Admin](_.permissions))
+    assert(mapper.covers(admins, version) && !mapper.covers(version, admins), "a subtype's selections (rule 7)")
+    assert(mapper.covers(version.narrow[Admin](View.all[Admin]), admins) && !mapper.covers(admins, version.narrow[Admin](View.all[Admin])))
+    assert(mapper.covers(View.all[Entity], admins))
+    val members = View[Board](_.members.each.version)
+    val nested  = members.narrowAt(PropertyPath[Board](_.members.each), View[Admin](_.permissions))
+    assert(mapper.covers(View[Board](_.members), nested) && mapper.covers(nested, members) && !mapper.covers(members, nested), "a narrowing below the root")
+    val m = JsonMapper.builder.access(AccessControl.permitAll).defaultView(title).build()
+    assert(m.covers[BlogPost](null, title) && !m.covers[BlogPost](null, author) && m.covers[BlogPost](author, null), "null is the class's default view (7.3)")
+    assert(!mapper.covers[BlogPost](title, null) && mapper.covers[BlogPost](null, author), "without a default: View.all")
+    assert(mapper.covers(tpe[Vector[BlogPost]], author, nick), "the Type form, through a collection, as a call takes it")
+    assert(mapper.covers(tpe[BlogPost], View.all[Entity], title) && !mapper.covers(tpe[BlogPost], version, title), "a base class's view")
+    val refused = intercept[IllegalArgumentException](mapper.covers(tpe[BlogPost], View[User](_.nickName), title))
+    assert(refused.getMessage.contains("nor a base class of it"), refused.getMessage)
+    intercept[IllegalArgumentException](mapper.covers(tpe[BlogPost], title, View[Tag](_.label)))
+  }
+
   // XR-UI11 of Scala EE UI, decided by the owner on 2026-12-07: a client that reads a projection of a server's hierarchy
   // takes the declared class for a type it does not know. Image is concrete and has a subtype, Photo; Media is abstract.
   private val declaring = MergeOptions.default.withRules(InputRules.lenient.withUnknownType(UnknownType.Declared))

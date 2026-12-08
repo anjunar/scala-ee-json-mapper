@@ -86,6 +86,11 @@
   runs `PolicyAccess.check` with the one `Policy` bean when the deployment is validated, at the priority `LibraryAfter`,
   after the observers that preload views. No session, a session every caller would share (`@Singleton`,
   `@ApplicationScoped`), no or a second `Policy` bean and a failed check are deployment problems.
+* `scala-ee-json-mapper`: `covers(reading, writing)` and `covers(tpe, reading, writing)` (7.3, Scala EE JAX-RS's F-ER-1):
+  whether `reading` selects everything `writing` selects, as the calls compile the two (rule 3, collections, `Option`
+  and maps, mounts, narrowings per subtype), `null` for the class's default view; a view of another class is an
+  `IllegalArgumentException`. Only selections are compared, not access. For a client that refuses to save an object
+  under a wider view than it read it with.
 
 ## 1.0.0 (2026-12-08)
 

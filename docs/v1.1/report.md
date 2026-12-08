@@ -2,7 +2,7 @@
 
 One section per item of the Anjunar Stack plan (`IdeaProjects/ANJUNAR-STACK-PLAN.md`, section 3), in the order they
 were built on `master`: A-J1, references and owner pointers, in sections 1 to 5; A-J2, the JDK types, in section 6; A-J3, names and
-exclusions on the builder, in section 7; A-J4, views by name, by default and mounted, in section 8; A-J5, parameters and messages, in section 9; A-J6, the documents, in section 10; JAX-RS's XR-RS3 rest and the ORM's F-W7-1 in section 11; A-J7, an object's identity, in section 12; a tracked model's views in section 13; the ORM's version in section 14; Property's XR-PP-C2, the access control's turn before a call, in section 15; its XR-PP-C1, the policy's CDI module, in section 16.
+exclusions on the builder, in section 7; A-J4, views by name, by default and mounted, in section 8; A-J5, parameters and messages, in section 9; A-J6, the documents, in section 10; JAX-RS's XR-RS3 rest and the ORM's F-W7-1 in section 11; A-J7, an object's identity, in section 12; a tracked model's views in section 13; the ORM's version in section 14; Property's XR-PP-C2, the access control's turn before a call, in section 15; its XR-PP-C1, the policy's CDI module, in section 16; JAX-RS's F-ER-1, whether one view covers another, in section 17.
 
 | | |
 |---|---|
@@ -584,3 +584,45 @@ Decisions taken in the work:
 | Scala 3.10.1 | `testFull` and the five programs without the native image: PASS, the same scenarios and lines (`evidence/checks-c1-3.10.1.txt`) |
 
 The run on 3.9.0 used the E-cores only, while another thread's load run held `LOADRUN.lock`; the one on 3.10.1 all cores. The core is unchanged, so the bundle of a program without the module is too.
+
+## 17. Whether one view covers another, for JAX-RS's F-ER-1
+
+Built on 2026-12-08, draft 0.32 (E-J25). Scala EE JAX-RS found that an object read under a narrow view and saved whole
+under a wider one sends the client's defaults for what it never received, and the server writes them: both
+properties are writable, so no rule refuses it (its F-ER-1, `docs/one-api/report.md`). The owner decided on 2026-12-08
+that the client refuses such a save. The client remembers the view an object was read with; JAX-RS asked the mapper,
+through the coordinator, for the check with a signature of its own.
+
+```scala
+mapper.covers[User](readWith, saveWith)            // false: the save would send what the client never read
+mapper.covers(tpe, readWith, null)                 // null: the class's default view, as a call takes it
+```
+
+Decisions taken in the work:
+
+1. **On the compiled views**, as the calls use them: rule 3 (a path that ends at a property selects everything below
+   it), collections, `Option` and maps transparent, mounts written out, bare positions, and the narrowings per
+   subtype, at the root and below it. `reading` covers `writing` when every member `writing` selects is selected by
+   `reading` with what is below it, and, for each subtype `writing` narrows to, `reading` with its own narrowings for
+   that subtype covers `writing`'s there. An object of a class neither narrows to gets the base selections of both,
+   which the first comparison covers; one below several subtypes gets the union of theirs, which their comparisons
+   cover.
+2. **Everything is covered only by everything.** A position below which `writing` selects everything (`View.all`, or a
+   path that ends there) is not covered by a `reading` that names every property there: the model may gain one, and
+   a recursive model has no end. The check stays a comparison of the two views, without the model.
+3. **Selections only.** What the access control permits and whether a property is read at all play no part, as JAX-RS
+   asked: a property written and never read is covered by a view that selects it. The identity, the type key and the
+   `@JsonAlways` properties belong to every object under both views (rule 6).
+4. **`null` is the default view**, the class's own or its nearest base class's, else `View.all`, as a call takes it
+   (7.3); a view of another class is an `IllegalArgumentException`, as in a call (15.1).
+5. **Kept per pair of compiled views**, which the mapper already keeps per view, so a save asks a map. The trait's
+   default, for an implementation other than the mapper's, compares the two views' trees with `null` as `View.all`.
+
+| What | Result |
+|---|---|
+| Unit tests | `MapperSuite`: one test (a view and itself, `View.all`, rule 3 both ways, other members, `View.none`, a collection, a mount, a bare position, narrowings at the root and below it, the default view with and without one, the `Type` form through a collection and with a base class's view, views of another class refused); on the JVM and Scala.js rows |
+| The programs, `forbiddenApiCheck`, `apiCheck` against 1.0.0, `pilotCheck` | PASS, every program unchanged; `apiCheck` without a problem in any module, against 1.0.0 and against itself (`evidence/checks-er-3.9.0.txt`) |
+| Scala 3.10.1 | `testFull` and the five programs without the native image: PASS (`evidence/checks-er-3.10.1.txt`) |
+| Bundle | the conformance program after `fullLinkJS`, which does not call `covers`: 7,289,791 bytes, 907,028 with `gzip -9`, against 7,289,708 and 907,017 after section 15 (+83, +11): the map that keeps the answers |
+
+Both runs used all cores.

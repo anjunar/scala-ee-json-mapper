@@ -169,6 +169,20 @@ trait JsonMapper:
     */
   def preparesAsync: Boolean = false
 
+  /** Whether `reading` selects everything `writing` selects on `tpe` (7.2, 7.4), as the calls compile the two: every
+    * path of `writing`, through nested objects, collections, `Option` and maps, mounts written out, the narrowings per
+    * subtype included, is one of `reading`. `null` is the class's default view, as a call takes it (7.3). Only the
+    * selections are compared, not what the access control permits: a property written and never read is covered by a
+    * view that selects it. A position below which `writing` selects everything is covered only where `reading` does
+    * too, not where it names every property there. A view of another class is an `IllegalArgumentException`, as in a
+    * call (15.1). For a client that refuses to save an object under a wider view than it read it with (Scala EE
+    * JAX-RS's F-ER-1, the owner's decision of 2026-12-08). Since 1.1.
+    */
+  def covers[T](reading: View[T] | Null, writing: View[T] | Null)(using t: TypeToken[T]): Boolean = covers(t.tpe, reading, writing)
+  def covers(tpe: Type, reading: View[?] | Null, writing: View[?] | Null): Boolean =
+    ViewNode.covers(ViewNode.shape(reading), ViewNode.shape(writing))
+
+
 object JsonMapper:
   def builder: Builder = new Builder
 
@@ -396,6 +410,9 @@ object JsonMapper:
     // What a call reaches (11.6, point 3), by its root type and compiled view, found on first use: every call whose
     // access control is not `permitAll` hands it to `AccessControl.prepare` (point 9).
     private val reaches = new ConcurrentHashMap[(Type, ViewNode), Reach]()
+    // Whether one compiled view covers another (`covers`), by the two nodes, which `compiled` keeps per view: a client
+    // asks it at every save (JAX-RS's F-ER-1).
+    private val coverings = new ConcurrentHashMap[(ViewNode, ViewNode), java.lang.Boolean]()
     val show          = new Show(bindings)
 
     def reachOf(tpe: Type, node: ViewNode): Reach =
@@ -406,6 +423,15 @@ object JsonMapper:
         val r     = Reaches.of(tpe, rootForm(tpe), node)
         val prior = reaches.putIfAbsent(key, r)
         if prior != null then prior else r
+
+    def coverOf(reading: ViewNode, writing: ViewNode): Boolean =
+      val key   = (reading, writing)
+      val known = coverings.get(key)
+      if known != null then known.booleanValue
+      else
+        val c = ViewNode.covers(reading, writing)
+        val _ = coverings.putIfAbsent(key, java.lang.Boolean.valueOf(c))
+        c
     val names: MemberNames = new MemberNames:
       def name(owner: ClassDescriptor[?], member: String): String = Shared.jsonName(bindings, owner, member)
       override def toString: String                               = "MemberNames"
@@ -700,6 +726,9 @@ object JsonMapper:
         catch case NonFatal(e) => Future.failed(e)
 
     override def preparesAsync: Boolean = !(access eq AccessControl.permitAll) && access.preparesAsync
+
+    override def covers(tpe: Type, reading: View[?] | Null, writing: View[?] | Null): Boolean =
+      coverOf(nodeOf(reading, tpe), nodeOf(writing, tpe))
 
     def withAccess(a: AccessControl): JsonMapper    = new Impl(shared, a, resolver)
     def withResolver(r: EntityResolver): JsonMapper = new Impl(shared, access, r)
