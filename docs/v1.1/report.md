@@ -2,13 +2,13 @@
 
 One section per item of the Anjunar Stack plan (`IdeaProjects/ANJUNAR-STACK-PLAN.md`, section 3), in the order they
 were built on `master`: A-J1, references and owner pointers, in sections 1 to 5; A-J2, the JDK types, in section 6; A-J3, names and
-exclusions on the builder, in section 7; A-J4, views by name, by default and mounted, in section 8; A-J5, parameters and messages, in section 9.
+exclusions on the builder, in section 7; A-J4, views by name, by default and mounted, in section 8; A-J5, parameters and messages, in section 9; A-J6, the documents, in section 10.
 
 | | |
 |---|---|
 | Work | The ORM's XR-O4 (the reference SPI for its `Ref[T]`) and XR-O6 (its `@Owner` members), decided by the owner for the mapper's 1.1 (docs/ARCHITECTURE.md 21.4); the Anjunar Stack plan's A-J1 (`IdeaProjects/ANJUNAR-STACK-PLAN.md`, section 3), which the owner approved on 2026-12-08 |
 | Started | 2026-12-08, at the owner's "Dann mal v1.1", on `master` (1.1.0-SNAPSHOT) after 1.0.0 was tagged |
-| State | A-J1 implemented and verified on Windows, Scala 3.9.0 and 3.10.1; committed locally on `master` (`5ebc6af`), published to `~/.ivy2/local` as 1.1.0-SNAPSHOT, not pushed. A-J2 committed as `c641ee8` and published the same way (section 6); A-J3 committed as `977141e` (section 7); A-J4 as `777ac67` (section 8), both published; A-J5 as section 9 says |
+| State | A-J1 implemented and verified on Windows, Scala 3.9.0 and 3.10.1; committed locally on `master` (`5ebc6af`), published to `~/.ivy2/local` as 1.1.0-SNAPSHOT, not pushed. A-J2 committed as `c641ee8` and published the same way (section 6); A-J3 committed as `977141e` (section 7); A-J4 as `777ac67` (section 8), both published; A-J5 as `8bf9efa` (section 9), published; A-J6 as section 10 says |
 | Acceptance | The ORM's WP7 gate: "the mapper's conformance cases for references run against the ORM". The cases are the scenarios `references` and `owner-pointers`, whose model stands in for the ORM's types, so the ORM can run them against its own (section 4) |
 | Evidence | E-J14: `mapper-tests/golden/references.log`, `mapper-tests/golden/owner-pointers.log`, `MapperSuite`, `GuideSuite`, this report |
 
@@ -291,3 +291,31 @@ Decisions taken in the work:
 | Scala 3.10.1 | `testFull` and the five programs without the native image: PASS, the same 55 scenarios and 1,419 lines (`evidence/checks-aj5-3.10.1.txt`) |
 
 Both runs used all cores.
+
+## 10. A-J6: the documents
+
+Documents only; no code changed, so no check ran (draft 0.25). The audit found requests of other members that the
+mapper's document did not record (its F-AS1) and texts that had gone stale (its F-AS11). Each request is now in the
+new 16.8 with its state, read from the asking member's document on 2026-12-08:
+
+| Request | State |
+|---|---|
+| The ORM's XR-O1, XR-O3 | Met in 1.0 without a change |
+| The ORM's XR-O4, XR-O6 | Built in 1.1 (A-J1) |
+| Scala EE JAX-RS's XR-RS3 | (1) 16.5 revised in this draft; (2) a reader of the problems' JSON form, and (3) a check of a view's class in the forms that take a `Type`, both open and recommended for 1.1, not built; (4) generic subtypes met in 1.0 (F-RS7-1); (5) `Json.parse` from bytes not a request yet; (6) A-J10 the mapper's own |
+| Scala EE Servlet's XR-S5 | None |
+| Scala EE UI's XR-UI11 | Met in 1.0 |
+| Scala EE UI's XR-UI4 | Open, outside 1.1: Scala Native rows wait for UI's Q-UI8, which waits for its spike S4 on a macOS runner |
+| `scalajs-ui`'s XR-U4 | `track` and the access field met in 1.0 (J6); the readable violation document is XR-RS3 (2) |
+
+The stale texts: the summary and 2.5 (the family's state in 1.1 beside draft 0.1's list, which stays as the record),
+16.4 and R-J2 (the ORM is one design, draft 0.36; R-J2 retired), 16.6 (the browser's side is Scala EE UI with
+`scalajs-ui` 2.0), and "Builds on" (the versions the mapper builds against and the siblings' current drafts). 16.5 is
+rewritten after JAX-RS 12.4: the module's body reader and writer, `@UseView` on a method or a parameter, its binders
+with the `EntityLoader`, the hook `ChangeCheck`, its RFC 9457 problem details; with what 1.1 adds for it, named and
+default views (7.3) and `Problems.in` (14.2).
+
+**For the owner.** Two parts of XR-RS3 could join 1.1 and are not in the plan: a reader beside `Problems.toJson`, which
+JAX-RS and `scalajs-ui` would then share instead of JAX-RS's own `MappedProblems`, and a refusal of a view of an
+unrelated class in the forms that take a `Type`, which JAX-RS checks at deployment today. Both are small and additive;
+neither is built without his word.

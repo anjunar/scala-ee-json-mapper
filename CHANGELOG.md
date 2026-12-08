@@ -45,6 +45,9 @@
   `messages(m)` sets it for a mapper's problems and notes, `mapper.messages` says which, and `Problem.in`,
   `Problems.in` and `Note.in` translate afterwards. A violation keeps Validation's message. The problems' JSON form
   now lists these parameters, which it listed as `{}` before.
+* Documents: the requests of other members recorded in `docs/ARCHITECTURE.md` 16.8 (the plan's A-J6; the Anjunar Stack
+  audit's F-AS1), 16.5 revised for Scala EE JAX-RS's module `scala-ee-jax-rs-json-mapper`, stale texts corrected
+  (F-AS11). No code changed.
 
 ## 1.0.0 (2026-12-08)
 
