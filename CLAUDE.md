@@ -61,7 +61,7 @@ Everything starts from `docs/ARCHITECTURE.md`. Cite its sections, records (ADR-J
   from a git-ignored clone of the application (`pilot/anjunar-stack`, `pilot/old-documents.ps1`); the application's
   own repository is only read. Every difference from an old document is a listed deviation (`Deviations`) or `FAIL`.
 * The public API is frozen (J6): run `apiCheck` after changing a public signature; `api-check/exclusions.txt` says what
-  is not API. `SCALA_EE_API_BASELINE` names the release to compare with once 1.0 exists.
+  is not API. `SCALA_EE_API_BASELINE` names the release to compare with once 1.0 exists; its JARs are compared without Reflection's generated `$$Reflection` classes, whose TASTy they lack (`ApiCheck.withoutGenerated`; MiMa stops otherwise).
 * Documents and code are in English. The owner writes German; answer him in German.
 
 ## Neighbouring repositories (read-only)

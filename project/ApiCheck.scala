@@ -33,6 +33,19 @@ object ApiCheck {
 
   final case class Result(label: String, mima: Int, tastyMiMa: Int, lines: Seq[String])
 
+  /** A released JAR as the old entry: unpacked into `dir` without what Scala EE Reflection's plug-in generates, its
+    * `$$Reflection` classes and the module class under `reflection/generated`. They are not API (nothing refers to them
+    * by name), the class directory the JAR is compared with has none of them (they are compiled into `reflect-classes`),
+    * and the JAR leaves their TASTy files out (Reflection's Q-18), on which MiMa stops with a `NoSuchFileException`.
+    * Found by Scala EE Servlet (its S7) and copied from its project/ApiCheck.scala; reproduced here with the local
+    * 1.0.0-SNAPSHOT as the baseline (docs/j7/report.md, section 8).
+    */
+  def withoutGenerated(jar: File, dir: File): File = {
+    IO.delete(dir)
+    IO.unzip(jar, dir, new SimpleFilter(name => !name.contains("$$Reflection") && !name.startsWith("com/anjunar/scalaee/reflection/generated/")))
+    dir
+  }
+
   /** The rules of `api-check/exclusions.txt` as the tool's options: what is not API (the internal package, members that
     * are `private[mapper]` or `private[json]` in Scala and public in the class files).
     */

@@ -648,7 +648,10 @@ lazy val root = project
           files((mapperPolicy.jvm(scalaV) / Compile / dependencyClasspath).value), (mapperPolicy.jvm(scalaV) / mimaPreviousClassfiles).value.values.toSeq)
       )
       val same     = modules.map { case (n, _, dir, cp, _) => ApiCheck.compare(tool, s"$n-itself", dir, dir, cp, notApi, out, log) }
-      val released = modules.flatMap { case (n, _, dir, cp, prev) => prev.map(f => ApiCheck.compare(tool, s"$n-release", f, dir, cp, notApi, out, log)) }
+      // A released JAR without what Reflection's plug-in generates (ApiCheck.withoutGenerated).
+      val released = modules.flatMap { case (n, _, dir, cp, prev) =>
+        prev.map(f => ApiCheck.compare(tool, s"$n-release", ApiCheck.withoutGenerated(f, out / "baseline" / n), dir, cp, notApi, out, log))
+      }
       ApiCheck.report(selfTest, same, released, notApi, scalaVersion.value, out, log)
     },
     sizeReport := Def.uncached {

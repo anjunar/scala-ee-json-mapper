@@ -144,6 +144,15 @@ schema. The other 47 scenarios are unchanged. Verification: `mapperConformanceCh
 without the native image on 3.10.1 (`evidence/mapper-conformance-summary.txt`, `evidence/scala-3.10.1.txt`), the unit
 tests with `testFull`, `apiCheck`.
 
+**The API check against a release.** Scala EE Servlet found that MiMa 1.2.1 stops with a `NoSuchFileException` on a
+released JAR: it holds the `$$Reflection` classes that Reflection's plug-in generates, but not their TASTy files
+(Reflection's Q-18). The mapper has the same step (`apiCheck`, step 3, with `SCALA_EE_API_BASELINE`), which no run had
+reached before 1.0. With the 1.0.0-SNAPSHOT just published locally as the baseline it failed on
+`Reach$$Reflection.tasty`. The step now unpacks the released JAR without what the plug-in generates
+(`ApiCheck.withoutGenerated`, copied from Servlet): those classes are not API, and the class directory compared with it
+has none of them (they are compiled into `reflect-classes`). With that baseline every module gives MiMa 0 and
+TASTy-MiMa 0 (`evidence/api-check-baseline-summary.txt`).
+
 ## 9. Open
 
 * The release itself (`docs/release.md`): after Reflection, Property, Validation and CDI are on Maven Central, the

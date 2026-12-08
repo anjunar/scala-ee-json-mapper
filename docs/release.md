@@ -28,7 +28,7 @@ API is frozen since J6 (15, `apiCheck`).
 | Signing: `sbt-pgp` 2.4.0 with the GnuPG of `GPG_COMMAND`, else `C:/Program Files/GnuPG/bin/gpg.exe`, else `gpg` | `project/plugins.sbt`, `build.sbt` |
 | Staging: `publishTo` is sbt's `localStaging` (`target/sona-staging`) for releases, Central's snapshot repository for snapshots | `build.sbt` |
 | The upload: zips `target/sona-staging`, uploads it to the Central Portal API, waits for its state; refuses snapshots and a checkout other than the clean tag `v<version>` | `scripts/publish-central.ps1`, ported from Validation |
-| The API check against a release: `SCALA_EE_API_BASELINE=<release>` makes `apiCheck` compare the seven modules' JVM rows with it | `project/ApiCheck.scala` |
+| The API check against a release: `SCALA_EE_API_BASELINE=<release>` makes `apiCheck` compare the seven modules' JVM rows with it, each released JAR without Reflection's generated classes (`ApiCheck.withoutGenerated`); tried with the local 1.0.0-SNAPSHOT as the baseline | `project/ApiCheck.scala` |
 
 What the owner already has for Reflection serves here as well: the verified namespace `com.anjunar` in the Central
 Portal, the Portal user token (`SONATYPE_CENTRAL_USERNAME` and `SONATYPE_CENTRAL_PASSWORD`, or
