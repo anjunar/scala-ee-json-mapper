@@ -189,6 +189,27 @@ object ClientScenarios:
       def nested(property: LogicalProperty[?], value: AnyRef | Null, model: PropertyModel[?], state: ObjectState): ObjectAccess = this
     def root(target: AnyRef, model: PropertyModel[?], state: ObjectState): ObjectAccess = access
 
+  /** 1.1, for Scala EE JAX-RS's A-RS11: the views a tracked model names, which a client compares with the view a server
+    * prepares its changes under (12.2). Called after every other scenario: it draws identities.
+    */
+  def views(): Unit = section("tracking-views") {
+    val c    = Customer(); c.name.set("Ada")
+    val view = View[Customer](_.name, _.email)
+    val both = mapper.track(c, view, View[Customer](_.version))
+    line(s"a view and always: ${both.view}, ${both.always}")
+    check("the view given", both.view == view)
+    check("view ++ always: what a server selects to take every difference", (both.view ++ both.always) == View[Customer](_.name, _.email, _.version))
+    val one = mapper.track(c, view)
+    line(s"no always: ${one.always}")
+    check("always is View.none", one.always == View.none[Customer])
+    line(s"another view is another view: ${one.view == View[Customer](_.name)}")
+    val tpe = summon[TypeToken[Customer]].tpe
+    line(s"the Type form, no view: ${mapper.track(c, tpe, null, null).view}")
+    val withDefault = JsonMapper.builder.access(AccessControl.permitAll).defaultView(View[Customer](_.name)).build()
+    line(s"the Type form, no view, a mapper with a default view (7.3): ${withDefault.track(c, tpe, null, null).view}")
+    line(s"the typed form names a view always: ${withDefault.track(c, view).view}")
+  }
+
   private def accessField(): Unit = section("access-field") {
     Ids.reset(3400)
     val c = Customer(); c.name.set("Ada")

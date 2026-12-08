@@ -1,0 +1,9 @@
+a view and always: View(Customer.name, Customer.email), View(Customer.version)
+ok   the view given
+ok   view ++ always: what a server selects to take every difference
+no always: View()
+ok   always is View.none
+another view is another view: false
+the Type form, no view: View.all
+the Type form, no view, a mapper with a default view (7.3): View(Customer.name)
+the typed form names a view always: View(Customer.name, Customer.email)

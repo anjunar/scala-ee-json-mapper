@@ -62,6 +62,8 @@
   `{"id": …}`, for a path or query parameter that names an object (the plan's A-J7, for Scala EE JAX-RS's A-RS11, 15.1):
   the run-time class's identity, through `Option` and references (8.4); `None` for `null`, a class without an identity
   and an identity not yet assigned; an object of another class is an `IllegalArgumentException`.
+* `scala-ee-json-mapper`: `Tracked.view` and `Tracked.always`, the views a tracked model was tracked with (12.2), so that a
+  client refuses to send changes a server's view would not take (Scala EE JAX-RS's A-RS11).
 
 ## 1.0.0 (2026-12-08)
 

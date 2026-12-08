@@ -58,7 +58,8 @@ trait JsonMapper:
   // change tracking for clients (12)
 
   /** Tracks `model` against the document it agrees with now: the properties input takes, as `view` selects them; the
-    * properties `always` selects go into every difference (12.2).
+    * properties `always` selects go into every difference (12.2). The tracked model names both views (`Tracked.view`,
+    * `Tracked.always`, 1.1).
     */
   def track[T](model: T, view: View[T])(using TypeToken[T]): Tracked[T]
   def track[T](model: T, view: View[T], always: View[T])(using TypeToken[T]): Tracked[T]
@@ -591,7 +592,14 @@ object JsonMapper:
       def snapshot(): Json =
         val w = new Writer(new WriteConfig(typeKey, typeKeyEverywhere, Inclusion.All, unwrapper, access, inputOnly = true, messages = shared.messages), ViewNode.Nothing)
         w.result(w.root(model, form, viewNode))
-      new Tracked[Any](model, () => snapshot(), (b, n) => tracking.root(b, n, form, alwaysNode))
+      val token      = new TypeToken[Any](tpe)
+      val named: View[Any] =
+        if view != null then view.asInstanceOf[View[Any]]
+        else
+          val d = defaultOf(tpe)
+          if d == null then View.all[Any](using token) else d.asInstanceOf[View[Any]]
+      val extra: View[Any] = if always != null then always.asInstanceOf[View[Any]] else View.none[Any](using token)
+      new Tracked[Any](model, named, extra, () => snapshot(), (b, n) => tracking.root(b, n, form, alwaysNode))
 
     def schema[T](using t: TypeToken[T]): Json = schema(t.tpe, null, SchemaFor.Output, null)
     def schema[T](view: View[T], use: SchemaFor)(using t: TypeToken[T]): Json = schema(t.tpe, view, use, null)

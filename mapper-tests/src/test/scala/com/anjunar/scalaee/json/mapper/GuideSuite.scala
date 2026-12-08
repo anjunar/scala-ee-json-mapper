@@ -101,6 +101,7 @@ class GuideSuite extends munit.FunSuite:
     assertEquals(server.tags.snapshot, Seq("x"))
     tracked.reset()
     assert(!tracked.isChanged)
+    assertEquals(tracked.view ++ tracked.always, View.all[Customer])   // what the server's view must select (1.1)
   }
 
   test("9. the access field") {

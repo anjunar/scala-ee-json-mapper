@@ -400,3 +400,39 @@ Decisions taken in the work:
 | Scala 3.10.1 | `testFull` and the five programs without the native image: PASS, the same 58 scenarios and 1,500 lines (`evidence/checks-aj7-3.10.1.txt`) |
 
 Both runs used all cores.
+
+## 13. The views of a tracked model, for JAX-RS's `Change[T]`
+
+Built on 2026-12-08, draft 0.28 (E-J21). Scala EE JAX-RS sent the design of its `Change[T]` (A-RS11, its
+`docs/one-api/change-design.md`, `aa0f726`) before building it. The mapper's review found nothing new to build for it
+and gave four answers, which JAX-RS adopted:
+
+1. An identity is one string or number (6.8); a binding refuses any other form at startup.
+2. `tracked.changes` goes through `prepare` on the loaded target, under a view that selects what the client tracked; never
+   through `prepareNew`, whose new object would take defaults for every property not changed since the baseline.
+3. A whole object is written with `Inclusion.All`, which states the whole state of the properties its view selects (a
+   missing key means "unchanged", 9.2); an inlined map is the one thing it cannot empty.
+4. An `always` property such as a version is read like any other: written where the server's view selects it and it is
+   writable, compared where it is read-only. It is no lock by itself.
+
+The second answer needs the client to know the view it tracked with, which `Tracked` did not expose. JAX-RS asked for it,
+so that a client refuses before sending a `Change.of(tracked)` whose view is not the parameter's:
+
+```scala
+val tracked = mapper.track(post, FullPost, always = View[BlogPost](_.version))
+tracked.view                    // FullPost: the view given, else the mapper's default (7.3), else View.all
+tracked.always                  // View(version); View.none where none was given
+tracked.view ++ tracked.always  // what the server's view must select to take every difference
+```
+
+Both are plain members of `Tracked`; its constructor is the mapper's, so `apiCheck` against 1.0.0 stays without a
+problem. The Type form, which may name no view, gives the view it tracked with.
+
+| What | Result |
+|---|---|
+| `mapperConformanceCheck` | 59 scenarios with the new `tracking-views`, 1,510 lines, identical to the golden files on HotSpot, in a native image and on Node.js after `fastLinkJS` and `fullLinkJS`; the other 58 unchanged |
+| Unit tests | `MapperSuite`: one test (the typed and the Type forms, the default view, `View.none`); `GuideSuite`'s section 8; on the JVM and Scala.js rows |
+| `forbiddenApiCheck`, `apiCheck` against 1.0.0, the other programs, `pilotCheck` | PASS; `apiCheck` without a problem in any module, against 1.0.0 and against itself; the pilot unchanged (`evidence/checks-tv-3.9.0.txt`) |
+| Scala 3.10.1 | `testFull` and the five programs without the native image: PASS, the same 59 scenarios and 1,510 lines (`evidence/checks-tv-3.10.1.txt`) |
+
+Both runs used all cores.

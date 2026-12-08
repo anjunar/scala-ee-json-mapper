@@ -177,6 +177,11 @@ differs is sent whole, an identified element as its identity and what differs in
 sent whole where it differs (12.3). A `Tracked` belongs to its model's thread. On a form of twenty lines a question
 costs about 30 to 75 µs on Node.js, against a budget of 1 ms (B-J7).
 
+A server takes every difference only where its view selects what the client tracked: a changed property outside it is
+`not-accepted` there (9.2). A tracked model names both views for that comparison (1.1): `tracked.view`, the one given
+or the mapper's default, and `tracked.always`, `View.none` where none was given; the server must select
+`tracked.view ++ tracked.always`.
+
 ## 9. The access field
 
 For a form that greys out what the caller may not change, a write option adds to every object the JSON names the

@@ -337,6 +337,23 @@ class MapperSuite extends munit.FunSuite:
     assertEquals(refs.prepare(Json.parse("""{"assignee":[1]}"""), ticket).problems.all.head.message, "expected null, an identity or an object with the identity of Member (a reference), found an array")
   }
 
+  test("12.2 (1.1, for JAX-RS's A-RS11): a tracked model names its view and its always view") {
+    val c       = Customer(); c.name.set("Ada")
+    val view    = View[Customer](_.name, _.email)
+    val tracked = mapper.track(c, view, View[Customer](_.version))
+    assertEquals(tracked.view, view)
+    assertEquals(tracked.always, View[Customer](_.version))
+    assertEquals(tracked.view ++ tracked.always, View[Customer](_.name, _.email, _.version))
+    assertEquals(mapper.track(c, view).always, View.none[Customer])
+    assertNotEquals(mapper.track(c, View[Customer](_.name)).view, view)
+    val tpe = summon[TypeToken[Customer]].tpe
+    assert(mapper.track(c, tpe, null, null).view == View.all[Customer], "no view and no default: View.all")
+    assert(mapper.track(c, tpe, null, null).always == View.none[Customer])
+    val withDefault = JsonMapper.builder.access(AccessControl.permitAll).defaultView(View[Customer](_.name)).build()
+    assert(withDefault.track(c, tpe, null, null).view == View[Customer](_.name), "the default view (7.3)")
+    assert(withDefault.track(c, tpe, view, null).view == view)
+  }
+
   test("15.1 (1.1, A-J7): identityJson gives an object's identity as a document writes it") {
     def tpe[T](using t: TypeToken[T]) = t.tpe
     val post = BlogPost()

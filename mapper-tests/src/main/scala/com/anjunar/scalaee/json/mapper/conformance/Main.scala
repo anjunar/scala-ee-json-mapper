@@ -51,6 +51,7 @@ object Main:
     NamedViewScenarios.roots()
     MessageScenarios.run()
     MessageScenarios.readBack()
+    ClientScenarios.views()
 
   // -------------------------------------------------------------------------------------------------------------------
   // Helpers
