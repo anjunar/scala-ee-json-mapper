@@ -68,3 +68,7 @@
   seconds, no type key outside a hierarchy).
 * The release (`docs/release.md`): `scripts/publish-central.ps1` and the command aliases `publishAllLocal` and
   `publishAllSigned` for the fourteen published artifacts, as in the siblings.
+* The owner's answers of 2026-12-08 change no published module. Two rules for collections that load on first access,
+  as the ORM's do, are now stated and tested (`merge-loading`): `write` reads what the view selects; `prepare` reads
+  every collection the document names and no other, and `apply()` none it did not. A resolver may suspend between
+  rounds, never in `apply()`.

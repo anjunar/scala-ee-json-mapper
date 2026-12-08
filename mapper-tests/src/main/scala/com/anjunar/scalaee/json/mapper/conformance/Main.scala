@@ -42,6 +42,7 @@ object Main:
     RandomGraphs.run()
     ValidationScenarios.run()
     ClientScenarios.run()
+    InputScenarios.loading()
 
   // -------------------------------------------------------------------------------------------------------------------
   // Helpers

@@ -41,6 +41,21 @@ object Store:
 
   def of(entities: Entity*): Store = Store(entities.map(e => (e.id.get: Any) -> (e: AnyRef))*)
 
+/** A sequence that loads its elements on first use and reports it, as the ORM's collections load on access (ORM 4.2;
+  * XR-O3, docs/ARCHITECTURE.md 9.3). The mapper takes it from its member without using it, as it takes a holder.
+  * Property has no holder in the state "not loaded" yet (Property's XR-O2), so a plain member stands in for one.
+  */
+final class Loading[A](label: String, report: String => Unit, load: () => Vector[A])
+    extends scala.collection.immutable.AbstractSeq[A] with scala.collection.immutable.IndexedSeq[A]:
+  private var content: Vector[A] | Null = null
+  private def elements: Vector[A] =
+    if content == null then
+      report(s"load $label")
+      content = load()
+    content.nn
+  def apply(i: Int): A = elements(i)
+  def length: Int      = elements.length
+
 /** An access control from two predicates on property names; logs what it is asked if `log` is given. */
 final class ByName(read: String => Boolean, write: String => Boolean, log: ArrayBuffer[String] | Null = null) extends AccessControl:
   private def name(v: AnyRef | Null): String = if v == null then "null" else v.getClass.getSimpleName
@@ -628,4 +643,68 @@ object InputScenarios:
       mapper.merge(j("{'roles': ['Admin', 'Guest']}"), c)
       line(s"OrderingSpec: roles [Guest, Editor] merged with [Admin, Guest]: ${c.roles.snapshot.mkString("[", ", ", "]")}")
     }
+  }
+
+  /** XR-O3 (docs/ARCHITECTURE.md 8.1, 9.3, 9.4): what `write` and a merge use of collections that load on first use.
+    * `write` uses only what the view selects; phase 1 uses every collection the document names, refused ones too, and
+    * no other; phase 2 uses none; a resolver round gives an object whose collections are not loaded, and only what the
+    * document names in it loads, after the round. Called last: it draws identities.
+    */
+  def loading(): Unit = section("merge-loading") {
+    Ids.reset(3800)
+    val loads = ArrayBuffer.empty[String]
+    def shelf(name: String, report: String => Unit = loads += _): Shelf =
+      val s = Shelf()
+      s.name.set(name)
+      s.books = Loading(s"$name.books", report, () => Vector(Book("Dune", 412), Book("Emma", 474)))
+      s.labels = Loading(s"$name.labels", report, () => Vector("novel"))
+      s
+    def loaded(when: String, log: ArrayBuffer[String] = loads): Unit =
+      line(s"  $when: ${if log.isEmpty then "nothing loaded" else log.mkString("", ", ", "")}")
+      log.clear()
+
+    line("write uses what the view selects, the identity and @JsonAlways (8.1):")
+    def written(label: String, view: View[Shelf], options: WriteOptions = WriteOptions()): Unit =
+      val s = shelf("w")
+      line(s"$label: ${mapper.write(s, view, options).render}")
+      loaded("write")
+    written("name", View[Shelf](_.name))
+    written("name, the access field", View[Shelf](_.name), WriteOptions().withAccess(true))
+    written("name and books", View[Shelf](_.name, _.books))
+    written("View.all", View.all[Shelf])
+
+    line("phase 1 uses every collection the document names, refused ones too, and no other; phase 2 none (9.3):")
+    def merged(label: String, doc: String, view: View[Shelf] = View.all[Shelf]): Unit =
+      val s      = shelf("m")
+      line(s"$label: $doc")
+      val change = mapper.prepare(j(doc), s, view)
+      loaded("prepare")
+      show(change)
+      if change.ok then
+        change.apply()
+        loaded("apply")
+    merged("no collection", "{'name': 'M'}")
+    merged("labels, unchanged", "{'labels': ['novel']}")
+    merged("labels, changed", "{'name': 'M', 'labels': ['novel', 'signed']}")
+    merged("books by position", "{'books': [{'title': 'Dune', 'pages': 896}]}")
+    merged("labels, not selected", "{'name': 'M', 'labels': ['poetry']}", View[Shelf](_.name))
+
+    line("a resolver round gives a shelf whose collections are not loaded; what the document names loads after it (9.4):")
+    val library            = Library()
+    var store: Store | Null = null
+    val fLoads             = ArrayBuffer.empty[String]
+    val f                  = shelf("f", l => { store.nn.log += l; fLoads += l })
+    store = Store(f.id.get -> f)
+    def resolved(doc: String): Unit =
+      line(doc)
+      val change = mapper.withResolver(store.nn).prepare(j(doc), library)
+      store.nn.log.foreach(l => line(s"  $l"))
+      store.nn.log.clear()
+      show(change)
+      if change.ok then
+        change.apply()
+        loaded("apply", store.nn.log)
+    resolved(s"{'featured': {'id': '${f.id.get}', 'name': 'F'}}")
+    resolved(s"{'featured': {'id': '${f.id.get}', 'labels': ['novel', 'signed']}}")
+    check("the resolved shelf's books were never loaded, its labels once", fLoads == ArrayBuffer("load f.labels") && library.featured.get.contains(f))
   }

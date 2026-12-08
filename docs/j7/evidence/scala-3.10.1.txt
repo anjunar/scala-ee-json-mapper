@@ -33,3 +33,16 @@ sbt "test; conformanceCheck; mapperConformanceCheck; cdiConformanceCheck; policy
   js-fastLinkJS: 15 scenarios (0 with per-platform golden files), 106 lines, identical to the golden files
   raw output identical to the JVM's: js-fastLinkJS (the [per-platform] scenarios differ by design)
   result: PASS
+
+After the owner's answers, 2026-12-08: the scenario merge-loading added (XR-O3, E-J12). Scala 3.10.1, HotSpot and Node.js
+
+sbt testFull:
+  passed: total 7, failed 0, errors 0, passed 7, cached 0 (also on 3.9.0)
+
+sbt mapperConformanceCheck:
+  java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0
+  jvm: 48 scenarios (0 with per-platform golden files), 1007 lines, identical to the golden files
+  js-fastLinkJS: 48 scenarios (0 with per-platform golden files), 1007 lines, identical to the golden files
+  js-fullLinkJS: 48 scenarios (0 with per-platform golden files), 1007 lines, identical to the golden files
+  raw output identical to the JVM's: js-fastLinkJS, js-fullLinkJS (the [per-platform] scenarios differ by design)
+  result: PASS

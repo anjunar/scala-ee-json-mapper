@@ -67,3 +67,19 @@ final class Agenda:
   * give the label the first lacks; new chains that refer to each other in a cycle cannot be constructed (`cycle`).
   */
 final class Chain(@JsonId val id: Long, val label: String, val next: Option[Chain] = None, var note: String = "")
+
+/** XR-O3 (docs/ARCHITECTURE.md 8.1, 9.3, 9.4): a shelf whose plain collections the program fills with sequences that
+  * load on first use, as the ORM's collections load on access; a library refers to a shelf through the resolver. Not
+  * entities: an `Entity` would join the subtypes of `Board.members`.
+  */
+final class Shelf:
+  @JsonId val id          = Property(Ids.next())
+  val name                = Property("")
+  var books: Seq[Book]    = Vector.empty
+  var labels: Seq[String] = Vector.empty
+
+final class Book(var title: String = "", var pages: Int = 0)
+
+final class Library:
+  @JsonId val id = Property(Ids.next())
+  val featured   = Property[Option[Shelf]](None)

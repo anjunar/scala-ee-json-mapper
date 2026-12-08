@@ -4,10 +4,10 @@
 |---|---|
 | Phase | J7 of docs/ARCHITECTURE.md 21.2: migration aids if Q-J5 asks for them, a pilot on one feature of the application; then 1.0 prepared as in the siblings |
 | Started | 2026-12-08, at the owner's request to bring the mapper to 1.0 locally, with J7 and the open questions Q-J1, Q-J2 and B-J7 |
-| Owner's decisions | Asked on 2026-12-08, all at once and each with a recommendation (section 5); not answered when this report was written. The work follows the recommendations; nothing in it is hard to turn round. ORM's requests XR-O1 and XR-O3 wait for his word and are not applied |
+| Owner's decisions | Asked on 2026-12-08, all at once and each with a recommendation (section 5). Answered the same day, "alles wie empfohlen": every question as recommended, the ORM's requests XR-O1 and XR-O3 included, which are applied (section 8) |
 | State | Implemented and verified on Windows, Scala 3.9.0 and 3.10.1; committed locally on `master`, not pushed |
-| Acceptance (21.2) | "The feature's documents equal the old ones but for the deviations accepted in Q-J7": **met**, with five deviations (section 4) that Q-J7 is asked to accept |
-| Evidence | `docs/j7/evidence/`, cited as E-J11 |
+| Acceptance (21.2) | "The feature's documents equal the old ones but for the deviations accepted in Q-J7": **met**, with five deviations (section 4), which the owner accepted (Q-J7) |
+| Evidence | `docs/j7/evidence/`, cited as E-J11; the answers and XR-O3's scenario as E-J12 |
 
 ## 1. The result in brief
 
@@ -21,7 +21,7 @@
   time's seconds and no type key outside a hierarchy (D1 to D5). No value is lost, no member appears that should not,
   no write the old mapper refused is accepted and none it accepted is refused.
 * **The same log on HotSpot and on Node.js**: 15 scenarios, 106 lines (`pilotCheck`).
-* **No migration aid is built.** Q-J5 is recommended no: the backend moves with the ORM, so the mapper does not serve
+* **No migration aid is built.** Q-J5 is answered no: the backend moves with the ORM, so the mapper does not serve
   Hibernate entities (16.7).
 * **The mapper itself is unchanged.** J7 found nothing in the published modules to fix; its findings are for the
   port of a model (F-J7-1, F-J7-2), the guide and the ORM (F-J7-5).
@@ -75,7 +75,8 @@ default inclusion (`"note":null`, no type keys where no hierarchy needs them) an
 
 ## 5. The questions put to the owner
 
-Sent on 2026-12-08 together, each with a recommendation; the pilot follows the recommendations.
+Sent on 2026-12-08 together, each with a recommendation; the pilot follows the recommendations. The owner answered
+the same day: "alles wie empfohlen", every row as recommended (section 8).
 
 | Question | Recommendation | In the pilot |
 |---|---|---|
@@ -87,8 +88,8 @@ Sent on 2026-12-08 together, each with a recommendation; the pilot follows the r
 | Q-J7, deviations for existing clients | Keep the wire format; take the deviations, the old clients on `Inclusion.NonEmpty` | D1 to D5 (section 4) |
 | Q-J6, Q-J9, Q-J10, Q-J12 | As built: into objects only; the mapper's own annotations; the mapper is part of the joint 1.0; `scala-ee-json` offered to the ORM | — |
 | F-J3, F-J5-2, F-J5b-1, the bundle's costs | Accept: about 20 kB gzip for the validators, 3.9 kB for the SPI descriptors and part of 2.7 kB for `Found`, against 244 of 477 KiB in Scala EE UI | — |
-| ORM XR-O1 | Yes: R-J13 does not occur, A-J10 is not needed for 1.0, 9.4 says that a resolver may suspend between rounds, never in phase 2. Documentation only | not applied |
-| ORM XR-O3 | Yes: `write` reads only what the view selects (and the identity and `@JsonAlways`), phase 1 reads every target collection the document names, a resolver round may meet unloaded collections. The code does all three already (`Reader.mergeInto` reads `current` of every named, visible property); documentation and a test | not applied |
+| ORM XR-O1 | Yes: R-J13 does not occur, A-J10 is not needed for 1.0, 9.4 says that a resolver may suspend between rounds, never in phase 2. Documentation only | applied after his answer (section 8) |
+| ORM XR-O3 | Yes: `write` reads only what the view selects (and the identity and `@JsonAlways`), phase 1 reads every target collection the document names, a resolver round may meet unloaded collections. The code does all three already (`Reader.mergeInto` reads `current` of every named, visible property); documentation and a test | applied after his answer (section 8) |
 
 ## 6. Findings
 
@@ -112,9 +113,38 @@ sbt "testFull; forbiddenApiCheck; conformanceCheck; mapperConformanceCheck; cdiC
 $env:SCALA_EE_SCALA_VERSION="3.10.1"; $env:SCALA_EE_SKIP_NATIVE_IMAGE="1"; sbt shutdown; sbt "testFull; conformanceCheck; mapperConformanceCheck; cdiConformanceCheck; policyConformanceCheck; pilotCheck"
 ```
 
-## 8. Open
+## 8. The owner's answers and the ORM's requests
 
-* For the owner: the answers to section 5, above all Q-J1, Q-J2, B-J7 and Q-J7's five deviations; XR-O1 and XR-O3 of
-  the ORM, applied after his word.
+On 2026-12-08 the owner answered section 5 with "alles wie empfohlen", and the coordinator confirmed that it covers
+the whole list, XR-O1 and XR-O3 included. Architecture draft 0.16 records each answer (20.3); no question of it is open.
+
+| What | Applied |
+|---|---|
+| Q-J1 (b), Q-J2, Q-J5, Q-J6, Q-J7, Q-J9, Q-J10, Q-J12 | Marked decided where they stand (20.3.1, 20.3.2, 20.3.4) and in the sections that depended on them (7, 8.2, 8.5, 9.3, 9.6, 16.7); ADR-J06 and ADR-J09 accepted; R-J9 retired; XR-J1, XR-J6 and RR-J2 not needed |
+| B-J7 | Set at under 1 ms on Node.js for a form of twenty lines (18.2), met by J6's 33 to 72 µs |
+| F-J3, F-J5-2, F-J5b-1 | Accepted (4.1, 15, 21.2) |
+| XR-O1 | 9.4, rule 8: a resolver may suspend between rounds, never in phase 2; R-J13 does not occur, A-J10 is not needed for 1.0. Documentation only |
+| XR-O3 | 8.1, 9.1 and 9.4, rule 11, the guide's section 4, and a scenario of the mapper's conformance program, `merge-loading` (E-J12) |
+
+**The scenario.** Property's holders have no state "not loaded" yet (Property's XR-O2, open), so `merge-loading` fills
+the plain collections of a test class, `Shelf`, with a sequence that loads on first use and logs it (`Loading`, beside
+the program's `Store`). The mapper takes a plain member's value and a holder from the object by the same call and reads
+their elements only where the rules say. The log shows:
+
+* `write` with a view of the name loads nothing, with the access field too; with the books it loads the books;
+  `View.all` loads both (8.1).
+* `prepare` of a document without a collection loads none; one that names the labels loads them, unchanged, changed or
+  refused because the view does not select them; one that names the books, merged by position, loads them. No
+  `apply()` loads anything (9.1).
+* A library's document names a shelf that the resolver answers in a round: with its name only, nothing loads; with its
+  labels, they load after the round, before `prepare` returns. The shelf's books are never loaded (9.4, rule 11).
+
+The new classes are no entities: an `Entity` would join the subtypes that the scenario `narrowing` writes into a
+schema. The other 47 scenarios are unchanged. Verification: `mapperConformanceCheck` on four targets on Scala 3.9.0 and
+without the native image on 3.10.1 (`evidence/mapper-conformance-summary.txt`, `evidence/scala-3.10.1.txt`), the unit
+tests with `testFull`, `apiCheck`.
+
+## 9. Open
+
 * The release itself (`docs/release.md`): after Reflection, Property, Validation and CDI are on Maven Central, the
   versions in `build.sbt`, the release commit and the tag, all the owner's.

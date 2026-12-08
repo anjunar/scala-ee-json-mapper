@@ -63,6 +63,10 @@ change.apply()                          // now c is changed, each holder notifie
 `merge(json, target)` is `prepare(...).orThrow().apply()`. Merging what was just written plans nothing:
 `mapper.prepare(mapper.write(c), c).isEmpty`. Holders keep their identity; a list holder is changed in place (9.5).
 
+Where collections load on first access, as the ORM's do, `prepare` loads every collection the document names on the
+target, also one whose write is refused, and no other; `apply` loads nothing (9.1). `write` loads what the view selects
+(8.1). A resolver may suspend between its rounds, never in `apply` (9.4).
+
 ## 5. Problems and input rules
 
 A value of the wrong form is a problem; a key the class does not bind is, under the default rules, ignored and noted
@@ -117,7 +121,7 @@ Nothing is registered, so nothing is disposed, and plain `var`s are tracked like
 tracked: a computed holder or an `@JsonIgnore(input = false)` member is not. A list, set or map in which anything
 differs is sent whole, an identified element as its identity and what differs in it; an object without an identity is
 sent whole where it differs (12.3). A `Tracked` belongs to its model's thread. On a form of twenty lines a question
-costs about 30 to 75 µs on Node.js (B-J7).
+costs about 30 to 75 µs on Node.js, against a budget of 1 ms (B-J7).
 
 ## 9. The access field
 

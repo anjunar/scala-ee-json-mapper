@@ -1,0 +1,51 @@
+write uses what the view selects, the identity and @JsonAlways (8.1):
+name: {"id":"00000000-0000-0000-0000-000000000ed9","name":"w"}
+  write: nothing loaded
+name, the access field: {"id":"00000000-0000-0000-0000-000000000eda","name":"w","$access":["name"]}
+  write: nothing loaded
+name and books: {"id":"00000000-0000-0000-0000-000000000edb","name":"w","books":[{"title":"Dune","pages":412},{"title":"Emma","pages":474}]}
+  write: load w.books
+View.all: {"id":"00000000-0000-0000-0000-000000000edc","name":"w","books":[{"title":"Dune","pages":412},{"title":"Emma","pages":474}],"labels":["novel"]}
+  write: load w.books, load w.labels
+phase 1 uses every collection the document names, refused ones too, and no other; phase 2 none (9.3):
+no collection: {'name': 'M'}
+  prepare: nothing loaded
+prepared: ok, 1 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  change  /name scalar: "m" -> "M"
+  apply: nothing loaded
+labels, unchanged: {'labels': ['novel']}
+  prepare: load m.labels
+prepared: ok, 0 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  apply: nothing loaded
+labels, changed: {'name': 'M', 'labels': ['novel', 'signed']}
+  prepare: load m.labels
+prepared: ok, 2 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  change  /name scalar: "m" -> "M"
+  change  /labels plain: ["novel"] -> ["novel", "signed"]
+  apply: nothing loaded
+books by position: {'books': [{'title': 'Dune', 'pages': 896}]}
+  prepare: load m.books
+prepared: ok, 2 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  change  /books/0/pages plain: 412 -> 896
+  change  /books plain: [<Book>, <Book>] -> [<Book>]
+  apply: nothing loaded
+labels, not selected: {'name': 'M', 'labels': ['poetry']}
+  prepare: load m.labels
+prepared: ok, 1 changes, 1 notes, 0 created, 0 rounds, 0 identities
+  note    /labels not-accepted: labels is not selected by the view
+  change  /name scalar: "m" -> "M"
+  apply: nothing loaded
+a resolver round gives a shelf whose collections are not loaded; what the document names loads after it (9.4):
+{'featured': {'id': '00000000-0000-0000-0000-000000000ee3', 'name': 'F'}}
+  round 1: Shelf 0ee3 at /featured
+prepared: ok, 2 changes, 0 notes, 0 created, 1 rounds, 1 identities
+  change  /featured scalar: None -> Some(<Shelf 0ee3>)
+  change  /featured/name scalar: "f" -> "F"
+  apply: nothing loaded
+{'featured': {'id': '00000000-0000-0000-0000-000000000ee3', 'labels': ['novel', 'signed']}}
+  round 1: Shelf 0ee3 at /featured (held)
+  load f.labels
+prepared: ok, 1 changes, 0 notes, 0 created, 1 rounds, 1 identities
+  change  /featured/labels plain: ["novel"] -> ["novel", "signed"]
+  apply: nothing loaded
+ok   the resolved shelf's books were never loaded, its labels once
