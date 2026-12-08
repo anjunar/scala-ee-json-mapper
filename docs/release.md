@@ -15,7 +15,7 @@ the mapper with `read`, `prepare`, `write`, views, schemas, `Patch` and change t
 Validation, `java.time`, CDI, Validation under CDI and the Property Policy. J7 added no module: its pilot ported one
 feature of the application and compared the documents with `json-mapper` 1.2.0's (`pilot/`, not published). The public
 API is frozen since J6 (15, `apiCheck`). What comes after 1.0 is in its 21.4: the reference SPI the ORM asks
-for (XR-O4) and the `@Owner` member of an owned child, treated as a cycle (XR-O6, Q-J1 (a′)), are decided for 1.1
+for (XR-O4) and the `@Owner` member of an owned child, never read and written at most as an identity (XR-O6, Q-J1 (a′)), are decided for 1.1
 and are not part of 1.0.
 
 ## 2. What the build has
