@@ -1,0 +1,20 @@
+the class written, a base class of it, through a collection, an Option or a map:
+  {"id":"00000000-0000-0000-0000-0000000007d4","title":"Hello","author":{"id":"00000000-0000-0000-0000-0000000007d1","nickName":"ada"},"tags":[{"id":"00000000-0000-0000-0000-0000000007d2","label":"scala"},{"id":"00000000-0000-0000-0000-0000000007d3","label":"json"}],"links":[{"rel":"self","href":"/posts/1"}]}
+  {"id":"00000000-0000-0000-0000-0000000007d4","links":[{"rel":"self","href":"/posts/1"}]}
+  [{"id":"00000000-0000-0000-0000-0000000007d4","title":"Hello","links":[{"rel":"self","href":"/posts/1"}]}]
+  {"id":"00000000-0000-0000-0000-0000000007d4","title":"Hello","links":[{"rel":"self","href":"/posts/1"}]}
+  {"a":{"id":"00000000-0000-0000-0000-0000000007d1","nickName":"ada"}}
+  a root that holds no described class is not compared: {"a":1}
+a view of another class, refused before anything is read or written:
+  write: IllegalArgumentException: a view of User does not apply to BlogPost: its root is neither BlogPost nor a base class of it (15.1)
+  a subclass's view at its base: IllegalArgumentException: a view of BlogPost does not apply to Entity: its root is neither Entity nor a base class of it (15.1)
+  through a collection: IllegalArgumentException: a view of BlogPost does not apply to Seq[User]: its root is neither User nor a base class of it (15.1)
+  required: IllegalArgumentException: a view of User does not apply to BlogPost: its root is neither BlogPost nor a base class of it (15.1)
+  prepareNew: IllegalArgumentException: a view of User does not apply to BlogPost: its root is neither BlogPost nor a base class of it (15.1)
+  prepare: IllegalArgumentException: a view of User does not apply to BlogPost: its root is neither BlogPost nor a base class of it (15.1)
+  patch: IllegalArgumentException: a view of User does not apply to BlogPost: its root is neither BlogPost nor a base class of it (15.1)
+  track, always: IllegalArgumentException: a view of User does not apply to BlogPost: its root is neither BlogPost nor a base class of it (15.1)
+  schema, required: IllegalArgumentException: a view of User does not apply to BlogPost: its root is neither BlogPost nor a base class of it (15.1)
+  reach: IllegalArgumentException: a view of User does not apply to BlogPost: its root is neither BlogPost nor a base class of it (15.1)
+ok   nothing was written
+ok   the typed forms, whose view is of their class, are not affected

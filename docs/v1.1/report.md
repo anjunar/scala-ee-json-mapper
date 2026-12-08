@@ -2,13 +2,13 @@
 
 One section per item of the Anjunar Stack plan (`IdeaProjects/ANJUNAR-STACK-PLAN.md`, section 3), in the order they
 were built on `master`: A-J1, references and owner pointers, in sections 1 to 5; A-J2, the JDK types, in section 6; A-J3, names and
-exclusions on the builder, in section 7; A-J4, views by name, by default and mounted, in section 8; A-J5, parameters and messages, in section 9; A-J6, the documents, in section 10.
+exclusions on the builder, in section 7; A-J4, views by name, by default and mounted, in section 8; A-J5, parameters and messages, in section 9; A-J6, the documents, in section 10; JAX-RS's XR-RS3 rest and the ORM's F-W7-1 in section 11.
 
 | | |
 |---|---|
 | Work | The ORM's XR-O4 (the reference SPI for its `Ref[T]`) and XR-O6 (its `@Owner` members), decided by the owner for the mapper's 1.1 (docs/ARCHITECTURE.md 21.4); the Anjunar Stack plan's A-J1 (`IdeaProjects/ANJUNAR-STACK-PLAN.md`, section 3), which the owner approved on 2026-12-08 |
 | Started | 2026-12-08, at the owner's "Dann mal v1.1", on `master` (1.1.0-SNAPSHOT) after 1.0.0 was tagged |
-| State | A-J1 implemented and verified on Windows, Scala 3.9.0 and 3.10.1; committed locally on `master` (`5ebc6af`), published to `~/.ivy2/local` as 1.1.0-SNAPSHOT, not pushed. A-J2 committed as `c641ee8` and published the same way (section 6); A-J3 committed as `977141e` (section 7); A-J4 as `777ac67` (section 8), both published; A-J5 as `8bf9efa` (section 9), published; A-J6 as section 10 says |
+| State | A-J1 implemented and verified on Windows, Scala 3.9.0 and 3.10.1; committed locally on `master` (`5ebc6af`), published to `~/.ivy2/local` as 1.1.0-SNAPSHOT, not pushed. A-J2 committed as `c641ee8` and published the same way (section 6); A-J3 committed as `977141e` (section 7); A-J4 as `777ac67` (section 8), both published; A-J5 as `8bf9efa` (section 9), published; A-J6 as `15f5d06` (section 10); XR-RS3 and F-W7-1 as section 11 says |
 | Acceptance | The ORM's WP7 gate: "the mapper's conformance cases for references run against the ORM". The cases are the scenarios `references` and `owner-pointers`, whose model stands in for the ORM's types, so the ORM can run them against its own (section 4) |
 | Evidence | E-J14: `mapper-tests/golden/references.log`, `mapper-tests/golden/owner-pointers.log`, `MapperSuite`, `GuideSuite`, this report |
 
@@ -318,4 +318,47 @@ default views (7.3) and `Problems.in` (14.2).
 **For the owner.** Two parts of XR-RS3 could join 1.1 and are not in the plan: a reader beside `Problems.toJson`, which
 JAX-RS and `scalajs-ui` would then share instead of JAX-RS's own `MappedProblems`, and a refusal of a view of an
 unrelated class in the forms that take a `Type`, which JAX-RS checks at deployment today. Both are small and additive;
-neither is built without his word.
+neither is built without his word. He delegated it the same day; both are built in section 11.
+
+## 11. Two parts of XR-RS3, and the ORM's F-W7-1
+
+Built on 2026-12-08, draft 0.26 (E-J19). The two parts of Scala EE JAX-RS's XR-RS3 that section 10 recommended, on the
+owner's delegation of the same day ("Kläre so viel wie möglich selbst"), and the ORM's F-W7-1 from its WP7 on A-J1.
+
+```scala
+Problems.fromJson(problems.toJson).in(ProblemMessages.german)   // a client: the server's problems, in German
+mapper.write(post, summon[TypeToken[BlogPost]].tpe, View[User](_.nickName), WriteOptions.default)
+// IllegalArgumentException: a view of User does not apply to BlogPost: its root is neither BlogPost nor a base class of it (15.1)
+mapper.merge(Json.parse("""{"assignee": "0190…"}"""), ticket)   // as {"assignee": {"id": "0190…"}}
+```
+
+Decisions taken in the work:
+
+1. **The reader is the writer's inverse, not a second form.** `Problems.fromJson` reads 14.3's array; what JAX-RS
+   wraps (RFC 9457's `errors`) the glue unwraps, as it does today. An element without a string `message`, or without
+   `code` and `constraint`, is left out rather than failing the whole read: a client that shows a failure should show
+   what it can. Validation's own form without `code` reads as `constraint`, as JAX-RS's `MappedProblems` does; its
+   default `invalid` for other objects is not a code of 14.2, so the mapper leaves those out.
+2. **Numbers come back as the narrowest whole type**, `Int`, `Long`, `BigInt`, else `BigDecimal`; arrays and objects
+   as their trees, since `toJson` writes a `Json` parameter as it is. `Problems.fromJson(p.toJson).toJson` is
+   `p.toJson`, and `in(messages)` gives the same text from a problem read back as from the original.
+3. **The view check compares classes, not types.** The class the call's root holds, through `Option`, collections and
+   a map's values (the classes the default view of A-J4 is found by), must be the view's root or a subclass of it.
+   Where either side is no described class (a map of numbers, `View.all[Any]`), nothing is compared, as in 1.0. The
+   answer is cached per pair of types, so a request pays one lookup.
+4. **Every view of a call is checked**: the main one, `always` of `track`, `required` of `schema` and of
+   `WriteOptions`. The typed forms go through the same code; their view is of their class, so the first comparison,
+   of the two types, decides.
+5. **A bare identity is read by the identity's own form**, as inside `{"id": …}`: a number where the identity is a
+   number, a UUID's text where it is a UUID. Its problems are at the reference's position, since the document has no
+   `id` member there; an empty string is `reference-not-found`, as `{"id": ""}` is. Writing and schemas are unchanged:
+   the mapper still writes the object, and the schema names the form it writes.
+
+| What | Result |
+|---|---|
+| `mapperConformanceCheck` | 57 scenarios with the new `view-roots` and `problems-read`, 1,482 lines, identical to the golden files on HotSpot, in a native image and on Node.js after `fastLinkJS` and `fullLinkJS`; `references` gained five cases, and its case of a bare number now fails on the identity's form (`expected a canonical UUID`) instead of on the reference's; the other 54 unchanged |
+| Unit tests | `MapperSuite`: three tests (the reader and its values; the view check through collections, `Option` and the extra views; bare identities); on the JVM and Scala.js rows |
+| `forbiddenApiCheck`, `apiCheck` against 1.0.0, the other programs, `pilotCheck` | PASS; `apiCheck` without a problem in any module, against 1.0.0 and against itself; the pilot unchanged (`evidence/checks-xr-3.9.0.txt`) |
+| Scala 3.10.1 | `testFull` and the five programs without the native image: PASS, the same 57 scenarios and 1,482 lines (`evidence/checks-xr-3.10.1.txt`) |
+
+Both runs used all cores.

@@ -1,0 +1,22 @@
+7 problems read back from 7
+ok   written, read and written again: the same form
+ok   the same paths, codes, messages and parameters
+in German on the client, from the codes and the parameters:
+  /name type-mismatch: Erwartet: eine Zeichenkette, gefunden: 5
+  /age type-mismatch: Erwartet: eine ganze Zahl (Int), gefunden: \u201ex\u201c
+  /nicknames/0 type-mismatch: Erwartet: eine Zeichenkette, gefunden: 1
+  /location/x type-mismatch: Erwartet: eine Zahl, gefunden: \u201e1\u201c
+  /location/y required: Die Pflichtangabe y fehlt
+  /e_mail type-mismatch: Erwartet: eine Zeichenkette, gefunden: ein Wahrheitswert
+  /big type-mismatch: Erwartet: eine ganze Zahl (Long), gefunden: 1.5
+ok   the same as the server's in German
+a violation in the mapper's form, and in Validation's own without a code:
+  {"path":["title"],"code":"constraint","message":"must not be blank","template":"{NotBlank.message}","constraint":"NotBlank","parameters":{}} path String
+  {"path":["lines",2,"quantity"],"code":"constraint","message":"must be at least 1","template":"{Min.message}","constraint":"Min","parameters":{"value":1}} path String, Int, String
+ok   a violation keeps its message in German
+what is no problem is left out:
+  [{"path":[],"code":"required","message":"m","parameters":{}}]
+  not an array: 0 problems; None
+the values of parameters:
+  a Json, b BigInt, d BigDecimal, e BigDecimal, i Int, l Long, n null, o Json, s String, t Boolean
+ok   and written back

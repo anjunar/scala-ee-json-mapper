@@ -68,3 +68,32 @@ object NamedViewScenarios:
     }
     line(s"  preload with a named view that does not resolve: $broken")
   }
+
+  /** 1.1: the forms that take a `Type` refuse a view of another class (15.1; Scala EE JAX-RS's XR-RS3, its C45). */
+  def roots(): Unit = section("view-roots") {
+    val (u, p1, _) = blog()
+    def tpe[T](using t: TypeToken[T]) = t.tpe
+    val title = p1.title.get
+
+    line("the class written, a base class of it, through a collection, an Option or a map:")
+    line(s"  ${outcome(mapper.write(p1, tpe[BlogPost], postList, WriteOptions.default))}")
+    line(s"  ${outcome(mapper.write(p1, tpe[BlogPost], View[Entity](_.id), WriteOptions.default))}")
+    line(s"  ${outcome(mapper.write(Seq(p1), tpe[Seq[BlogPost]], View[BlogPost](_.title), WriteOptions.default))}")
+    line(s"  ${outcome(mapper.write(Some(p1), tpe[Option[BlogPost]], View[BlogPost](_.title), WriteOptions.default))}")
+    line(s"  ${outcome(mapper.write(Map("a" -> u), tpe[Map[String, User]], userSummary, WriteOptions.default))}")
+    line(s"  a root that holds no described class is not compared: ${outcome(mapper.write(Map("a" -> 1), tpe[Map[String, Int]], View.all[Int], WriteOptions.default))}")
+
+    line("a view of another class, refused before anything is read or written:")
+    line(s"  write: ${outcome(mapper.write(p1, tpe[BlogPost], userSummary, WriteOptions.default))}")
+    line(s"  a subclass's view at its base: ${outcome(mapper.write(p1, tpe[Entity], postList, WriteOptions.default))}")
+    line(s"  through a collection: ${outcome(mapper.write(Seq(u), tpe[Seq[User]], postList, WriteOptions.default))}")
+    line(s"  required: ${outcome(mapper.write(p1, tpe[BlogPost], postList, WriteOptions.default.withRequired(userSummary)))}")
+    line(s"  prepareNew: ${outcome(mapper.prepareNew(j("{'title': 'T'}"), tpe[BlogPost], userSummary, MergeOptions.default))}")
+    line(s"  prepare: ${outcome(mapper.prepare(j("{'title': 'T'}"), p1, tpe[BlogPost], userSummary, MergeOptions.default))}")
+    line(s"  patch: ${outcome(mapper.patch(j("{'title': 'T'}"), tpe[BlogPost], userSummary))}")
+    line(s"  track, always: ${outcome(mapper.track(p1, tpe[BlogPost], postList, userSummary))}")
+    line(s"  schema, required: ${outcome(mapper.schema(tpe[BlogPost], postList, SchemaFor.Output, userSummary))}")
+    line(s"  reach: ${outcome(mapper.reach(tpe[BlogPost], userSummary))}")
+    check("nothing was written", p1.title.get == title)
+    check("the typed forms, whose view is of their class, are not affected", mapper.write(p1, postList) == mapper.write(p1, tpe[BlogPost], postList, WriteOptions.default))
+  }

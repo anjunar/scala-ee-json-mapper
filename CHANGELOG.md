@@ -48,6 +48,16 @@
 * Documents: the requests of other members recorded in `docs/ARCHITECTURE.md` 16.8 (the plan's A-J6; the Anjunar Stack
   audit's F-AS1), 16.5 revised for Scala EE JAX-RS's module `scala-ee-jax-rs-json-mapper`, stale texts corrected
   (F-AS11). No code changed.
+* `scala-ee-json-mapper`: the problems' JSON form read back (Scala EE JAX-RS's XR-RS3, 14.3): `Problems.fromJson` reads
+  an array of problems, `Problem.fromJson` one; paths as strings and indices, parameters as strings, numbers, booleans,
+  `null` or trees, so that writing what was read gives the same form. Validation's own form, without `code`, reads as
+  `constraint`. A client shows a server's problems in its own language with `in`.
+* `scala-ee-json-mapper`: the forms that take a `Type` refuse a view whose root is neither the class the call's root
+  holds (through `Option`, collections and a map's values) nor a base class of it, with an `IllegalArgumentException`
+  before anything is read or written (XR-RS3, its C45; 15.1). 1.0 applied such a view's names to the wrong class.
+* `scala-ee-json-mapper`: a bare identity where a reference is read, a string or a number, reads as `{"id": …}`
+  (the ORM's F-W7-1, 8.4), so that a server that writes references as objects still takes the id strings of the ORM's
+  1.0 codec. Writing and schemas are unchanged.
 
 ## 1.0.0 (2026-12-08)
 

@@ -76,5 +76,44 @@ object MessageScenarios:
     line(s"  ${mapper.prepareNew[Coupon](j("{'code': 5}")).problems.in(own).toJson.render}")
   }
 
+  /** 1.1: the problems' JSON form read back (14.3; Scala EE JAX-RS's XR-RS3, scalajs-ui's XR-U4). */
+  def readBack(): Unit = section("problems-read") {
+    val english = mapper.prepareNew[Person](j(document)).problems
+    val back    = Problems.fromJson(english.toJson)
+    line(s"${back.all.size} problems read back from ${english.all.size}")
+    check("written, read and written again: the same form", back.toJson == english.toJson)
+    check("the same paths, codes, messages and parameters",
+      back.all.map(p => (p.path, p.code, p.message, p.parameters)) == english.all.map(p => (p.path, p.code, p.message, p.parameters)))
+    line("in German on the client, from the codes and the parameters:")
+    back.in(ProblemMessages.german).all.foreach(p => line(s"  ${p.pathText} ${p.code}: ${p.message}"))
+    check("the same as the server's in German", back.in(ProblemMessages.german).toJson == english.in(ProblemMessages.german).toJson)
+
+    line("a violation in the mapper's form, and in Validation's own without a code:")
+    val violations = Problems.fromJson(j("[{'path': ['title'], 'code': 'constraint', 'message': 'must not be blank', 'template': '{NotBlank.message}', 'constraint': 'NotBlank', 'parameters': {}}, {'path': ['lines', 2, 'quantity'], 'message': 'must be at least 1', 'template': '{Min.message}', 'constraint': 'Min', 'parameters': {'value': 1}}]"))
+    violations.all.foreach(p => line(s"  ${p.toJson.render} path ${p.path.map(kind).mkString(", ")}"))
+    check("a violation keeps its message in German", violations.in(ProblemMessages.german).all.map(_.message) == violations.all.map(_.message))
+
+    line("what is no problem is left out:")
+    line(s"  ${Problems.fromJson(j("[{'path': ['a']}, {'code': 'x'}, 5, {'code': 'required', 'message': 'm'}, {'message': 'no code'}]")).toJson.render}")
+    line(s"  not an array: ${Problems.fromJson(j("{'errors': []}")).all.size} problems; ${Problem.fromJson(j("'x'"))}")
+
+    line("the values of parameters:")
+    val values = j("[{'path': [], 'code': 'c', 'message': 'm', 'parameters': {'a': [1, 2], 'b': 123456789012345678901234567890, 'd': 1.5, 'e': 1e400, 'i': 7, 'l': 12345678901, 'n': null, 'o': {'x': 1}, 's': 's', 't': true}}]")
+    val read   = Problems.fromJson(values).all.head
+    line(s"  ${read.parameters.toVector.sortBy(_._1).map((k, v) => s"$k ${kind(v)}").mkString(", ")}")
+    check("and written back", Problems.fromJson(values).toJson == values)
+  }
+
+  private def kind(v: Any): String = v match
+    case null          => "null"
+    case _: Int        => "Int"
+    case _: Long       => "Long"
+    case _: BigInt     => "BigInt"
+    case _: BigDecimal => "BigDecimal"
+    case _: Boolean    => "Boolean"
+    case _: String     => "String"
+    case _: Json       => "Json"
+    case _             => "other"
+
   private def parameters(ps: Map[String, Any]): String =
     ps.toVector.sortBy(_._1).map((k, v) => s"$k=$v").mkString("{", ", ", "}")

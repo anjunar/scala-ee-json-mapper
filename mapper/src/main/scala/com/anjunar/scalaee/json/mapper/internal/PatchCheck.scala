@@ -109,9 +109,19 @@ private[mapper] final class PatchCheck(typeKey: String, rules: InputRules, acces
         case o: Json.Obj => entries(o, m.key, m.value, node)
         case other       => refuse(Form.refusal("an object", "object", other))
 
-  /** A reference (8.4, XR-O4): `null`, or an object with the target's identity, a known type key and no other key. */
+  /** A reference (8.4, XR-O4): `null`, an object with the target's identity, a known type key and no other key, or since
+    * 1.1 the bare identity (the ORM's F-W7-1).
+    */
   private def reference(j: Json, r: Form.Ref): Unit = j match
     case Json.Null => ()
+    case bare @ (_: Json.Str | _: Json.Num) =>
+      r.check()
+      if bare == Json.Str("") then
+        problem("reference-not-found", s"a reference names an existing ${r.target.declaredClass.name} by its identity; without one it would be new (8.4)", Map("class" -> r.target.declaredClass.name))
+      else
+        r.identityLeaf.decode(bare) match
+          case Left(x)  => refuse(x)
+          case Right(_) => ()
     case o: Json.Obj =>
       r.check()
       val id = r.identity
@@ -132,4 +142,4 @@ private[mapper] final class PatchCheck(typeKey: String, rules: InputRules, acces
               case Left(r)            => refuse(r)
               case Right(_)            => ()
           }
-    case other => refuse(Form.refusal(s"null or an object with the identity of ${r.target.declaredClass.name} (a reference)", "reference", other, "type" -> r.target.declaredClass.name))
+    case other => refuse(Form.refusal(s"null, an identity or an object with the identity of ${r.target.declaredClass.name} (a reference)", "reference", other, "type" -> r.target.declaredClass.name))

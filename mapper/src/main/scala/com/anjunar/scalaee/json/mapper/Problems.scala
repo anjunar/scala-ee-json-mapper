@@ -49,6 +49,46 @@ final class Problem(
   override def toString: String = s"$pathText $code: $message"
 
 object Problem:
+  /** The inverse of `toJson` (14.3), so that the form is written and read in one place: a client shows a server's
+    * problems at their members, or in its own words from the code and the parameters (`in`). `None` for what is no
+    * problem: anything but an object, an object without a string `message`, or without a `code` unless it has the
+    * `constraint` of Validation's own form (Val. 7.3), whose code is `constraint`. A path element and a parameter are
+    * read as `scalar` reads them; the problem has no `source`. Since 1.1.
+    */
+  def fromJson(json: Json): Option[Problem] = json match
+    case o: Json.Obj =>
+      def text(name: String): Option[String] = o.get(name).collect { case Json.Str(s) => s }
+      val constraint = text("constraint")
+      for
+        message <- text("message")
+        code    <- text("code").orElse(constraint.map(_ => "constraint"))
+      yield
+        val path = o.get("path") match
+          case Some(Json.Arr(elements)) => elements.map(scalar)
+          case _                        => Vector.empty
+        val parameters = o.get("parameters") match
+          case Some(p: Json.Obj) => p.fields.iterator.map((k, v) => k -> scalar(v)).toMap
+          case _                 => Map.empty[String, Any]
+        new Problem(path, code, message, parameters, text("template").getOrElse(null), constraint.getOrElse(null))
+    case _ => None
+
+  /** A value of the JSON form as `toJson` wrote it: a string; a number as an `Int`, a `Long` or a `BigInt` where it is
+    * whole, the first that holds it, else a `BigDecimal`; a `Boolean`; `null`; an array or an object as its tree.
+    */
+  private def scalar(json: Json): Any = json match
+    case Json.Str(s)  => s
+    case n: Json.Num  =>
+      val l = n.lexeme
+      l.toIntOption.orElse(l.toLongOption).getOrElse {
+        if n.isIntegerLexeme then BigInt(l)
+        else
+          try n.toBigDecimal
+          catch case _: NumberFormatException => n
+      }
+    case Json.Bool(b) => b
+    case Json.Null    => null
+    case other        => other
+
   /** A value as JSON: numbers, booleans, strings, `null` and trees as they are, an `Option`'s content, anything else as
     * text that is the same on every platform: a sequence or an array as its elements, a class as its name.
     */
@@ -96,6 +136,14 @@ object Problems:
   /** A syntax error as the problem `syntax` at the root, so that a glue can answer in one form (14.4). */
   def of(e: JsonSyntaxException): Problems =
     new Problems(Vector(new Problem(Vector.empty, "syntax", e.getMessage, Map("line" -> e.line, "column" -> e.column))))
+
+  /** The inverse of `toJson` (14.3): the problems of an array in that form, in its order. An element that is no problem
+    * (`Problem.fromJson`) is left out, and anything but an array gives none; a glue that wraps the array, such as
+    * RFC 9457's problem details with the member `errors`, unwraps it first. Since 1.1.
+    */
+  def fromJson(json: Json): Problems = json match
+    case Json.Arr(items) => new Problems(items.flatMap(Problem.fromJson))
+    case _               => none
 
 /** The problems of a call that throws (14.4): `orThrow()` and the calls that include it (`read`, `merge`, `patch`), and
   * `write` for `not-described`, `cycle`, `not-finite` and `invalid-value`. An `IllegalArgumentException`, as the old

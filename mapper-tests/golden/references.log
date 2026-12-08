@@ -59,11 +59,28 @@ prepared: rejected, 0 changes, 1 notes, 0 created, 0 rounds, 0 identities
   note    /assignee/name not-accepted: name belongs to the target, which a document does not change through a reference (8.4)
 merge, not an object: {'assignee': 42}
 prepared: rejected, 0 changes, 0 notes, 0 created, 0 rounds, 0 identities
-  problem /assignee type-mismatch: expected null or an object with the identity of Member (a reference), found a number
+  problem /assignee type-mismatch: expected a canonical UUID, found a number
 merge, the labels reordered, nothing asked: {'labels': [{'id': JAM}, {'id': TEA}]}
 prepared: ok, 1 changes, 0 notes, 0 created, 0 rounds, 0 identities
   change  /labels list: [ref <Label 1774>, ref <1775>] -> [ref <1775>, ref <Label 1774>]
   after: {"id":"00000000-0000-0000-0000-000000001779","creator":{"id":"00000000-0000-0000-0000-000000001771"},"title":"Leaking roof","assignee":{"id":"00000000-0000-0000-0000-000000001771"},"labels":[{"id":"00000000-0000-0000-0000-000000001775"},{"id":"00000000-0000-0000-0000-000000001774"}],"watchers":[{"id":"00000000-0000-0000-0000-000000001772"}],"reviewer":{"id":"00000000-0000-0000-0000-000000001772"},"party":{"id":"00000000-0000-0000-0000-000000001777"},"deputies":{"night":{"id":"00000000-0000-0000-0000-000000001773"}}}
+merge, bare identities, as the ORM's 1.0 codec wrote them (1.1, F-W7-1): {'assignee': BOB, 'labels': [JAM, TEA, INK], 'reviewer': EVE, 'party': SOLO, 'deputies': {'night': ADA}}
+  round 1: Member 1772 at /assignee, Label 1776 at /labels/2, Member 1773 at /reviewer, Party 1778 at /party, Member 1771 at /deputies/night
+prepared: ok, 5 changes, 0 notes, 0 created, 1 rounds, 5 identities
+  change  /assignee scalar: ref <1771> -> ref <Member 1772>
+  change  /labels list: [ref <Label 1774>, ref <1775>] -> [ref <1775>, ref <Label 1774>, ref <Label 1776>]
+  change  /reviewer scalar: Some(ref <Member 1772>) -> Some(ref <Member 1773>)
+  change  /party scalar: ref <Crew 1777> -> ref <Solo 1778>
+  change  /deputies map: {"night": ref <1773>} -> {"night": ref <Member 1771>}
+  after: {"id":"00000000-0000-0000-0000-000000001779","creator":{"id":"00000000-0000-0000-0000-000000001771"},"title":"Leaking roof","assignee":{"id":"00000000-0000-0000-0000-000000001772"},"labels":[{"id":"00000000-0000-0000-0000-000000001775"},{"id":"00000000-0000-0000-0000-000000001774"},{"id":"00000000-0000-0000-0000-000000001776"}],"watchers":[{"id":"00000000-0000-0000-0000-000000001772"}],"reviewer":{"id":"00000000-0000-0000-0000-000000001773"},"party":{"id":"00000000-0000-0000-0000-000000001778"},"deputies":{"night":{"id":"00000000-0000-0000-0000-000000001771"}}}
+merge, bare identities, the ones held: nothing asked: {'assignee': ADA, 'labels': [TEA, JAM]}
+prepared: ok, 0 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  after: {"id":"00000000-0000-0000-0000-000000001779","creator":{"id":"00000000-0000-0000-0000-000000001771"},"title":"Leaking roof","assignee":{"id":"00000000-0000-0000-0000-000000001771"},"labels":[{"id":"00000000-0000-0000-0000-000000001774"},{"id":"00000000-0000-0000-0000-000000001775"}],"watchers":[{"id":"00000000-0000-0000-0000-000000001772"}],"reviewer":{"id":"00000000-0000-0000-0000-000000001772"},"party":{"id":"00000000-0000-0000-0000-000000001777"},"deputies":{"night":{"id":"00000000-0000-0000-0000-000000001773"}}}
+merge, a bare empty string, a bare number, a bare true: {'assignee': '', 'reviewer': 7, 'party': true}
+prepared: rejected, 0 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  problem /assignee reference-not-found: a reference names an existing Member by its identity; without one it would be new, and a document does not create the target of a reference (8.4)
+  problem /reviewer type-mismatch: expected a canonical UUID, found a number
+  problem /party type-mismatch: expected null, an identity or an object with the identity of Party (a reference), found a boolean
 merge, a label added, one asked: {'labels': [{'id': TEA}, {'id': JAM}, {'id': INK}]}
   round 1: Label 1776 at /labels/2
 prepared: ok, 1 changes, 0 notes, 0 created, 1 rounds, 1 identities
@@ -147,6 +164,8 @@ reach of the expanding view: Reach(Ticket: title, assignee.get.name, assignee.ge
 reach of View.all: Reach(Ticket: everything)
 patch: Patch({"assignee":{"id":"00000000-0000-0000-0000-000000001772"},"labels":[{"id":"00000000-0000-0000-0000-000000001774"}]})
 patch, strict, a field beside the identity, a reference without one: JsonMappingException: [{"path":["assignee","name"],"code":"not-accepted","message":"name belongs to the target, which a document does not change through a reference (8.4)","parameters":{"property":"name","reason":"reference"}},{"path":["reviewer"],"code":"reference-not-found","message":"a reference names an existing Member by its identity; without one it would be new (8.4)","parameters":{"class":"Member"}}]
+patch, bare identities (1.1, F-W7-1): Patch({"assignee":"00000000-0000-0000-0000-000000001772","labels":["00000000-0000-0000-0000-000000001774"]})
+patch, a bare empty string and a bare number: JsonMappingException: [{"path":["assignee"],"code":"reference-not-found","message":"a reference names an existing Member by its identity; without one it would be new (8.4)","parameters":{"class":"Member"}},{"path":["reviewer"],"code":"type-mismatch","message":"expected a canonical UUID, found a number","parameters":{"expected":"uuid","found":"number","value":"5"}}]
 tracking's baseline: {"id":"00000000-0000-0000-0000-000000001779","creator":{"id":"00000000-0000-0000-0000-000000001771"},"title":"Leaking roof","assignee":{"id":"00000000-0000-0000-0000-000000001771"},"labels":[{"id":"00000000-0000-0000-0000-000000001774"},{"id":"00000000-0000-0000-0000-000000001775"}],"watchers":[{"id":"00000000-0000-0000-0000-000000001772"}],"reviewer":{"id":"00000000-0000-0000-0000-000000001772"},"party":{"id":"00000000-0000-0000-0000-000000001777"},"deputies":{"night":{"id":"00000000-0000-0000-0000-000000001773"}}}
   the assignee loaded, the same identity: changed false
   another assignee, a label less: {"id":"00000000-0000-0000-0000-000000001779","assignee":{"id":"00000000-0000-0000-0000-000000001772"},"labels":[{"id":"00000000-0000-0000-0000-000000001774"}]}

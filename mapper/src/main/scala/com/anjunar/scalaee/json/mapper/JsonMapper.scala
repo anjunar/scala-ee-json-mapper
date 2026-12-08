@@ -336,6 +336,8 @@ object JsonMapper:
     private val views = new ConcurrentHashMap[View[?], ViewNode]()
     // The default view per root type (7.3), or `noDefault`: found on first use.
     private val defaultsByType = new ConcurrentHashMap[Type, AnyRef]()
+    // Whether a view's root fits a call's root type (15.1): by the pair of the two types, found on first use.
+    private val fitting = new ConcurrentHashMap[(Type, Type), java.lang.Boolean]()
     val show          = new Show(bindings)
     val names: MemberNames = new MemberNames:
       def name(owner: ClassDescriptor[?], member: String): String = Shared.jsonName(bindings, owner, member)
@@ -363,13 +365,7 @@ object JsonMapper:
         val cached = defaultsByType.get(tpe)
         if cached != null then (if cached eq noDefault then null else cached.asInstanceOf[View[?]])
         else
-          def cls(f: Form): ClassDescriptor[?] | Null = f match
-            case o: Form.Obj  => o.declaredClass
-            case o: Form.Opt  => cls(o.inner)
-            case c: Form.Coll => cls(c.element)
-            case m: Form.MapF => cls(m.value)
-            case _            => null
-          val c = cls(rootForm(tpe))
+          val c = heldClass(tpe)
           val found: View[?] | Null =
             if c == null then null
             else
@@ -379,9 +375,49 @@ object JsonMapper:
           val _ = defaultsByType.putIfAbsent(tpe, if found == null then noDefault else found)
           found
 
-    /** The compiled view of a call on `tpe`: `view`, or the default for `tpe` where the call names none (7.3). */
+    /** The described class a call's root holds: its own, or through an `Option`, a collection or a map's values; `null`
+      * for none.
+      */
+    def heldClass(tpe: Type): ClassDescriptor[?] | Null =
+      def cls(f: Form): ClassDescriptor[?] | Null = f match
+        case o: Form.Obj  => o.declaredClass
+        case o: Form.Opt  => cls(o.inner)
+        case c: Form.Coll => cls(c.element)
+        case m: Form.MapF => cls(m.value)
+        case _            => null
+      cls(rootForm(tpe))
+
+    /** Refuses a view of a call on `tpe` whose root is neither the class the root holds (`heldClass`) nor a base class
+      * of it (15.1; JAX-RS's XR-RS3, its C45): an `IllegalArgumentException` before the call reads or writes anything.
+      * Where the root or the view's root is no described class, nothing is compared. Since 1.1.
+      */
+    def fits(view: View[?], tpe: Type): Unit =
+      val root = view.root.tpe
+      if root != tpe then
+        val key   = (root, tpe)
+        val known = fitting.get(key)
+        val ok =
+          if known != null then known.booleanValue
+          else
+            val c = heldClass(tpe)
+            val r = root.classSymbol.flatMap(Reflection.registry.bySymbol).orNull
+            val f = c == null || r == null || c.id == r.id || c.isSubclassOf(r)
+            val _ = fitting.putIfAbsent(key, java.lang.Boolean.valueOf(f))
+            f
+        if !ok then
+          throw IllegalArgumentException(
+            s"a view of ${root.show} does not apply to ${tpe.show}: its root is neither ${heldClass(tpe).nn.name} nor a base class of it (15.1)"
+          )
+
+    /** A view the call names beside its main one (`always`, `required`): `none` for `null`, else as `nodeOf`. */
+    def nodeOrElse(view: View[?] | Null, tpe: Type, none: ViewNode): ViewNode =
+      if view == null then none else { fits(view, tpe); compiled(view) }
+
+    /** The compiled view of a call on `tpe`: `view`, or the default for `tpe` where the call names none (7.3). A view of
+      * another class is refused (`fits`).
+      */
     def nodeOf(view: View[?] | Null, tpe: Type): ViewNode =
-      if view != null then compiled(view)
+      if view != null then { fits(view, tpe); compiled(view) }
       else
         val d = defaultOf(tpe)
         if d == null then ViewNode.All else compiled(d)
@@ -493,7 +529,7 @@ object JsonMapper:
     def write(value: Any, tpe: Type, view: View[?] | Null, options: WriteOptions): Json =
       val form     = rootForm(tpe)
       val node     = nodeOf(view, tpe)
-      val required = if options.required == null then ViewNode.Nothing else compiled(options.required.nn)
+      val required = nodeOrElse(options.required, tpe, ViewNode.Nothing)
       val w = new Writer(
         new WriteConfig(typeKey, typeKeyEverywhere, options.inclusion.getOrElse(inclusion), unwrapper, access, accessField = if options.access then accessField else null, messages = shared.messages),
         required
@@ -508,7 +544,7 @@ object JsonMapper:
     def track(model: Any, tpe: Type, view: View[?] | Null, always: View[?] | Null): Tracked[Any] =
       if model == null then throw IllegalArgumentException("tracking needs a model (12.2)")
       val form       = rootForm(tpe)
-      val alwaysNode = if always == null then ViewNode.Nothing else compiled(always)
+      val alwaysNode = nodeOrElse(always, tpe, ViewNode.Nothing)
       val viewNode   = ViewNode.union(nodeOf(view, tpe), alwaysNode)
       val tracking   = new Tracking(typeKey)
       def snapshot(): Json =
@@ -523,7 +559,7 @@ object JsonMapper:
     def schema(tpe: Type, view: View[?] | Null, use: SchemaFor, required: View[?] | Null): Json =
       val form = rootForm(tpe)
       val node = nodeOf(view, tpe)
-      val req  = if required == null then ViewNode.Nothing else compiled(required)
+      val req  = nodeOrElse(required, tpe, ViewNode.Nothing)
       new SchemaWriter(bindings, use, typeKey, typeKeyEverywhere, shared.validator).root(form, node, req)
 
     def bindingOf[T](using t: TypeToken[T]): Binding[T] = bindings.binding(t.tpe).asInstanceOf[Binding[T]]

@@ -586,6 +586,10 @@ private[mapper] final class Reader(config: ReadConfig):
 
   /** The identity a reference in the document names, for matching; nothing is reported here. */
   private def peekReference(j: Json, r: Form.Ref): Any = j match
+    case bare @ (_: Json.Str | _: Json.Num) =>
+      identityOf(r.identity, bare, report = false) match
+        case Bad => null
+        case x   => x
     case o: Json.Obj =>
       o.get(r.identity.name) match
         case Some(v) =>
@@ -600,11 +604,21 @@ private[mapper] final class Reader(config: ReadConfig):
     * problem `reference-not-found`, since a document does not create the target of a reference, `Refused` the problem
     * `reference-refused`. The same identity as the reference held, `current`, asks for nothing (9.2, refinement 1). The
     * document never merges into the target: a key beside the identity and the type key is `not-accepted`, which the
-    * rules note or refuse.
+    * rules note or refuse. Since 1.1 (the ORM's F-W7-1) a bare identity, a string or a number, is read as an object with
+    * that identity alone, the form the ORM's 1.0 codec wrote; a problem with it is at the reference's position.
     */
   private def decodeRef(jv: Json, r: Form.Ref, current: Any, p: BoundPropertyImpl | Null, owner: AnyRef | Null): D =
     jv match
       case Json.Null => new DValue(r.adapter.empty)
+      case bare @ (_: Json.Str | _: Json.Num) =>
+        r.check()
+        val declared = r.target.declaredClass
+        if noIdentity(bare) then
+          problem("reference-not-found", s"a reference names an existing ${declared.name} by its identity; without one it would be new, and a document does not create the target of a reference (8.4)", Map("class" -> declared.name))
+        else
+          identityOf(r.identity, bare, report = true) match
+            case Bad => DFailed
+            case id  => ask(id, declared, r, current, p, owner)
       case o: Json.Obj =>
         r.check()
         val idp                         = r.identity
@@ -643,29 +657,35 @@ private[mapper] final class Reader(config: ReadConfig):
           val id = identityOf(idp, idJson.get, report = true)
           pop()
           if id == Bad || bad then DFailed
-          else if current != null && r.idOf(current) == id then
-            // The same target: nothing to ask. A type key that names another class than a loaded target's is still a
-            // class change (6.7); an unloaded target's class is not known here and not asked for.
-            r.adapter.loaded(current) match
-              case Some(t) if !actual.isInstance(unwrap(t)) =>
-                val vb = r.target.bindingFor(unwrap(t))
-                problemAt(typeKey, "type-change", s"the reference names a ${actual.name}, and $id is a ${if vb == null then unwrap(t).getClass.getName else vb.typeName} (6.7)", Map("class" -> (if vb == null then unwrap(t).getClass.getName else vb.typeName), "name" -> actual.name))
-              case _ => new DValue(current)
-          else
-            val req     = new ReferenceRequest(r.target.declaredClass, actual, id, None, Option(owner), if p == null then None else Some(p.logical), here())
-            val pending = new DPending(req, r.target, null, ViewNode.Nothing)
-            queue += pending -> { (answer: Resolution) =>
-              setPath(req.path)
-              pending.answer = answer match
-                case Resolution.Existing(found) => referenceTo(found, req, r)
-                case Resolution.New =>
-                  problem("reference-not-found", s"no ${actual.name} with this identity: a reference names an existing object, and a document does not create one (8.4)", Map("id" -> id, "class" -> actual.name))
-                case Resolution.Refused(reason) => problem("reference-refused", "the reference was refused", Map("reason" -> reason))
-                case null                       => throw IllegalStateException(s"the resolver answered null for $req (9.4)")
-              clearPath()
-            }
-            pending
-      case other => refuse(Form.refusal(s"null or an object with the identity of ${r.target.declaredClass.name} (a reference)", "reference", other, "type" -> r.target.declaredClass.name))
+          else ask(id, actual, r, current, p, owner)
+      case other => refuse(Form.refusal(s"null, an identity or an object with the identity of ${r.target.declaredClass.name} (a reference)", "reference", other, "type" -> r.target.declaredClass.name))
+
+  /** A reference's identity `id`, of the class `actual` its document names: the held reference where it has the same
+    * identity, else a question to the resolver in its rounds (8.4).
+    */
+  private def ask(id: Any, actual: ClassDescriptor[?], r: Form.Ref, current: Any, p: BoundPropertyImpl | Null, owner: AnyRef | Null): D =
+    if current != null && r.idOf(current) == id then
+      // The same target: nothing to ask. A type key that names another class than a loaded target's is still a
+      // class change (6.7); an unloaded target's class is not known here and not asked for.
+      r.adapter.loaded(current) match
+        case Some(t) if !actual.isInstance(unwrap(t)) =>
+          val vb = r.target.bindingFor(unwrap(t))
+          problemAt(typeKey, "type-change", s"the reference names a ${actual.name}, and $id is a ${if vb == null then unwrap(t).getClass.getName else vb.typeName} (6.7)", Map("class" -> (if vb == null then unwrap(t).getClass.getName else vb.typeName), "name" -> actual.name))
+        case _ => new DValue(current)
+    else
+      val req     = new ReferenceRequest(r.target.declaredClass, actual, id, None, Option(owner), if p == null then None else Some(p.logical), here())
+      val pending = new DPending(req, r.target, null, ViewNode.Nothing)
+      queue += pending -> { (answer: Resolution) =>
+        setPath(req.path)
+        pending.answer = answer match
+          case Resolution.Existing(found) => referenceTo(found, req, r)
+          case Resolution.New =>
+            problem("reference-not-found", s"no ${actual.name} with this identity: a reference names an existing object, and a document does not create one (8.4)", Map("id" -> id, "class" -> actual.name))
+          case Resolution.Refused(reason) => problem("reference-refused", "the reference was refused", Map("reason" -> reason))
+          case null                       => throw IllegalStateException(s"the resolver answered null for $req (9.4)")
+        clearPath()
+      }
+      pending
 
   /** The reference an answer `Existing` gives (8.4): to the object, an instance of the target's class with the requested
     * identity; or the answer itself where it is a reference to that identity, which a resolver builds when it accepts the

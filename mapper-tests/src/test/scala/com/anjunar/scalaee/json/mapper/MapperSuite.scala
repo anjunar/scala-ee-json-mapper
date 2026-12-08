@@ -309,6 +309,51 @@ class MapperSuite extends munit.FunSuite:
     assert(german.withAccess(AccessControl.permitAll).messages eq ProblemMessages.german)
   }
 
+  test("14.3 (1.1): the JSON form read back, the inverse of toJson") {
+    val english = mapper.prepareNew[Coupon](Json.parse("""{"percent": "x"}""")).problems
+    val back    = Problems.fromJson(english.toJson)
+    assertEquals(back.toJson, english.toJson)
+    assertEquals(back.all.map(p => (p.path, p.code, p.parameters)), english.all.map(p => (p.path, p.code, p.parameters)))
+    assertEquals(back.in(ProblemMessages.german).toJson, english.in(ProblemMessages.german).toJson)
+    val p = Problem.fromJson(Json.parse("""{"path":["lines",2,"quantity"],"message":"m","constraint":"Min","template":"{t}","parameters":{"value":1}}""")).get
+    assertEquals((p.path, p.code, p.template, p.constraint, p.parameters), (Vector[Any]("lines", 2, "quantity"), "constraint", "{t}", "Min", Map[String, Any]("value" -> 1)))
+    assertEquals(Problem.fromJson(Json.parse("""{"message":"no code"}""")), None)
+    assertEquals(Problem.fromJson(Json.parse("""{"code":"required"}""")), None)
+    assertEquals(Problems.fromJson(Json.parse("""{"errors":[]}""")).all, Vector.empty)
+    val values = Problem.fromJson(Json.parse("""{"code":"c","message":"m","parameters":{"i":7,"l":12345678901,"b":123456789012345678901234567890,"d":1.5,"t":true,"n":null,"a":[1]}}""")).get.parameters
+    assertEquals(values - "a", Map[String, Any]("i" -> 7, "l" -> 12345678901L, "b" -> BigInt("123456789012345678901234567890"), "d" -> BigDecimal("1.5"), "t" -> true, "n" -> null))
+    assertEquals(values("a"), Json.parse("[1]"))
+  }
+
+  test("8.4 (1.1, the ORM's F-W7-1): a bare identity at a reference position reads as an object with that identity") {
+    val ada = Member(); val bob = Member()
+    val ticket = Ticket(); ticket.assignee.set(Ref.of(ada))
+    val refs   = JsonMapper.builder.access(AccessControl.permitAll).reference(RefAdapter).resolver(Store(bob.id.get -> bob)).build()
+    val _      = refs.merge(Json.parse(s"""{"assignee":"${bob.id.get}"}"""), ticket)
+    assert(ticket.assignee.get.get eq bob)
+    assert(refs.prepare(Json.parse(s"""{"assignee":"${bob.id.get}"}"""), ticket).isEmpty, "the one held asks nothing")
+    assertEquals(refs.prepare(Json.parse("""{"assignee":5}"""), ticket).problems.all.map(p => p.pathText -> p.code), Vector("/assignee" -> "type-mismatch"))
+    assertEquals(refs.prepare(Json.parse("""{"assignee":""}"""), ticket).problems.all.map(_.code), Vector("reference-not-found"))
+    assertEquals(refs.prepare(Json.parse("""{"assignee":[1]}"""), ticket).problems.all.head.message, "expected null, an identity or an object with the identity of Member (a reference), found an array")
+  }
+
+  test("15.1 (1.1): a form that takes a Type refuses a view of another class, through collections and Option") {
+    def tpe[T](using t: TypeToken[T]) = t.tpe
+    val post = BlogPost(); post.title.set("T")
+    val list = View[BlogPost](_.title)
+    assertEquals(mapper.write(post, tpe[BlogPost], View[Entity](_.version), WriteOptions.default), mapper.write(post, View[BlogPost](_.version)))
+    assertEquals(mapper.write(Vector(post), tpe[Vector[BlogPost]], list, WriteOptions.default).render, s"""[{"id":"${post.id.get}","title":"T","links":[]}]""")
+    val refused = intercept[IllegalArgumentException](mapper.write(post, tpe[BlogPost], View[User](_.nickName), WriteOptions.default))
+    assert(refused.getMessage.contains("nor a base class of it"), refused.getMessage)
+    intercept[IllegalArgumentException](mapper.write(post, tpe[Entity], list, WriteOptions.default))
+    intercept[IllegalArgumentException](mapper.write(Some(post), tpe[Option[User]], list, WriteOptions.default))
+    intercept[IllegalArgumentException](mapper.prepare(Json.parse("""{"title":"U"}"""), post, tpe[BlogPost], View[User](_.nickName), MergeOptions.default))
+    intercept[IllegalArgumentException](mapper.schema(tpe[BlogPost], list, SchemaFor.Output, View[Tag](_.label)))
+    intercept[IllegalArgumentException](mapper.track(post, tpe[BlogPost], list, View[Tag](_.label)))
+    assertEquals(post.title.get, "T")
+    assertEquals(mapper.write(Map("a" -> 1), tpe[Map[String, Int]], View.all[Int], WriteOptions.default).render, """{"a":1}""")
+  }
+
   // XR-UI11 of Scala EE UI, decided by the owner on 2026-12-07: a client that reads a projection of a server's hierarchy
   // takes the declared class for a type it does not know. Image is concrete and has a subtype, Photo; Media is abstract.
   private val declaring = MergeOptions.default.withRules(InputRules.lenient.withUnknownType(UnknownType.Declared))
