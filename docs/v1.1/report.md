@@ -583,4 +583,4 @@ Decisions taken in the work:
 | The other programs, `testFull`, `pilotCheck` | PASS, unchanged |
 | Scala 3.10.1 | `testFull` and the five programs without the native image: PASS, the same scenarios and lines (`evidence/checks-c1-3.10.1.txt`) |
 
-Both runs used all cores. The core is unchanged, so the bundle of a program without the module is too.
+The run on 3.9.0 used the E-cores only, while another thread's load run held `LOADRUN.lock`; the one on 3.10.1 all cores. The core is unchanged, so the bundle of a program without the module is too.

@@ -1,4 +1,4 @@
-Scala 3.9.0, Windows 11, all cores. The policy's access control as a CDI bean, the new module
+Scala 3.9.0, Windows 11, the E-cores only (0xFFF0000; another thread's load run held LOADRUN.lock). The policy's access control as a CDI bean, the new module
 scala-ee-json-mapper-policy-cdi with PolicyAccessExtension (docs/v1.1/report.md, section 16; Scala EE Property's
 XR-PP-C1); the golden file cdi-policy written from the program's JVM output and reviewed by hand; sbt "testFull;
 forbiddenApiCheck; conformanceCheck; mapperConformanceCheck; cdiConformanceCheck; policyConformanceCheck; pilotCheck;
