@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (1.0.0-SNAPSHOT)
+## 1.0.0 (2026-12-08)
 
 * `scala-ee-json` (phase J1, `docs/j1/report.md`): the immutable tree `Json` (`Null`, `Bool`, `Num` as its lexeme, `Str`,
   `Arr`, `Obj` in document order), `Json.parse` with `Limits` and `JsonSyntaxException`, `render` and `renderTo`,

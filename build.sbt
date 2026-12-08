@@ -96,8 +96,8 @@ lazy val jsonTests = projectMatrix
 // mapper's annotation classes (6.9), so that a member's annotation is read as a typed instance. Reflection: since
 // 2026-12-08 the family's 1.0.1 (the owner's decision, docs/release.md section 3), its snapshot until Reflection's
 // release commit, which drops "-SNAPSHOT" here and in project/plugins.sbt.
-lazy val reflectionV = "1.0.1-SNAPSHOT"
-lazy val propertyV   = "1.0.0-SNAPSHOT"
+lazy val reflectionV = "1.0.1"
+lazy val propertyV   = "1.0.0"
 
 lazy val mapper = projectMatrix
   .in(file("mapper"))
@@ -120,7 +120,7 @@ lazy val mapper = projectMatrix
 // Validation per object on Scala EE Validation (phase J4; 4.1, 10, 13.1): the non-cascading policy, JSON names for
 // violation paths, violations as problems, constraints in schemas. Validation 1.0.0-SNAPSHOT, core and -property, from
 // the local Ivy repository until the family is on Maven Central (published there with the owner's OK, 2026-12-06).
-lazy val validationV = "1.0.0-SNAPSHOT"
+lazy val validationV = "1.0.0"
 
 lazy val mapperValidation = projectMatrix
   .in(file("mapper-validation"))
@@ -178,7 +178,7 @@ lazy val mapperTests = projectMatrix
 // The CDI modules (phase J5; 4.1, 16.3): Scala EE CDI 1.0.0-SNAPSHOT from the local Ivy repository until the family is
 // published together (4.4). -cdi makes the mapper a bean built from beans; -validation-cdi adds the validator from
 // Validation's factory and the JSON names for it, without depending on scala-ee-validation-cdi.
-lazy val cdiV = "1.0.0-SNAPSHOT"
+lazy val cdiV = "1.0.0"
 
 lazy val mapperCdi = projectMatrix
   .in(file("mapper-cdi"))
