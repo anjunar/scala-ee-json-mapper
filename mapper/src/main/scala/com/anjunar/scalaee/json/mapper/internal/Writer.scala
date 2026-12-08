@@ -211,11 +211,7 @@ private[mapper] final class Writer(config: WriteConfig, required: ViewNode):
     * position, its type key, never nested. The owner's identity only if the caller may read it, as for any object.
     */
   private def ownerPointer(v: Any, p: BoundPropertyImpl, access: ObjectAccess): Json =
-    val owner = v match
-      case null    => null
-      case None    => null
-      case Some(x) => x
-      case x       => x
+    val owner = Form.Opt.toOption(v).orNull
     if owner == null then Json.Null
     else
       val at  = p.ownerForm.nn
@@ -276,10 +272,9 @@ private[mapper] final class Writer(config: WriteConfig, required: ViewNode):
                 case _: Form.Codec => problem("invalid-value", s"the codec refused the value: ${e.getMessage}")
                 case _             => problem("not-finite", s"$v has no JSON form", Map("value" -> v.toString))
         case o: Form.Opt =>
-          v match
+          o.toOption(v) match
             case None    => Json.Null
             case Some(x) => value(x, o.inner, node, req, access, p)
-            case other   => value(other, o.inner, node, req, access, p)
         case o: Form.Obj =>
           val obj = unwrap(v.asInstanceOf[AnyRef])
           val b   = o.bindingFor(obj)
@@ -292,7 +287,7 @@ private[mapper] final class Writer(config: WriteConfig, required: ViewNode):
         case r: Form.Ref => reference(v, r, node, req, access, p)
         case c: Form.Coll =>
           val a  = open()
-          val it = v.asInstanceOf[Iterable[Any]].iterator
+          val it = c.iterable(v).nn.iterator
           var i  = 0
           while it.hasNext do
             path.add(i)

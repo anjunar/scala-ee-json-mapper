@@ -15,6 +15,12 @@
   annotated with `A` (`BoundProperty.ownerPointer`). An owner pointer is never read (`read-only`) and is written only
   where a view names it, as the owner's identity, never nested. A member that holds no single identified object is a
   `BindingException`.
+* `scala-ee-json-mapper`: the JDK types the Anjunar Stack's models bind (its plan's A-J2, 6.4), forms of the core:
+  `java.math.BigDecimal` and `BigInteger` (as `BigDecimal` and `BigInt`; a `java.math.BigDecimal` compares by value, so
+  `12.5` for `12.50` is no change), `java.net.URI` (a string, `format: uri-reference`), `java.util.Locale` on the JVM
+  (its BCP 47 language tag), `java.util.Optional` (`null` for empty), boxed Java values (`null` for `null`) and arrays
+  of primitives, `String`, `UUID`, `BigDecimal`, `BigInt`, `Json` and described classes (an array, compared by its
+  elements).
 
 ## 1.0.0 (2026-12-08)
 

@@ -94,13 +94,15 @@ private[mapper] final class BoundPropertyImpl(
             case _                                => a == b
 
   /** The form holds references, which compare by their target's identity (8.4, XR-O4): the ORM's `Ref` with its target
-    * loaded is not equal to one with the same id that is not.
+    * loaded is not equal to one with the same id that is not; or arrays (1.1), which compare by reference otherwise; or
+    * `java.math.BigDecimal` (1.1), whose `equals` tells `12.5` from `12.50`, which are one number, as for `BigDecimal`.
     */
   private val refs: Boolean =
     def has(f: Form): Boolean = f match
       case _: Form.Ref  => true
       case o: Form.Opt  => has(o.inner)
-      case c: Form.Coll => has(c.element)
+      case c: Form.Coll => c.kind == Form.CollKind.Array || has(c.element)
+      case Form.JBigD   => true
       case m: Form.MapF => has(m.value)
       case _            => false
     has(valueForm)
@@ -140,8 +142,8 @@ private[mapper] final class BoundPropertyImpl(
     case MapK         => Some(scala.collection.immutable.VectorMap.empty[Any, Any])
     case _ =>
       valueForm match
-        case _: Form.Opt  => Some(None)
-        case c: Form.Coll => Some(Form.build(c.kind, Vector.empty))
+        case o: Form.Opt  => Some(o.none)
+        case c: Form.Coll => Some(c.build(Vector.empty))
         case _: Form.MapF => Some(scala.collection.immutable.VectorMap.empty[Any, Any])
         case _            => None
 
@@ -210,22 +212,24 @@ private[mapper] object BoundPropertyImpl:
   def sameValue(form: Form, a: Any, b: Any): Boolean = form match
     case r: Form.Ref => r.idOf(a) == r.idOf(b)
     case o: Form.Opt =>
-      (a, b) match
-        case (Some(x), Some(y))   => sameValue(o.inner, x, y)
-        case (None | null, _)     => a == b
-        case (_, None | null)     => a == b
-        case (x, y)               => sameValue(o.inner, x, y)
+      (o.toOption(a), o.toOption(b)) match
+        case (Some(x), Some(y)) => sameValue(o.inner, x, y)
+        case (x, y)             => x.isEmpty && y.isEmpty
     case c: Form.Coll =>
-      (a, b) match
-        case (x: Iterable[?], y: Iterable[?]) =>
-          if c.kind == Form.CollKind.Set then sameSet(c.element, x.toVector, y.toVector)
-          else sameSeq(c.element, x.toVector, y.toVector)
-        case _ => a == b
+      val x = c.iterable(a)
+      val y = c.iterable(b)
+      if x == null || y == null then a == b
+      else if c.kind == Form.CollKind.Set then sameSet(c.element, x.toVector, y.toVector)
+      else sameSeq(c.element, x.toVector, y.toVector)
     case m: Form.MapF =>
       (a, b) match
         case (x: scala.collection.Map[?, ?], y: scala.collection.Map[?, ?]) =>
           sameMap(m.value, x.asInstanceOf[scala.collection.Map[Any, Any]], y.asInstanceOf[scala.collection.Map[Any, Any]])
         case _ => a == b
+    case Form.JBigD =>
+      (a, b) match
+        case (x: java.math.BigDecimal, y: java.math.BigDecimal) => x.compareTo(y) == 0
+        case _                                                  => a == b
     case _ =>
       (a, b) match
         case (x: Array[Byte], y: Array[Byte]) => x.sameElements(y)
@@ -238,6 +242,9 @@ private[mapper] object BoundPropertyImpl:
   def sameSet(element: Form, a: Vector[Any], b: Vector[Any]): Boolean =
     def key(x: Any): Any = element match
       case r: Form.Ref => ("reference", r.idOf(x))
+      case Form.JBigD  => x match
+          case d: java.math.BigDecimal => d.stripTrailingZeros
+          case _                       => x
       case _           => x
     a.size == b.size && a.map(key).toSet == b.map(key).toSet
 
@@ -366,8 +373,7 @@ private[mapper] final class BindingConfig(
     val typeKey: String,
     val longAsString: Boolean,
     /** The annotations that mark an owner pointer (8.5, XR-O6). */
-    val ownerMarks: Vector[TypeToken[Any]] = Vector.empty
-,
+    val ownerMarks: Vector[TypeToken[Any]] = Vector.empty,
     /** The reference adapters by their reference class (8.4, XR-O4). */
     val references: Map[SymbolId, ReferenceAdapter[Any]] = Map.empty
 )
@@ -548,6 +554,41 @@ private[mapper] final class Bindings(val config: BindingConfig):
       case _                                     => false
     )
 
+  /** How to create an array of `element` (1.1) without `java.lang.reflect`: the primitives, strings and the JSON layer's
+    * value types directly, a described class through Reflection's `newArray`, which its module generates for a class
+    * that is an array element in a described signature of its own (or carries `@arrays`).
+    */
+  private def arrayOf(element: Type, where: String): Int => Array[?] =
+    val name = element.classSymbol.map(_.fullName).getOrElse("")
+    name match
+      case "scala.Int"                                => n => new Array[Int](n)
+      case "scala.Long"                               => n => new Array[Long](n)
+      case "scala.Short"                              => n => new Array[Short](n)
+      case "scala.Double"                             => n => new Array[Double](n)
+      case "scala.Float"                              => n => new Array[Float](n)
+      case "scala.Boolean"                            => n => new Array[Boolean](n)
+      case "scala.Char"                               => n => new Array[Char](n)
+      case "java.lang.String" | "scala.Predef.String" => n => new Array[String](n)
+      case "java.util.UUID"                           => n => new Array[java.util.UUID](n)
+      case "scala.math.BigDecimal"                    => n => new Array[BigDecimal](n)
+      case "scala.math.BigInt"                        => n => new Array[BigInt](n)
+      case "com.anjunar.scalaee.json.Json"            => n => new Array[com.anjunar.scalaee.json.Json](n)
+      case _ =>
+        val described = element match
+          case Type.Class(sym)                 => Reflection.registry.bySymbol(sym)
+          case Type.Applied(Type.Class(sym), _) => Reflection.registry.bySymbol(sym)
+          case _                               => None
+        described match
+          case Some(c: ClassDescriptor[?]) =>
+            try
+              val _ = c.newArray(0)
+              n => c.newArray(n)
+            catch
+              case e: com.anjunar.scalaee.reflection.NotInvocableException =>
+                throw BindingException(s"$where: Reflection creates no Array[${element.show}]: ${e.getMessage}; annotate the class with @arrays (6.4)", e)
+          case _ =>
+            throw BindingException(s"$where: no array of ${element.show}: an array holds primitives, strings, UUID, BigDecimal, BigInt, Json or described classes; use a Seq (6.4)")
+
   private def keyLeaf(f: Form, t: Type, where: String): Form.Leaf =
     if Form.isKeyForm(f) then f.asInstanceOf[Form.Leaf]
     else throw BindingException(s"$where: the keys of a map must have a string form (String, an enum, UUID, an integer), not ${t.show} (6.4)")
@@ -594,6 +635,19 @@ private[mapper] final class Bindings(val config: BindingConfig):
               case "scala.math.BigDecimal"                     => Form.BigD
               case "scala.math.BigInt"                         => Form.BigI
               case "java.util.UUID"                            => Form.Uuid
+              // 1.1 (the Anjunar Stack plan's A-J2): JDK types its models bind
+              case "java.math.BigDecimal"                      => Form.JBigD
+              case "java.math.BigInteger"                      => Form.JBigI
+              case "java.net.URI"                              => Form.Uri
+              case "java.lang.Integer"                         => new Form.Opt(Form.I32, Form.OptKind.Boxed)
+              case "java.lang.Long"                            => new Form.Opt(if config.longAsString then Form.I64AsString else Form.I64, Form.OptKind.Boxed)
+              case "java.lang.Short"                           => new Form.Opt(Form.I16, Form.OptKind.Boxed)
+              case "java.lang.Byte"                            => new Form.Opt(Form.I8, Form.OptKind.Boxed)
+              case "java.lang.Double"                          => new Form.Opt(Form.F64, Form.OptKind.Boxed)
+              case "java.lang.Float"                           => new Form.Opt(Form.F32, Form.OptKind.Boxed)
+              case "java.lang.Boolean"                         => new Form.Opt(Form.Bool, Form.OptKind.Boxed)
+              case "java.lang.Character"                       => new Form.Opt(Form.Chr, Form.OptKind.Boxed)
+              case name if FormsPlatform.leaves.contains(name) => FormsPlatform.leaves(name)
               case "com.anjunar.scalaee.json.Json"             => Form.AnyJson
               case _ =>
                 Reflection.registry.bySymbol(sym) match
@@ -605,6 +659,8 @@ private[mapper] final class Bindings(val config: BindingConfig):
             sym.fullName match
               case "scala.Option"                                                      => new Form.Opt(arg(0))
               case "scala.Array" if args.headOption.flatMap(_.classSymbol).exists(_.fullName == "scala.Byte") => Form.Bytes
+              case "scala.Array"                                                       => new Form.Coll(Form.CollKind.Array, arg(0), arrayOf(args(0), where))
+              case "java.util.Optional"                                                => new Form.Opt(arg(0), Form.OptKind.Java)
               case "scala.collection.immutable.List"                                   => new Form.Coll(Form.CollKind.List, arg(0))
               case "scala.collection.immutable.Vector"                                 => new Form.Coll(Form.CollKind.Vector, arg(0))
               case "scala.collection.immutable.Seq" | "scala.collection.Seq"           => new Form.Coll(Form.CollKind.Seq, arg(0))

@@ -61,6 +61,24 @@ class MapperSuite extends munit.FunSuite:
     assert(b.propertyImpl("shout").nn.valueForm.isInstanceOf[Form.Codec])
   }
 
+  test("6.4 (1.1): the JDK types of the Anjunar Stack's models") {
+    val b = mapper.bindingOf[JdkTypes].asInstanceOf[BindingImpl]
+    assertEquals(b.propertyImpl("decimal").nn.valueForm, Form.JBigD)
+    assertEquals(b.propertyImpl("integer").nn.valueForm, Form.JBigI)
+    assertEquals(b.propertyImpl("uri").nn.form, "URI")
+    assertEquals(b.propertyImpl("optional").nn.form, "Optional[String]")
+    assertEquals(b.propertyImpl("count").nn.form, "Int or null")
+    assertEquals(b.propertyImpl("points").nn.form, "Array[Point]")
+    val t = mapper.read[JdkTypes](Json.parse("""{"count":null,"optional":null,"points":[{"x":5,"y":6}],"decimal":"0.5"}"""))
+    assertEquals(t.count, null)
+    assert(!t.optional.isPresent)
+    assertEquals(t.points.toSeq, Seq(Point(5, 6)))
+    assertEquals(t.decimal, new java.math.BigDecimal("0.5"))
+    val target = JdkTypes()
+    assert(mapper.prepare(Json.parse("""{"decimal":12.500,"ints":[1,2,3]}"""), target).changes.isEmpty, "12.500 is 12.50; equal arrays")
+    assertEquals(mapper.prepare(Json.parse("""{"ints":[3]}"""), target).changes.size, 1)
+  }
+
   test("6.4: a UUID is read in its canonical form only, hexadecimal digits of ASCII in either case") {
     val u = java.util.UUID.fromString("123e4567-e89b-12d3-a456-426614174000")
     assertEquals(Form.Uuid.decode(Json.Str("123e4567-e89b-12d3-a456-426614174000")), Right(u))

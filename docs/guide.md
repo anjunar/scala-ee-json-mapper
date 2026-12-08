@@ -26,6 +26,11 @@ What it binds comes from Scala EE Reflection's descriptions: describe the model 
 `@JsonProperty("name")` renames it, `@JsonId` marks the identity (6.9). A class the mapper cannot bind fails when the
 mapper first meets it, or at `preload`, with a `BindingException` that says why (6.10).
 
+The values a model holds have the forms of 6.4: strings, numbers, booleans, `UUID`, enums, `Option`, collections,
+maps and described classes; since 1.1 also `java.math.BigDecimal` and `BigInteger`, `java.net.URI`, `java.util.Locale`
+(on the JVM), `java.util.Optional`, boxed Java values such as `java.lang.Integer`, which may be `null`, and arrays. A
+value of another type needs a codec on the builder (6.5).
+
 ## 2. Writing, with a view
 
 `write` gives a `Json` tree; `render` gives its text, the same on every platform. A view selects what is written; with

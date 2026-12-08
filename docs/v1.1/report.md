@@ -1,10 +1,13 @@
-# 1.1 — references and owner pointers: report
+# 1.1: report
+
+One section per item of the Anjunar Stack plan (`IdeaProjects/ANJUNAR-STACK-PLAN.md`, section 3), in the order they
+were built on `master`: A-J1, references and owner pointers, in sections 1 to 5; A-J2, the JDK types, in section 6.
 
 | | |
 |---|---|
 | Work | The ORM's XR-O4 (the reference SPI for its `Ref[T]`) and XR-O6 (its `@Owner` members), decided by the owner for the mapper's 1.1 (docs/ARCHITECTURE.md 21.4); the Anjunar Stack plan's A-J1 (`IdeaProjects/ANJUNAR-STACK-PLAN.md`, section 3), which the owner approved on 2026-12-08 |
 | Started | 2026-12-08, at the owner's "Dann mal v1.1", on `master` (1.1.0-SNAPSHOT) after 1.0.0 was tagged |
-| State | Implemented and verified on Windows, Scala 3.9.0 and 3.10.1; committed locally on `master`, published to `~/.ivy2/local` as 1.1.0-SNAPSHOT, not pushed |
+| State | A-J1 implemented and verified on Windows, Scala 3.9.0 and 3.10.1; committed locally on `master` (`5ebc6af`), published to `~/.ivy2/local` as 1.1.0-SNAPSHOT, not pushed. A-J2 as section 6 says |
 | Acceptance | The ORM's WP7 gate: "the mapper's conformance cases for references run against the ORM". The cases are the scenarios `references` and `owner-pointers`, whose model stands in for the ORM's types, so the ORM can run them against its own (section 4) |
 | Evidence | E-J14: `mapper-tests/golden/references.log`, `mapper-tests/golden/owner-pointers.log`, `MapperSuite`, `GuideSuite`, this report |
 
@@ -90,3 +93,45 @@
 | The release command | `publishAllLocal`: the artifacts as 1.1.0-SNAPSHOT into the local Ivy repository |
 
 The checks ran on the E-cores while another session held `LOADRUN.lock`; no time is compared here.
+
+## 6. A-J2: the JDK types
+
+The types the stack's models bind that 1.0 left to codecs (the audit's 6.5) are forms of the core (6.4, E-J15):
+
+| Type | Form | Where |
+|---|---|---|
+| `java.math.BigDecimal`, `BigInteger` | as `BigDecimal` and `BigInt`: a number in plain notation, read from a number or a string | `Form.JBigD`, `Form.JBigI` |
+| `java.net.URI` | its string; schema `format: uri-reference` | `Form.Text` (`Form.Uri`) |
+| `java.util.Locale` | its BCP 47 language tag; the JVM only | `FormsPlatform` in `src/main/scalajvm`, empty in `src/main/scalajs` |
+| `java.util.Optional[T]` | `null` for empty | `Form.Opt` of the kind `Java` |
+| `java.lang.Integer` and the other seven boxes | `null` for `null` | `Form.Opt` of the kind `Boxed` |
+| `Array[T]` but bytes | an array | `Form.Coll` of the kind `Array`, created through `ClassDescriptor.newArray` for a described class |
+
+Decisions taken in the work:
+
+1. **A box and an `Optional` are optional values**, as `Option` is: one `Form.Opt` with a kind that knows the model's
+   value for none and for a value, so that writing, reading, merging, planning, patches, schemas and tracking need no
+   case of their own. A constructor parameter of such a type that a document leaves out gets none, as an `Option`'s does.
+2. **A `java.math.BigDecimal` compares by value.** Its `equals` tells `12.5` from `12.50`; `BigDecimal` does not. A
+   client that sends back `12.5` for a stored `12.50` asks no change, as with `BigDecimal`, and the stored scale stays.
+3. **Arrays without `java.lang.reflect`.** Primitives, `String`, `UUID`, `BigDecimal`, `BigInt` and `Json` are created
+   directly; a described class through Reflection's `newArray`, which its module generates where the class is an array
+   element in a described signature (`Array[Point]` in `JdkTypes`), or with `@arrays`; an enum is a described class
+   and takes the same way. Another element type (a box, `URI`, `Locale`, `Optional`) is a `BindingException` that
+   names a `Seq` instead. Arrays compare by their elements, so an unchanged array asks no change.
+4. **`Locale` on the JVM only.** Scala.js's library has none; the form comes from a platform source, and a Scala.js
+   program that has its own `Locale` registers a codec. The conformance program, whose log is the same everywhere,
+   leaves it out; `LocaleSuite`, a JVM-only suite, tests it.
+5. **`java.net.URI` in the forbidden-API scan.** `java.net` is forbidden in the core as network access (4.2); `URI` is a
+   value, and the scan allows exactly its constructor and `URISyntaxException`. Nothing that resolves or opens
+   (`toURL`) is referenced.
+6. **`LocalDateTime` and `LocalTime`** are `-time`'s since 1.0, so A-J2 adds nothing there.
+
+| What | Result |
+|---|---|
+| `mapperConformanceCheck` | 52 scenarios with the new `jdk-types`, 1,284 lines, identical to the golden files on HotSpot, in a native image and on Node.js after `fastLinkJS` and `fullLinkJS`; the other 51 unchanged |
+| Unit tests | `testFull`: `MapperSuite` with a test of the forms, `LocaleSuite` (JVM) with three |
+| `forbiddenApiCheck`, `apiCheck` against 1.0.0, the other programs, `pilotCheck` | PASS; `apiCheck` without a problem in any module, its summary unchanged (`evidence/checks-aj2-3.9.0.txt`, `evidence/api-check-summary.txt`) |
+| Scala 3.10.1 | `testFull` and the five programs without the native image: PASS, the same 52 scenarios and 1,284 lines (`evidence/checks-aj2-3.10.1.txt`) |
+
+The checks on 3.9.0 ran on the E-cores while another session held `LOADRUN.lock`, those on 3.10.1 on all cores.

@@ -522,6 +522,9 @@ lazy val root = project
       val ctx = "com/anjunar/scalaee/property/internal/Context"
       val batchApi = Set(ctx, ctx + "$") ++
         (for (c <- Seq(ctx, ctx + "$"); m <- Seq("current", "enterBatch", "exitBatch", "failedInBatch", "MODULE$")) yield s"$c.$m")
+      // 1.1 (A-J2, 6.4): `java.net.URI` is a value, parsed and printed; the mapper calls nothing of it that resolves or
+      // opens (`toURL`), so exactly its constructor and its exception are allowed from `java.net`.
+      val uriApi = Set("java/net/URI", "java/net/URI.<init>", "java/net/URISyntaxException")
       ForbiddenApiScan.run(
         (mapper.jvm(scalaV) / Compile / classDirectory).value,
         (ThisBuild / baseDirectory).value / "target" / "j2" / "forbidden-api-scan-mapper.txt",
@@ -534,7 +537,7 @@ lazy val root = project
           "com/anjunar/scalaee/property/internal/"   -> "Property's internals"
         ),
         restricted = Seq(("com/anjunar/", Seq("com/anjunar/scalaee/reflection/", "com/anjunar/scalaee/property/"), "only the siblings' public API (4.2)")),
-        allowed = batchApi
+        allowed = batchApi ++ uriApi
       )
       // The modules of J4 (4.1, 4.2): Validation's public API besides the mapper's and its siblings'; nothing else.
       val ____ = (mapperValidation.jvm(scalaV) / Compile / compile).value

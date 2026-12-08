@@ -100,6 +100,38 @@ private[mapper] object Form:
       case Json.Str(s) if Numbers.isValidLexeme(s) && Numbers.isIntegerLexeme(s) => Right(BigInt(s))
       case _ => mismatch("an integer", j)
 
+  /** `java.math.BigDecimal` (1.1): as `BigDecimal`, in plain notation. */
+  object JBigD extends Leaf("java.math.BigDecimal"):
+    def encode(v: Any): Json = Json.Num(v.asInstanceOf[java.math.BigDecimal].toPlainString)
+    def decode(j: Json) = j match
+      case n: Json.Num => Right(new java.math.BigDecimal(n.lexeme))
+      case Json.Str(s) if Numbers.isValidLexeme(s) => Right(new java.math.BigDecimal(s))
+      case _ => mismatch("a decimal number", j)
+
+  /** `java.math.BigInteger` (1.1): as `BigInt`. */
+  object JBigI extends Leaf("java.math.BigInteger"):
+    def encode(v: Any): Json = Json.Num(v.toString)
+    def decode(j: Json) = j match
+      case n: Json.Num if n.isIntegerLexeme => Right(new java.math.BigInteger(n.lexeme))
+      case Json.Str(s) if Numbers.isValidLexeme(s) && Numbers.isIntegerLexeme(s) => Right(new java.math.BigInteger(s))
+      case _ => mismatch("an integer", j)
+
+  /** A value written as a string of its own syntax (1.1): `java.net.URI`, `java.util.Locale` (on the JVM). `parse` gives
+    * the value or `null` for a string that is not one; `format` is the schema's, if JSON Schema has one.
+    */
+  final class Text(label: String, val format: String | Null, expected: String, show: Any => String, parse: String => Any | Null)
+      extends Leaf(label):
+    def encode(v: Any): Json = Json.Str(show(v))
+    def decode(j: Json) = j match
+      case Json.Str(s) =>
+        val v = parse(s)
+        if v == null then Left(("type-mismatch", s"expected $expected, found \"$s\"")) else Right(v)
+      case _ => mismatch(expected, j)
+
+  val Uri = new Text("URI", "uri-reference", "a URI", _.toString, s =>
+    try new java.net.URI(s)
+    catch case _: java.net.URISyntaxException => null)
+
   object Chr extends Leaf("Char"):
     def encode(v: Any): Json = Json.Str(v.toString)
     def decode(j: Json) = j match
@@ -160,11 +192,48 @@ private[mapper] object Form:
       case Json.Str(s) => descriptor.valueOf(s).toRight(("type-mismatch", s"$s is not a case of ${descriptor.name}"))
       case _           => mismatch(s"a case of ${descriptor.name}", j)
 
-  final class Opt(val inner: Form) extends Form:
-    def label: String = s"Option[$inner]"
+  /** What an optional value is in the model (1.1 adds the second and third). */
+  enum OptKind:
+    /** `Option[T]`. */
+    case Scala
+
+    /** `java.util.Optional[T]`. */
+    case Java
+
+    /** A boxed Java value (`java.lang.Integer`), `null` for none. */
+    case Boxed
+
+  /** An optional value: `null` in JSON for none. */
+  final class Opt(val inner: Form, val kind: OptKind = OptKind.Scala) extends Form:
+    def label: String = kind match
+      case OptKind.Scala => s"Option[$inner]"
+      case OptKind.Java  => s"Optional[$inner]"
+      case OptKind.Boxed => s"$inner or null"
+
+    /** The model's value for none. */
+    def none: Any = kind match
+      case OptKind.Scala => None
+      case OptKind.Java  => java.util.Optional.empty[Any]()
+      case OptKind.Boxed => null
+
+    /** The model's value for `x`. */
+    def some(x: Any): Any = kind match
+      case OptKind.Scala => Some(x)
+      case OptKind.Java  => java.util.Optional.of[Any](x)
+      case OptKind.Boxed => x
+
+    /** A model's value as an `Option`, whatever its kind; `null` is none. */
+    def toOption(v: Any): Option[Any] = Opt.toOption(v)
+
+  object Opt:
+    def toOption(v: Any): Option[Any] = v match
+      case null                     => None
+      case o: Option[?]             => o
+      case o: java.util.Optional[?] => if o.isPresent then Some(o.get) else None
+      case x                        => Some(x)
 
   enum CollKind:
-    case List, Vector, Seq, IndexedSeq, Iterable, Set
+    case List, Vector, Seq, IndexedSeq, Iterable, Set, Array
 
   /** A plain collection of this kind from decoded elements, in the document's order (9.5). */
   def build(kind: CollKind, elements: Vector[Any]): Any = kind match
@@ -172,9 +241,28 @@ private[mapper] object Form:
     case CollKind.Set  => scala.collection.immutable.ListSet.from(elements)
     case _             => elements
 
-  /** A plain collection (`var tags: Seq[String]`). */
-  final class Coll(val kind: CollKind, val element: Form) extends Form:
+  /** A plain collection (`var tags: Seq[String]`); since 1.1 also an array other than bytes, which `newArray` creates
+    * without `java.lang.reflect` (Reflection's `ClassDescriptor.newArray` for a described element class).
+    */
+  final class Coll(val kind: CollKind, val element: Form, newArray: (Int => Array[?]) | Null = null) extends Form:
     def label: String = s"$kind[$element]"
+
+    /** A value of this collection from decoded elements, in the document's order (9.5). */
+    def build(elements: Vector[Any]): Any =
+      if kind != CollKind.Array then Form.build(kind, elements)
+      else
+        val a = newArray.nn(elements.size)
+        var i = 0
+        while i < elements.size do
+          scala.runtime.ScalaRunTime.array_update(a, i, elements(i))
+          i += 1
+        a
+
+    /** The elements of a model's value, an array included; `null` for a value that is neither. */
+    def iterable(v: Any): Iterable[Any] | Null = v match
+      case it: Iterable[?] => it.asInstanceOf[Iterable[Any]]
+      case a: Array[?]     => scala.collection.mutable.ArraySeq.make(a).asInstanceOf[Iterable[Any]]
+      case _               => null
 
   /** A plain map whose keys have a string form. */
   final class MapF(val key: Leaf, val value: Form) extends Form:
@@ -226,7 +314,7 @@ private[mapper] object Form:
 
   def isKeyForm(f: Form): Boolean = f match
     case Str | Uuid | I8 | I16 | I32 | I64 | I64AsString | BigI | Chr => true
-    case _: Enum                                                        => true
+    case _: Enum | _: Text                                              => true
     case _                                                              => false
 
   /** A described class, possibly a polymorphic position (6.7). The candidates and their bindings are found on first

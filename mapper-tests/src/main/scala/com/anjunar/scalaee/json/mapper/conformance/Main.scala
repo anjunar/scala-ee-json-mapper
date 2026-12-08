@@ -45,6 +45,7 @@ object Main:
     ClientScenarios.run()
     InputScenarios.loading()
     ReferenceScenarios.run()
+    JdkTypeScenarios.run()
 
   // -------------------------------------------------------------------------------------------------------------------
   // Helpers

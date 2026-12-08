@@ -30,7 +30,7 @@ private[mapper] final class ReadConfig(
 private[mapper] sealed abstract class D
 private[mapper] final class DValue(val v: Any) extends D
 private[mapper] final class DExisting(val obj: AnyRef) extends D
-private[mapper] final class DSome(val inner: D) extends D
+private[mapper] final class DSome(val inner: D, val opt: Form.Opt) extends D
 /** Elements and how to build their collection; `dedups` if the build drops elements equal to an earlier one (a set). */
 private[mapper] final class DSeq(val elements: Array[D], val build: Vector[Any] => Any, val dedups: Boolean) extends D
 private[mapper] final class DMap(val keys: Array[Any], val values: Array[D], val build: Vector[(Any, Any)] => Any) extends D
@@ -453,15 +453,13 @@ private[mapper] final class Reader(config: ReadConfig):
   private def decodeForm(jv: Json, form: Form, current: Any, node: ViewNode, acc: ObjectAccess | Null, p: BoundPropertyImpl | Null, owner: AnyRef | Null, ownerNew: Boolean): D =
     form match
       case o: Form.Opt =>
-        if jv == Json.Null then new DValue(None)
+        if jv == Json.Null then new DValue(o.none)
         else
-          val inner = current match
-            case Some(x) => x
-            case _       => null
+          val inner = o.toOption(current).orNull
           decodeForm(jv, o.inner, inner, node, acc, p, owner, ownerNew) match
-            case v: DValue => new DValue(Some(v.v))
+            case v: DValue => new DValue(o.some(v.v))
             case DFailed   => DFailed
-            case d         => new DSome(d)
+            case d         => new DSome(d, o)
       case r: Form.Ref => decodeRef(jv, r, current, p, owner)
       case _ if jv == Json.Null && (form ne Form.AnyJson) => problem("null-not-allowed", "null for a property that is not optional")
       case l: Form.Leaf =>
@@ -474,10 +472,9 @@ private[mapper] final class Reader(config: ReadConfig):
       case c: Form.Coll =>
         jv match
           case Json.Arr(es) =>
-            val cur = current match
-              case it: Iterable[?] => it.toVector.asInstanceOf[Vector[Any]]
-              case _               => Vector.empty
-            decodeElements(es, c.element, cur, node, acc, p, owner, ownerNew, v => Form.build(c.kind, v), c.kind == Form.CollKind.Set)
+            val it  = c.iterable(current)
+            val cur = if it == null then Vector.empty[Any] else it.toVector
+            decodeElements(es, c.element, cur, node, acc, p, owner, ownerNew, v => c.build(v), c.kind == Form.CollKind.Set)
           case other => problem("type-mismatch", s"expected an array, found ${Form.found(other)}")
       case m: Form.MapF =>
         jv match
@@ -1014,7 +1011,7 @@ private[mapper] final class Reader(config: ReadConfig):
     case p: DPending  => realize(p.answer)
     case s: DSome =>
       val x = realize(s.inner)
-      if isFailed(x) then Failed else Some(x)
+      if isFailed(x) then Failed else s.opt.some(x)
     case s: DSeq =>
       val n   = s.elements.length
       val out = new Array[Any](n)

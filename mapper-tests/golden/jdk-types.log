@@ -1,0 +1,49 @@
+{"decimal":12.50,"integer":123456789012345678901234567890,"uri":"https://example.org/a?b=c#d","relative":"../x","optional":"x","absent":null,"count":3,"missing":null,"ratio":0.5,"flag":true,"letter":"x","ints":[1,2,3],"longs":[9007199254740993],"names":["a","b"],"points":[{"x":1,"y":2},{"x":3,"y":4}],"none":[]}
+  decimal: java.math.BigDecimal
+  integer: java.math.BigInteger
+  uri: URI
+  relative: URI
+  optional: Optional[String]
+  absent: Optional[Point]
+  count: Int or null
+  missing: Long or null
+  ratio: Double or null
+  flag: Boolean or null
+  letter: Char or null
+  ints: Array[Int]
+  longs: Array[Long]
+  names: Array[String]
+  points: Array[Point]
+  none: Array[Double]
+read back what was written:
+  {"decimal":12.50,"integer":123456789012345678901234567890,"uri":"https://example.org/a?b=c#d","relative":"../x","optional":"x","absent":null,"count":3,"missing":null,"ratio":0.5,"flag":true,"letter":"x","ints":[1,2,3],"longs":[9007199254740993],"names":["a","b"],"points":[{"x":1,"y":2},{"x":3,"y":4}],"none":[]}
+ok   the same document
+ok   the arrays are arrays of their element type
+null for the boxed values and the optionals, [] for the arrays:
+  {"decimal":12.50,"integer":123456789012345678901234567890,"uri":"https://example.org/a?b=c#d","relative":"../x","optional":null,"absent":null,"count":null,"missing":null,"ratio":null,"flag":null,"letter":null,"ints":[],"longs":[9007199254740993],"names":["a","b"],"points":[],"none":[]}
+ok   null is a null box and an empty Optional
+merge: an array changes only where its elements do (9.5)
+prepared: ok, 1 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  change  /names plain: array["a", "b"] -> array["a", "b", "c"]
+  12.5 is the same number as 12.50: no change, as for BigDecimal
+prepared: ok, 2 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  change  /missing plain: null -> 7
+  change  /optional plain: Optional("x") -> Optional("y")
+refused values:
+  {'uri': 'http://exa mple.org'}: JsonMappingException: [{"path":["uri"],"code":"type-mismatch","message":"expected a URI, found \"http://exa mple.org\"","parameters":{}}]
+  {'uri': 42}: JsonMappingException: [{"path":["uri"],"code":"type-mismatch","message":"expected a URI, found a number","parameters":{}}]
+  {'decimal': 'twelve'}: JsonMappingException: [{"path":["decimal"],"code":"type-mismatch","message":"expected a decimal number, found a string","parameters":{}}]
+  {'integer': 1.5}: JsonMappingException: [{"path":["integer"],"code":"type-mismatch","message":"expected an integer, found a number","parameters":{}}]
+  {'count': 3000000000}: JsonMappingException: [{"path":["count"],"code":"type-mismatch","message":"3000000000 is out of the range of Int","parameters":{}}]
+  {'letter': 'xy'}: JsonMappingException: [{"path":["letter"],"code":"type-mismatch","message":"expected a string of one character, found a string","parameters":{}}]
+  {'ints': [1, 'two']}: JsonMappingException: [{"path":["ints",1],"code":"type-mismatch","message":"expected an integer (Int), found a string","parameters":{}}]
+  {'points': [{'x': 1}]}: JsonMappingException: [{"path":["points",0,"y"],"code":"required","message":"Point needs y (6.6)","parameters":{}}]
+  {'ints': null}: JsonMappingException: [{"path":["ints"],"code":"null-not-allowed","message":"null for a property that is not optional","parameters":{}}]
+strings for java.math's numbers, as for BigDecimal and BigInt:
+  {"decimal":1000,"integer":-5}
+an immutable class:
+  {"decimal":0.10,"uri":"urn:isbn:0451450523","maybe":4,"tags":["x"]}
+  maybe null: {"decimal":1,"uri":"a","maybe":null,"tags":[]}
+  maybe left out: {"decimal":1,"uri":"a","maybe":null,"tags":[]}
+schema:
+  {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"decimal":{"type":"number"},"integer":{"type":"integer"},"uri":{"type":"string","format":"uri-reference"},"relative":{"type":"string","format":"uri-reference"},"optional":{"anyOf":[{"type":"string"},{"type":"null"}]},"absent":{"anyOf":[{"$ref":"#/$defs/Point"},{"type":"null"}]},"count":{"anyOf":[{"type":"integer","minimum":-2147483648,"maximum":2147483647},{"type":"null"}]},"missing":{"anyOf":[{"type":"integer"},{"type":"null"}]},"ratio":{"anyOf":[{"type":"number"},{"type":"null"}]},"flag":{"anyOf":[{"type":"boolean"},{"type":"null"}]},"letter":{"anyOf":[{"type":"string","minLength":1,"maxLength":1},{"type":"null"}]},"ints":{"type":"array","items":{"type":"integer","minimum":-2147483648,"maximum":2147483647}},"longs":{"type":"array","items":{"type":"integer"}},"names":{"type":"array","items":{"type":"string"}},"points":{"type":"array","items":{"$ref":"#/$defs/Point"}},"none":{"type":"array","items":{"type":"number"}}},"$defs":{"Point":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"}}}}}
