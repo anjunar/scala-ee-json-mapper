@@ -1,5 +1,8 @@
 package com.anjunar.scalaee.json.mapper.spi
 
+import scala.concurrent.Future
+
+import com.anjunar.scalaee.json.mapper.Reach
 import com.anjunar.scalaee.property.resolution.{LogicalProperty, PropertyModel}
 import com.anjunar.scalaee.reflection.annotation.reflect
 
@@ -19,6 +22,27 @@ import com.anjunar.scalaee.reflection.annotation.reflect
     */
   def found(objects: Seq[Found]): Unit = ()
 
+  /** A turn before the first decision of a call (11.6, point 9; since 1.1, Property's XR-PP-C2): its root object, what it
+    * reaches from there under its view (`JsonMapper.reach`), and its kind. The mapper calls it once per `write`, per
+    * merge (`prepare`, `merge`, a patch's `prepare`) and per creation (`prepareNew`, `read`), never for
+    * `AccessControl.permitAll`, and not for `track`'s snapshots. The root is the value written (an object, or a
+    * collection of them), the merge's target, or `null` for a creation without a target. An access control that loads
+    * facts per call, such as the Property Policy's bridge, loads them here, so that no glue has to; the others do
+    * nothing. What it throws leaves the call unwrapped.
+    */
+  def prepare(root: Any, reach: Reach, call: CallKind): Unit = ()
+
+  /** As `prepare`, with loaders that answer through a `Future` (Node.js): the glue around the mapper awaits it, through
+    * `JsonMapper.prepareAsync`, before the call, whose own `prepare` then finds nothing left to load. A failure is the
+    * loader's or the access control's own exception, unwrapped. The default is a completed future.
+    */
+  def prepareAsync(root: Any, reach: Reach, call: CallKind): Future[Unit] = Future.unit
+
+  /** Whether `prepareAsync` may do anything, so that the glue knows whether to await it at all: `false` by default. A
+    * `def`, so that the client proxy of a request-scoped access control asks the request's.
+    */
+  def preparesAsync: Boolean = false
+
 /** The answers for one object (11.1): asked once per property that binding and view let through. */
 trait ObjectAccess:
   def mayRead(property: LogicalProperty[?]): Boolean
@@ -28,6 +52,19 @@ trait ObjectAccess:
     * new object `value` is `null`: it is asked before the constructor runs.
     */
   def nested(property: LogicalProperty[?], value: AnyRef | Null, model: PropertyModel[?], state: ObjectState): ObjectAccess
+
+/** The kind of a mapper call, as `AccessControl.prepare` is told it (11.6, point 9). Since 1.1. */
+enum CallKind:
+  /** `write`: the root and what the view reaches are read. */
+  case Write
+
+  /** A merge into an existing root (`prepare`, `merge`, a patch's `prepare`): what the view reaches may be written. */
+  case Merge
+
+  /** A creation: `prepareNew` and `read`, without a root, or a merge into a target declared new
+    * (`MergeOptions.newTarget`), with it.
+    */
+  case Create
 
 /** The one fact about an object only the mapper has (11.1). */
 enum ObjectState:

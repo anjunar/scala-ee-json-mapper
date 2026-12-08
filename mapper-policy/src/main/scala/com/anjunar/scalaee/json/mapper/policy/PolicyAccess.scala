@@ -3,7 +3,7 @@ package com.anjunar.scalaee.json.mapper.policy
 import scala.concurrent.Future
 
 import com.anjunar.scalaee.json.mapper.{JsonMapper, Reach, View}
-import com.anjunar.scalaee.json.mapper.spi.{AccessControl, Found, ObjectAccess, ObjectState}
+import com.anjunar.scalaee.json.mapper.spi.{AccessControl, CallKind, Found, ObjectAccess, ObjectState}
 import com.anjunar.scalaee.property.path.{PathStep, PropertyPath}
 import com.anjunar.scalaee.property.policy.{Bounds, Mode, ObjectDecisions, Policy, PolicySession, State}
 import com.anjunar.scalaee.property.resolution.{LogicalProperty, PropertyModel}
@@ -17,12 +17,15 @@ import com.anjunar.scalaee.reflection.{Type, TypeToken}
   * are the session's decisions. The backend's mapper is `mapper.withAccess(PolicyAccess(session, mapper))`, or the CDI
   * bean with a request-scoped bean of this class behind `AccessControl`'s client proxy (16.3).
   *
-  * **Facts.** A decision never loads (PP 7). Before a call the glue prepares what the call reaches: `prepare(root, view,
-  * Mode.Read)` before `write`, `Mode.Input` before `prepare` or `merge`; the bounds come from the mapper's bindings, the
-  * view, its narrowings and the `@JsonAlways` properties (11.6, point 3). On Node.js, with asynchronous loaders,
-  * `prepareAsync` and an await. The objects the resolver finds during a merge are prepared by `found`, one `prepare` per
-  * reach, in the mapper's turn after each round (11.6, point 2); this needs synchronous loaders. A document that only
-  * creates objects needs no facts: `managed` and `asks` are no on an object being created, without a fact (PP 8.2).
+  * **Facts.** A decision never loads (PP 7). Before a call, what the call reaches is prepared: `Mode.Read` before
+  * `write`, `Mode.Input` before `prepare` or `merge`; the bounds come from the mapper's bindings, the view, its
+  * narrowings and the `@JsonAlways` properties (11.6, point 3). Since 1.1 the mapper does it itself, in its turn before
+  * the call (`prepare(root, reach, call)`, 11.6, point 9); a glue's own `prepare(root, view, mode)` beforehand, as in
+  * 1.0, is not needed and costs a second walk that loads nothing. On Node.js, with asynchronous loaders, the glue awaits
+  * `mapper.prepareAsync` before the call. The objects the resolver finds during a merge are prepared by `found`, one
+  * `prepare` per reach, in the mapper's turn after each round (11.6, point 2); this needs synchronous loaders. A document
+  * that only creates objects needs no facts: `managed` and `asks` are no on an object being created, without a fact
+  * (PP 8.2).
   *
   * **Startup.** [[PolicyAccess.check]] compares the classes the mapper binds with the policy's coverage, and the two
   * resolvers (11.3, row 8, and 11.6, point 7).
@@ -39,6 +42,28 @@ final class PolicyAccess private (val session: PolicySession, mapper: JsonMapper
     val groups = scala.collection.mutable.LinkedHashMap.empty[Reach, Vector[AnyRef]]
     objects.foreach(f => groups.updateWith(f.reach)(g => Some(g.getOrElse(Vector.empty) :+ f.value)))
     groups.foreach((reach, values) => session.prepare(values, PolicyAccess.bounds(reach), Mode.Input, State.Existing))
+
+  /** The mapper's turn before a call (11.6, point 9; since 1.1): the session's `prepare` on the call's root within its
+    * reach, `Mode.Read` and `State.Existing` for a write, `Mode.Input` for a merge, and `Mode.Input` with `State.New` for
+    * a merge into a target declared new. A creation without a target loads nothing: an object being created asks no
+    * fact (PP 8.2), and the objects its document names are prepared by `found`. With asynchronous loaders the glue
+    * awaits `prepareAsync` first; this one then finds nothing open, and fails as the session's `prepare` does where
+    * something still is.
+    */
+  override def prepare(root: Any, reach: Reach, call: CallKind): Unit =
+    if root != null then session.prepare(root, PolicyAccess.bounds(reach), PolicyAccess.modeOf(call), PolicyAccess.stateOf(call))
+
+  /** As `prepare`, with loaders of either kind (PP 7.4): the session's `prepareAsync`. Its failure is the session's or the
+    * loader's own exception.
+    */
+  override def prepareAsync(root: Any, reach: Reach, call: CallKind): Future[Unit] =
+    if root == null then Future.unit
+    else session.prepareAsync(root, PolicyAccess.bounds(reach), PolicyAccess.modeOf(call), PolicyAccess.stateOf(call))
+
+  /** Always: whether the session's loaders answer through a `Future` is not known here. With synchronous loaders the
+    * future of `prepareAsync` is completed when it is returned.
+    */
+  override def preparesAsync: Boolean = true
 
   /** Loads the facts that a call with `view` on `root` needs (PP 7.2): `Mode.Read` for `write`, `Mode.Input` for a merge.
     * `root` is an object, or a collection of them (a page).
@@ -89,6 +114,10 @@ object PolicyAccess:
   private[policy] def state(s: ObjectState): State = s match
     case ObjectState.Existing => State.Existing
     case ObjectState.New      => State.New
+
+  private def modeOf(call: CallKind): Mode = if call == CallKind.Write then Mode.Read else Mode.Input
+
+  private def stateOf(call: CallKind): State = if call == CallKind.Create then State.New else State.Existing
 
   /** One object's decisions as the mapper's `ObjectAccess` (11.1). */
   private final class Decisions(d: ObjectDecisions) extends ObjectAccess:

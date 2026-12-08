@@ -68,6 +68,18 @@
   and one whose version is not the current one of an existing object it writes into gets the new problem `stale` under
   every input rule, so that every `prepare` refuses a client's stale document before anything is planned. A missing
   version or `null` asks nothing; a new object keeps its own.
+* `scala-ee-json-mapper`: the access control's turn before a call (11.6 point 9, Scala EE Property's XR-PP-C2, with Scala
+  EE JAX-RS). `AccessControl.prepare(root, reach, call)`, with `spi.CallKind` (`Write`, `Merge`, `Create`), is called by
+  the mapper after a call's arguments are checked and before its first decision, never for `permitAll` and not by
+  `track`; `prepareAsync` (default `Future.unit`) and `preparesAsync` (default `false`) are for loaders that answer
+  through a `Future`: the glue awaits `JsonMapper.prepareAsync(root, tpe, view, call)`, which never throws, where
+  `JsonMapper.preparesAsync` says so. What an access control throws leaves the call unwrapped.
+* `scala-ee-json-mapper-policy`: `PolicyAccess` prepares the session in that turn (`Mode.Read` for a write, `Mode.Input`
+  for a merge, `State.New` for a merge into a target declared new, nothing for a creation without one) and in
+  `prepareAsync`; `preparesAsync` is true. A glue no longer calls `PolicyAccess.prepare` before a call; where it still
+  does, the call loads nothing more. A call that nobody prepared, which failed with `FactNotLoaded` in 1.0, now gets its
+  facts; with asynchronous loaders it fails with the session's "use prepareAsync" unless the glue awaited
+  `prepareAsync`.
 
 ## 1.0.0 (2026-12-08)
 

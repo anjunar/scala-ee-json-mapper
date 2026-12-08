@@ -1,14 +1,16 @@
 package com.anjunar.scalaee.json.mapper.policy.tests
 
 import scala.collection.mutable
+import scala.concurrent.{Future, Promise}
+import scala.util.{Failure, Success}
 
 import com.anjunar.scalaee.json.Json
-import com.anjunar.scalaee.json.mapper.{InputRules, JsonMapper, JsonMappingException, MergeOptions, PreparedChange, View}
+import com.anjunar.scalaee.json.mapper.{InputRules, JsonMapper, JsonMappingException, MergeOptions, PreparedChange, Reach, View, WriteOptions}
 import com.anjunar.scalaee.json.mapper.policy.PolicyAccess
 import com.anjunar.scalaee.json.mapper.policy.tests.model.*
-import com.anjunar.scalaee.json.mapper.spi.{AccessControl, EntityResolver, Found, ObjectAccess, ObjectState, ReferenceRequest, Resolution}
+import com.anjunar.scalaee.json.mapper.spi.{AccessControl, CallKind, EntityResolver, Found, ObjectAccess, ObjectState, ReferenceRequest, Resolution}
 import com.anjunar.scalaee.property.path.each
-import com.anjunar.scalaee.property.policy.{FactLoader, FactNotLoaded, Mode, PolicyException, PolicySession, Sharing, SharingKey}
+import com.anjunar.scalaee.property.policy.{AsyncFactLoader, FactLoader, FactNotLoaded, Mode, PolicyException, PolicySession, Sharing, SharingKey}
 import com.anjunar.scalaee.property.resolution.{PropertyModel, PropertyResolver}
 import com.anjunar.scalaee.reflection.{Reflection, TypeToken}
 
@@ -27,6 +29,7 @@ object Main:
     rounds()
     holders()
     ruleClasses()
+    prepared()
 
   // -------------------------------------------------------------------------------------------------------------------
   // Helpers
@@ -170,8 +173,17 @@ object Main:
       line(s"${c.name}: ${loaded()}")
       line(s"  ${call.mapper.write(ann).render}")
     val call = Call(asBob)
-    line(s"without prepare, bob: ${
-        try call.mapper.write(ann).render
+    line(s"without the glue's prepare, bob, the mapper's own turn before the call (11.6, point 9): ${
+        try
+          val out = call.mapper.write(ann).render
+          s"${loaded()}\n  $out"
+        catch case e: FactNotLoaded => s"FactNotLoaded ${e.fact} for ${e.property}"
+      }")
+    val bare = Call(asBob)
+    val noTurn = new AccessControl:
+      def root(target: AnyRef, model: PropertyModel[?], state: ObjectState): ObjectAccess = bare.access.root(target, model, state)
+    line(s"an access control without that turn, bob: ${
+        try base.withAccess(noTurn).write(ann).render
         catch case e: FactNotLoaded => s"FactNotLoaded ${e.fact} for ${e.property}"
       }")
   }
@@ -286,4 +298,83 @@ object Main:
         val pc = Call(administrator).mapper.prepareNew[MailTemplate](j("{'subject':'Hi'}"))
         if pc.notes.isEmpty && pc.problems.all.isEmpty then "taken" else (pc.notes.map(_.code) ++ pc.problems.all.map(_.code)).mkString(", ")
       }")
+  }
+
+  /** Since 1.1 (11.6, point 9; Property's XR-PP-C2): the mapper prepares each call itself, in the access control's turn
+    * before it, so that no glue writes `prepare`; where the loaders answer through a `Future` (Node.js), the glue awaits
+    * `mapper.prepareAsync` first. An asynchronous loader is played by promises completed by hand, so the log is the same
+    * on every target.
+    */
+  private def prepared(): Unit = section("policy-prepare") {
+    def named(root: Any): String = root match
+      case null           => "no root"
+      case u: User        => s"user ${u.id.get}"
+      case p: Post        => s"post ${p.id.get}"
+      case s: Iterable[?] => s"a page of ${s.size}"
+      case other          => String.valueOf(other)
+    def settled(f: Future[Unit]): String = f.value match
+      case None             => "not completed"
+      case Some(Success(_)) => "completed"
+      case Some(Failure(e)) => s"failed, ${e.getClass.getName}: ${e.getMessage}"
+
+    line("the turn before each call, as an access control sees it, and what the bridge loads in it:")
+    val seen = Call(asBob)
+    val spy = new AccessControl:
+      def root(target: AnyRef, model: PropertyModel[?], state: ObjectState): ObjectAccess = seen.access.root(target, model, state)
+      override def prepare(root: Any, reach: Reach, call: CallKind): Unit =
+        line(s"  $call, ${named(root)}, $reach")
+        seen.access.prepare(root, reach, call)
+    val spied = base.withAccess(spy)
+    def turn(body: => Any): Unit =
+      val _ = body
+      line(s"    ${loaded()}")
+    turn(spied.write(ann))
+    turn(spied.write(post(), View[Post](_.title, _.author.get.nickName)))
+    turn(spied.write(Vector(post(), post()), summon[TypeToken[Vector[Post]]].tpe, View[Post](_.title), WriteOptions.default))
+    turn(spied.prepare(j("{'id':'u2','nickName':'bob2'}"), bob))
+    turn(spied.prepareNew[Post](j("{'id':'p5','title':'Fifth'}")))
+    val fresh = Post(); fresh.id.set("p6")
+    turn(spied.prepare(j("{'title':'Sixth'}"), fresh, View.all[Post], MergeOptions.newTarget))
+    turn(spied.prepare(spied.patch[User](j("{'nickName':'bob3'}"), View[User](_.nickName)), bob))
+    line(s"  the snapshots of track: ${spied.track(ann, View.all[User]).changes.render}")
+
+    line("a glue that prepares first, as in 1.0:")
+    val glued = Call(asBob)
+    glued.access.prepare(ann, View.all[User], Mode.Read)
+    line(s"  its prepare: ${loaded()}")
+    line(s"  then the call: ${glued.mapper.write(ann).render}, ${loaded()}")
+
+    line("prepareAsync with synchronous loaders, as on the JVM:")
+    val sync = Call(asBob)
+    line(s"  preparesAsync: ${sync.mapper.preparesAsync}; with permitAll: ${base.preparesAsync}")
+    val now = sync.mapper.prepareAsync(ann, View.all[User], CallKind.Write)
+    line(s"  when returned: ${settled(now)}, ${loaded()}")
+    line(s"  then the call: ${sync.mapper.write(ann).render}, ${loaded()}")
+    line(s"  with permitAll: ${settled(base.prepareAsync(ann, View.all[User], CallKind.Write))}")
+    line(s"  a creation: ${settled(sync.mapper.prepareAsync(null, summon[TypeToken[User]].tpe, null, CallKind.Create))}, ${loaded()}")
+    line(s"  a view of another class: ${settled(sync.mapper.prepareAsync(ann, summon[TypeToken[User]].tpe, View[Post](_.title), CallKind.Write))}")
+
+    line("prepareAsync with an asynchronous loader, as on Node.js:")
+    val answers = mutable.ArrayBuffer.empty[(Set[SharingKey[String]], Promise[Map[SharingKey[String], Sharing[String]]])]
+    val later: AsyncFactLoader[SharingKey[String], Sharing[String]] = (questions: Set[SharingKey[String]]) =>
+      loads += questions.toVector.map(k => s"${k.owner}/${k.setting}").sorted.mkString("[", ", ", "]")
+      val p = Promise[Map[SharingKey[String], Sharing[String]]]()
+      answers += questions -> p
+      p.future
+    val async  = base.withAccess(PolicyAccess(policy.session(asBob).using(Access.sharing, later), base))
+    val merged = async.prepareAsync(ann, View.all[User], CallKind.Merge)
+    line(s"  for a merge, when returned: ${settled(merged)}, ${loaded()}")
+    line(s"  the call before the answer: ${
+        try async.prepare(j("{'id':'u1','nickName':'ann3'}"), ann).changes.mkString(", ")
+        catch case e: IllegalStateException => s"IllegalStateException: ${e.getMessage}"
+      }")
+    answers.foreach((questions, p) => p.success(sharings.filter((k, _) => questions.contains(k))))
+    line(s"  answered: ${settled(merged)}")
+    val pc = async.prepare(j("{'id':'u1','nickName':'ann3'}"), ann)
+    line(s"  then the call, ${loaded()}:")
+    show(pc)
+    val failing: AsyncFactLoader[SharingKey[String], Sharing[String]] =
+      (_: Set[SharingKey[String]]) => Future.failed(IllegalStateException("the store is down"))
+    val down = base.withAccess(PolicyAccess(policy.session(asBob).using(Access.sharing, failing), base))
+    line(s"  a loader that fails: ${settled(down.prepareAsync(ann, View.all[User], CallKind.Write))}")
   }

@@ -1,0 +1,33 @@
+the turn before each call, as an access control sees it, and what the bridge loads in it:
+  Write, user u1, Reach(User: everything)
+    loads [u1/motto, u1/nickName]
+  Write, post p1, Reach(Post: id, version, author.id, author.nickName, title)
+    no load
+  Write, a page of 2, Reach(Vector[Post]: id, version, title)
+    no load
+  Merge, user u2, Reach(User: everything)
+    no load
+  Create, no root, Reach(Post: everything)
+    no load
+  Create, post p6, Reach(Post: everything)
+    no load
+  Merge, user u2, Reach(User: id, nickName)
+    no load
+  the snapshots of track: {"id":"u1"}
+a glue that prepares first, as in 1.0:
+  its prepare: loads [u1/motto, u1/nickName]
+  then the call: {"id":"u1","nickName":"ann","role":"member","profile":{"motto":"motto of ann"}}, no load
+prepareAsync with synchronous loaders, as on the JVM:
+  preparesAsync: true; with permitAll: false
+  when returned: completed, loads [u1/motto, u1/nickName]
+  then the call: {"id":"u1","nickName":"ann","role":"member","profile":{"motto":"motto of ann"}}, no load
+  with permitAll: completed
+  a creation: completed, no load
+  a view of another class: failed, java.lang.IllegalArgumentException: a view of Post does not apply to User: its root is neither User nor a base class of it (15.1)
+prepareAsync with an asynchronous loader, as on Node.js:
+  for a merge, when returned: not completed, loads [u1/motto, u1/nickName]
+  the call before the answer: IllegalStateException: [scala-ee-property-policy] the loader of the fact sharing answers through a Future; use prepareAsync or loadAsync (7.4)
+  answered: completed
+  then the call, no load:
+  note /nickName denied
+  a loader that fails: failed, java.lang.IllegalStateException: the store is down

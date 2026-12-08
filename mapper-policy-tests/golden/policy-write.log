@@ -8,4 +8,6 @@ cid: loads [u1/motto, u1/nickName]
   {"id":"u1","role":"member","profile":{"motto":"motto of ann"}}
 administrator: loads [u1/nickName]
   {"id":"u1","email":"ann@example.org","role":"member","profile":{}}
-without prepare, bob: FactNotLoaded sharing for User.nickName
+without the glue's prepare, bob, the mapper's own turn before the call (11.6, point 9): loads [u1/motto, u1/nickName]
+  {"id":"u1","nickName":"ann","role":"member","profile":{"motto":"motto of ann"}}
+an access control without that turn, bob: FactNotLoaded sharing for User.nickName

@@ -2,9 +2,12 @@ package com.anjunar.scalaee.json.mapper
 
 import java.util.concurrent.ConcurrentHashMap
 
+import scala.concurrent.Future
+import scala.util.control.NonFatal
+
 import com.anjunar.scalaee.json.Json
 import com.anjunar.scalaee.json.mapper.internal.{BindingConfig, Bindings, Form, PatchCheck, ReadConfig, Reader, Reaches, SchemaWriter, Show, Tracking, ViewNode, WriteConfig, Writer}
-import com.anjunar.scalaee.json.mapper.spi.{AccessControl, EntityResolver, JsonCodec, NamingStrategy, ObjectValidator, ReferenceAdapter, Unwrapper}
+import com.anjunar.scalaee.json.mapper.spi.{AccessControl, CallKind, EntityResolver, JsonCodec, NamingStrategy, ObjectState, ObjectValidator, ReferenceAdapter, Unwrapper}
 import com.anjunar.scalaee.property.path.{PathStep, PropertyPath}
 import com.anjunar.scalaee.property.resolution.PropertyResolver
 import com.anjunar.scalaee.reflection.{ClassDescriptor, Reflection, SymbolId, Type, TypeToken}
@@ -147,6 +150,24 @@ trait JsonMapper:
     */
   def identityJson[T](value: T)(using t: TypeToken[T]): Option[Json] = identityJson(value, t.tpe)
   def identityJson(value: Any, tpe: Type): Option[Json]               = None
+
+  /** What the glue awaits before a call where the access control's loaders answer through a `Future` (Node.js; 11.6,
+    * point 9; Property's XR-PP-C2): the access control's `prepareAsync` with the reach the call will have, `root` as the
+    * call will be given it (the value to write, the merge's target, `null` for a creation) and the view as the call
+    * names it (`null` for the default, 7.3). The call itself then runs the access control's synchronous `prepare`,
+    * which finds nothing left to load. Never throws: a view of another class, or what the access control throws, is a
+    * failed future, its exception unwrapped. Completed at once for `permitAll` and for an access control with
+    * synchronous loaders. Since 1.1.
+    */
+  def prepareAsync[T](root: T, view: View[T], call: CallKind)(using t: TypeToken[T]): Future[Unit] =
+    prepareAsync(root, t.tpe, view, call)
+  def prepareAsync(root: Any, tpe: Type, view: View[?] | Null, call: CallKind): Future[Unit] = Future.unit
+
+  /** Whether `prepareAsync` may do anything: the access control's `preparesAsync`, `false` for `permitAll`. With a
+    * request-scoped access control behind a client proxy (16.3) it is asked of the request's, so only within a request.
+    * Since 1.1.
+    */
+  def preparesAsync: Boolean = false
 
 object JsonMapper:
   def builder: Builder = new Builder
@@ -372,7 +393,19 @@ object JsonMapper:
     private val defaultsByType = new ConcurrentHashMap[Type, AnyRef]()
     // Whether a view's root fits a call's root type (15.1): by the pair of the two types, found on first use.
     private val fitting = new ConcurrentHashMap[(Type, Type), java.lang.Boolean]()
+    // What a call reaches (11.6, point 3), by its root type and compiled view, found on first use: every call whose
+    // access control is not `permitAll` hands it to `AccessControl.prepare` (point 9).
+    private val reaches = new ConcurrentHashMap[(Type, ViewNode), Reach]()
     val show          = new Show(bindings)
+
+    def reachOf(tpe: Type, node: ViewNode): Reach =
+      val key    = (tpe, node)
+      val cached = reaches.get(key)
+      if cached != null then cached
+      else
+        val r     = Reaches.of(tpe, rootForm(tpe), node)
+        val prior = reaches.putIfAbsent(key, r)
+        if prior != null then prior else r
     val names: MemberNames = new MemberNames:
       def name(owner: ClassDescriptor[?], member: String): String = Shared.jsonName(bindings, owner, member)
       override def toString: String                               = "MemberNames"
@@ -530,8 +563,10 @@ object JsonMapper:
 
     def prepareNew(json: Json, tpe: Type, view: View[?] | Null, options: MergeOptions): PreparedChange[Any] =
       val form = rootForm(tpe)
+      val node = nodeOf(view, tpe)
+      prepareCall(null, tpe, node, CallKind.Create)
       val r    = reader(options)
-      val d    = r.createRoot(json, form, nodeOf(view, tpe))
+      val d    = r.createRoot(json, form, node)
       r.resolveRounds()
       r.finish(() => r.realizeRoot(d))
 
@@ -554,8 +589,10 @@ object JsonMapper:
       val form = rootForm(tpe) match
         case o: Form.Obj => o
         case other       => throw IllegalArgumentException(s"${tpe.show}: a merge needs a described class at the root, not ${other.label} (9.1)")
+      val node = nodeOf(view, tpe)
+      prepareCall(target, tpe, node, if options.target == ObjectState.New then CallKind.Create else CallKind.Merge)
       val r = reader(options)
-      r.mergeRoot(json, target.asInstanceOf[AnyRef], form, nodeOf(view, tpe), options.target)
+      r.mergeRoot(json, target.asInstanceOf[AnyRef], form, node, options.target)
       r.resolveRounds()
       r.finish(() => target)
 
@@ -590,6 +627,7 @@ object JsonMapper:
       val form     = rootForm(tpe)
       val node     = nodeOf(view, tpe)
       val required = nodeOrElse(options.required, tpe, ViewNode.Nothing)
+      prepareCall(value, tpe, node, CallKind.Write)
       val w = new Writer(
         new WriteConfig(typeKey, typeKeyEverywhere, options.inclusion.getOrElse(inclusion), unwrapper, access, accessField = if options.access then accessField else null, messages = shared.messages),
         required
@@ -646,8 +684,22 @@ object JsonMapper:
       }
 
     def reach[T](view: View[T])(using t: TypeToken[T]): Reach = reach(t.tpe, view)
-    def reach(tpe: Type, view: View[?] | Null): Reach         = Reaches.of(tpe, rootForm(tpe), nodeOf(view, tpe))
+    def reach(tpe: Type, view: View[?] | Null): Reach         = reachOf(tpe, nodeOf(view, tpe))
     def boundClasses: Seq[ClassDescriptor[?]]                 = bindings.boundClasses
+
+    // the access control's turn before a call (11.6, point 9; Property's XR-PP-C2)
+
+    /** Before the call's first decision, after its arguments are checked; nothing for `permitAll`. */
+    private def prepareCall(root: Any, tpe: Type, node: ViewNode, call: CallKind): Unit =
+      if !(access eq AccessControl.permitAll) then access.prepare(root, reachOf(tpe, node), call)
+
+    override def prepareAsync(root: Any, tpe: Type, view: View[?] | Null, call: CallKind): Future[Unit] =
+      if access eq AccessControl.permitAll then Future.unit
+      else
+        try access.prepareAsync(root, reachOf(tpe, nodeOf(view, tpe)), call)
+        catch case NonFatal(e) => Future.failed(e)
+
+    override def preparesAsync: Boolean = !(access eq AccessControl.permitAll) && access.preparesAsync
 
     def withAccess(a: AccessControl): JsonMapper    = new Impl(shared, a, resolver)
     def withResolver(r: EntityResolver): JsonMapper = new Impl(shared, access, r)

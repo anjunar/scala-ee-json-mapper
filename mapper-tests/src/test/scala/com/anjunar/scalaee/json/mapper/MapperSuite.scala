@@ -5,7 +5,7 @@ import com.anjunar.scalaee.json.mapper.conformance.Store
 import com.anjunar.scalaee.json.mapper.conformance.model.*
 import com.anjunar.scalaee.json.mapper.conformance.model.bad.*
 import com.anjunar.scalaee.json.mapper.internal.{BindingImpl, Form, ViewNode}
-import com.anjunar.scalaee.json.mapper.spi.{AccessControl, NamingStrategy}
+import com.anjunar.scalaee.json.mapper.spi.{AccessControl, CallKind, NamingStrategy, ObjectAccess, ObjectState}
 import com.anjunar.scalaee.property.path.{each, PathStep, PropertyPath}
 import com.anjunar.scalaee.reflection.{Reflection, TypeToken}
 
@@ -353,6 +353,49 @@ class MapperSuite extends munit.FunSuite:
     assertEquals((p.title.get, p.version.get), ("T", 3L))
     intercept[BindingException](JsonMapper.builder.access(AccessControl.permitAll).version[Customer](_.vip).build().write(Customer()))
     intercept[IllegalArgumentException](JsonMapper.builder.access(AccessControl.permitAll).version[BlogPost](_.author.get.get.version))
+  }
+
+  test("11.6 point 9 (1.1, Property's XR-PP-C2): the access control's turn before each call, with root, reach and kind") {
+    def tpe[T](using t: TypeToken[T]) = t.tpe
+    val turns = scala.collection.mutable.ArrayBuffer.empty[(Any, Reach, CallKind)]
+    val access = new AccessControl:
+      def root(target: AnyRef, model: com.anjunar.scalaee.property.resolution.PropertyModel[?], state: ObjectState): ObjectAccess =
+        AccessControl.permitAll.root(target, model, state)
+      override def prepare(root: Any, reach: Reach, call: CallKind): Unit = turns += ((root, reach, call))
+    val m     = mapper.withAccess(access)
+    val title = View[BlogPost](_.title)
+    val post  = BlogPost(); post.title.set("T")
+    val _     = m.write(post, title)
+    val _     = m.write(Vector(post), tpe[Vector[BlogPost]], title, WriteOptions.default)
+    val _     = m.prepare(Json.parse("""{"title":"U"}"""), post, title)
+    val _     = m.read[BlogPost](Json.parse("""{"title":"V"}"""))
+    val fresh = BlogPost()
+    val _     = m.prepare(Json.parse("""{"title":"W"}"""), fresh, View.all[BlogPost], MergeOptions.newTarget)
+    val _     = m.prepare(m.patch[BlogPost](Json.parse("""{"title":"X"}"""), title), post)
+    val _     = m.track(post, title).changes
+    assertEquals(turns.map(t => (t._1, t._3)).toVector,
+      Vector[(Any, CallKind)](post -> CallKind.Write, Vector(post) -> CallKind.Write, post -> CallKind.Merge, (null, CallKind.Create),
+        fresh -> CallKind.Create, post -> CallKind.Merge))
+    assertEquals(turns.head._2, mapper.reach(title), "the reach of the call's view")
+    assert(turns.head._2 eq m.reach(title), "one reach per type and view, kept")
+    assertEquals(turns(3)._2, mapper.reach(tpe[BlogPost], null))
+    turns.clear()
+    intercept[IllegalArgumentException](m.write(post, tpe[BlogPost], View[User](_.nickName), WriteOptions.default))
+    intercept[IllegalArgumentException](m.prepare(Json.parse("{}"), null, tpe[BlogPost], null, MergeOptions.default))
+    assert(turns.isEmpty, "arguments are checked before the turn")
+    val failing = new AccessControl:
+      def root(target: AnyRef, model: com.anjunar.scalaee.property.resolution.PropertyModel[?], state: ObjectState): ObjectAccess =
+        AccessControl.permitAll.root(target, model, state)
+      override def prepare(root: Any, reach: Reach, call: CallKind): Unit = throw IllegalStateException("no facts")
+      override def prepareAsync(root: Any, reach: Reach, call: CallKind): scala.concurrent.Future[Unit] = throw IllegalStateException("not now")
+      override def preparesAsync: Boolean = true
+    assertEquals(intercept[IllegalStateException](mapper.withAccess(failing).write(post)).getMessage, "no facts", "unwrapped")
+    assert(!mapper.preparesAsync && !m.preparesAsync && mapper.withAccess(failing).preparesAsync)
+    assertEquals(mapper.prepareAsync(post, title, CallKind.Write).value, Some(scala.util.Success(())))
+    assertEquals(m.prepareAsync(post, title, CallKind.Write).value, Some(scala.util.Success(())), "the default: completed")
+    assertEquals(mapper.withAccess(failing).prepareAsync(post, title, CallKind.Write).value.map(_.failed.get.getMessage), Some("not now"))
+    val wrong = m.prepareAsync(post, tpe[BlogPost], View[User](_.nickName), CallKind.Write)
+    assert(wrong.value.exists(_.failed.get.isInstanceOf[IllegalArgumentException]), "a failed future, not a throw")
   }
 
   test("12.2 (1.1, for JAX-RS's A-RS11): a tracked model names its view and its always view") {

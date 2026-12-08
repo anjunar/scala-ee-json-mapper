@@ -73,7 +73,7 @@ the JSON names. Its factory has to read Property's holders as values:
 ```
 
 With the Property Policy, one property resolver serves mapper and policy; the access control of a request is the
-policy's session for its caller, and the facts a call needs are loaded before it:
+policy's session for its caller, and the facts a call needs are loaded before it, by the mapper itself since 1.1:
 
 ```scala
 import com.anjunar.scalaee.json.mapper.policy.PolicyAccess
@@ -85,8 +85,9 @@ mapper.preload(Reflection.of[User], Reflection.of[Post])
 PolicyAccess.check(policy, mapper)          // at startup: the same resolver, every bound class covered
 
 val access = PolicyAccess(policy.session(caller).using(Access.sharing, store), mapper)
-access.prepare(user, view, Mode.Read)       // Mode.Input before prepare or merge
-mapper.withAccess(access).write(user, view)
+mapper.withAccess(access).write(user, view)   // prepares Mode.Read first; a merge Mode.Input
+// with loaders that answer through a Future (Node.js), the glue awaits this first:
+// mapper.withAccess(access).prepareAsync(user, view, CallKind.Write)
 ```
 
 ## Building

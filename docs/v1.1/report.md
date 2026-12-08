@@ -2,7 +2,7 @@
 
 One section per item of the Anjunar Stack plan (`IdeaProjects/ANJUNAR-STACK-PLAN.md`, section 3), in the order they
 were built on `master`: A-J1, references and owner pointers, in sections 1 to 5; A-J2, the JDK types, in section 6; A-J3, names and
-exclusions on the builder, in section 7; A-J4, views by name, by default and mounted, in section 8; A-J5, parameters and messages, in section 9; A-J6, the documents, in section 10; JAX-RS's XR-RS3 rest and the ORM's F-W7-1 in section 11.
+exclusions on the builder, in section 7; A-J4, views by name, by default and mounted, in section 8; A-J5, parameters and messages, in section 9; A-J6, the documents, in section 10; JAX-RS's XR-RS3 rest and the ORM's F-W7-1 in section 11; A-J7, an object's identity, in section 12; a tracked model's views in section 13; the ORM's version in section 14; Property's XR-PP-C2, the access control's turn before a call, in section 15.
 
 | | |
 |---|---|
@@ -475,5 +475,58 @@ Decisions taken in the work:
 | Unit tests | `MapperSuite`: one test (the problem, its parameters and German text, equal and missing versions, a new object, the bindings refused); on the JVM and Scala.js rows |
 | `forbiddenApiCheck`, `apiCheck` against 1.0.0, the other programs, `pilotCheck` | PASS; `apiCheck` without a problem in any module, against 1.0.0 and against itself; the pilot unchanged (`evidence/checks-ver-3.9.0.txt`) |
 | Scala 3.10.1 | `testFull` and the five programs without the native image: PASS, the same 60 scenarios and 1,539 lines (`evidence/checks-ver-3.10.1.txt`) |
+
+Both runs used all cores.
+
+## 15. The access control's turn before a call, for Property's XR-PP-C2
+
+Built on 2026-12-08, draft 0.30 (E-J23). Scala EE Property's CDI module for the policy (its A-P3, Q-PP9;
+`scala-ee-property/docs/policy/cdi-module.md` section 4) found that `prepare` before a mapper call is the one piece an
+application still writes for every call: the glue knows the root object, the mapper the reach of the view, and only
+together do they give the facts a call needs. It asked for a turn of `AccessControl` before the first decision, which
+the bridge implements, and an asynchronous variant that Scala EE JAX-RS's `JsonMapperFeature` awaits on Node.js.
+JAX-RS proposed the glue's side through the coordinator: `JsonMapper.prepareAsync(root, tpe, view, call)`, a cheap flag,
+and the synchronous turn called by the mapper alone.
+
+```scala
+// the mapper, before each call's first decision (never for permitAll)
+access.prepare(root, reach, CallKind.Write)                  // write: the value written
+access.prepare(target, reach, CallKind.Merge)                // prepare, merge, a patch's prepare
+access.prepare(null, reach, CallKind.Create)                 // prepareNew, read; a target declared new instead of null
+// the glue, where loaders answer through a Future
+if mapper.preparesAsync then await(mapper.prepareAsync(entity, tpe, view, CallKind.Write))
+```
+
+Decisions taken in the work:
+
+1. **Three kinds, two of them for input.** A merge into an existing root and a creation differ in the root and its
+   state, so they are two kinds (JAX-RS's question (a)). A merge into a target declared new (`MergeOptions.newTarget`)
+   is a creation with a root. The bridge maps `Write` to `Mode.Read`, `Merge` to `Mode.Input`, `Create` with a root to
+   `Mode.Input` with `State.New`, and loads nothing for a creation without one: an object being created asks no fact
+   (PP 8.2), and the objects a new document names are the turn after each resolver round's (`found`, 11.6 point 2).
+2. **A failure is the access control's own exception**, unwrapped, in the synchronous turn and in the failed future
+   (JAX-RS's question (b)): a fact that cannot be loaded is not the document's fault, so it is no `JsonMappingException`
+   and no 400. `JsonMapper.prepareAsync` never throws; a view of another class is a failed future too.
+3. **After the arguments are checked, never for `permitAll`, not in `track`.** A call that cannot start loads nothing;
+   the client's mapper, on `permitAll`, pays nothing, not even the reach; `track`'s snapshots run on the client.
+4. **The reach is kept** per root type and compiled view, so a call computes it once; `reach` returns the kept one.
+5. **`preparesAsync` is always true for the bridge**, which cannot see whether the session's loaders answer through a
+   `Future`. With synchronous loaders, as on the JVM, the future is completed when it is returned, so the glue checks
+   `isCompleted` and goes on without suspending. Behind CDI's proxy the flag is asked of the request's access control,
+   so only within a request.
+6. **A glue that prepares itself, as in 1.0, still works**: the call's own turn walks once more and loads nothing
+   (`policy-prepare`). What changes is a call that nobody prepared: it now gets its facts, where 1.0 failed with
+   `FactNotLoaded` (`policy-write`); with asynchronous loaders and no await it fails with the session's "use
+   prepareAsync" instead.
+7. **`Reach` and `CallKind` in the signatures of a described trait** are described as well, since a client proxy of a
+   request-scoped access control must forward the three new members, which are `def`s for that reason.
+
+| What | Result |
+|---|---|
+| `policyConformanceCheck` | 8 scenarios with the new `policy-prepare`, 214 lines, identical to the golden files on HotSpot, in a native image and on Node.js after `fastLinkJS` and `fullLinkJS`; `policy-write` now shows a call that nobody prepared getting its facts, the 1.0 failure kept with an access control that takes no turn |
+| Unit tests | `MapperSuite`: one test (the turns of `write`, `prepare`, `prepareNew`, a target declared new and a patch, with root, reach and kind; the reach the same instance as `reach`; the arguments checked first; an exception unwrapped; `preparesAsync`; `prepareAsync` completed, failed and for a view of another class); on the JVM and Scala.js rows |
+| `forbiddenApiCheck`, `apiCheck` against 1.0.0, the other programs, `pilotCheck` | PASS; `apiCheck` without a problem in any module, against 1.0.0 and against itself; `conformanceCheck` (11 scenarios, 339 lines), `mapperConformanceCheck` (60, 1,539), `cdiConformanceCheck` (7, 54) and the pilot unchanged (`evidence/checks-c2-3.9.0.txt`) |
+| Scala 3.10.1 | `testFull` and the five programs without the native image: PASS, the same scenarios and lines (`evidence/checks-c2-3.10.1.txt`) |
+| Bundle | the conformance program after `fullLinkJS`: 7,289,708 bytes, 907,017 with `gzip -9`, against 7,280,029 and 905,560 before (+9,679, +1,457): the descriptions of `CallKind` and the three members, and the kept reaches |
 
 Both runs used all cores.
