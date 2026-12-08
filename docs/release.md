@@ -14,7 +14,8 @@ Phases J1 to J7 (`docs/ARCHITECTURE.md` 21.2, the reports `docs/j1/report.md` to
 the mapper with `read`, `prepare`, `write`, views, schemas, `Patch` and change tracking, and its five modules for
 Validation, `java.time`, CDI, Validation under CDI and the Property Policy. J7 added no module: its pilot ported one
 feature of the application and compared the documents with `json-mapper` 1.2.0's (`pilot/`, not published). The public
-API is frozen since J6 (15, `apiCheck`).
+API is frozen since J6 (15, `apiCheck`). What comes after 1.0 is in its 21.4: the reference SPI the ORM asks
+for (XR-O4) is decided for 1.1 and is not part of 1.0.
 
 ## 2. What the build has
 
