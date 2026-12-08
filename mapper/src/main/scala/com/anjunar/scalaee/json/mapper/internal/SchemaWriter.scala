@@ -67,7 +67,7 @@ private[mapper] final class SchemaWriter(bindings: Bindings, use: SchemaFor, typ
       props += typeKey -> Json.Obj("const" -> Json.Str(b.typeName))
       required += Json.Str(typeKey)
     for p <- b.ordered do
-      if includes(b, p) && (p.isIdentity || p.always || node.selects(p.memberName)) then
+      if includes(b, p) && p.selectedBy(node) then
         val below = if p.always then ViewNode.All else node.below(p.memberName)
         val rq    = req.below(p.memberName)
         val s     = propertySchema(p, below, rq)
@@ -87,7 +87,8 @@ private[mapper] final class SchemaWriter(bindings: Bindings, use: SchemaFor, typ
     new Json.Obj(fields)
 
   private def propertySchema(p: BoundPropertyImpl, node: ViewNode, req: ViewNode): Json =
-    if p.inline then
+    if p.ownerPointer then ownerSchema(p)
+    else if p.inline then
       p.valueForm match
         case mf: Form.MapF if p.kind != MapK => schemaOf(mf.value, node, req)
         case f                               => schemaOf(f, node, req)
@@ -97,6 +98,42 @@ private[mapper] final class SchemaWriter(bindings: Bindings, use: SchemaFor, typ
         case SetK  => Json.Obj("type" -> Json.Str("array"), "items" -> schemaOf(p.valueForm, node, req), "uniqueItems" -> Json.True)
         case MapK  => mapSchema(p.keyForm.nn, p.valueForm, node, req)
         case _     => schemaOf(p.valueForm, node, req)
+
+  /** An owner pointer as written (8.5, XR-O6): the owner's identity and, at a polymorphic position, its type key; or
+    * `null`. Only output writes one.
+    */
+  private def ownerSchema(p: BoundPropertyImpl): Json =
+    p.checkPositions()
+    val at    = p.ownerForm.nn
+    val id    = p.ownerIdentity.nn
+    val props = Vector.newBuilder[(String, Json)]
+    val req   = Vector.newBuilder[Json]
+    if at.polymorphic then
+      val names = (if at.declaredClass.modifiers.isSealed then at.candidateBindings else at.candidateBindings.sortBy(_.typeName)).map(b => Json.Str(b.typeName))
+      props += typeKey -> Json.Obj("enum" -> Json.Arr(names))
+      req += Json.Str(typeKey)
+    props += id.name -> schemaOf(id.valueForm, ViewNode.Nothing, ViewNode.Nothing)
+    req += Json.Str(id.name)
+    val reference = Json.Obj("type" -> Json.Str("object"), "properties" -> new Json.Obj(props.result()), "required" -> Json.Arr(req.result()))
+    Json.Obj("anyOf" -> Json.Arr(Vector(reference, SchemaWriter.NullSchema)))
+
+  /** A reference (8.4, 13.1, XR-O4): `null` or the target's identity, `{"id": …}`; in an output schema at a position
+    * where the view continues through the reference, also the target as the view writes it, which a loaded reference
+    * gives. Input takes the identity only.
+    */
+  private def referenceSchema(r: Form.Ref, node: ViewNode, req: ViewNode): Json =
+    r.check()
+    val id = r.identity
+    val identity = Json.Obj(
+      "type"       -> Json.Str("object"),
+      "properties" -> Json.Obj(id.name -> schemaOf(r.identityLeaf, ViewNode.Nothing, ViewNode.Nothing)),
+      "required"   -> Json.Arr(Vector(Json.Str(id.name)))
+    )
+    val member = r.adapter.targetMember
+    val alternatives =
+      if use == SchemaFor.Output && r.expands(node) then Vector(schemaOf(r.target, node.below(member), req.below(member)), identity, SchemaWriter.NullSchema)
+      else Vector(identity, SchemaWriter.NullSchema)
+    Json.Obj("anyOf" -> Json.Arr(alternatives))
 
   private def mapSchema(key: Form.Leaf, value: Form, node: ViewNode, req: ViewNode): Json =
     val names = key match
@@ -123,10 +160,13 @@ private[mapper] final class SchemaWriter(bindings: Bindings, use: SchemaFor, typ
     case Form.AnyJson                    => Json.Obj.empty
     case c: Form.Codec                   => c.codec.schema
     case e: Form.Enum                    => leaf("string", "enum" -> Json.Arr(e.caseNames.map(Json.Str(_))))
+    // A reference admits null itself (the empty reference): an Option of one adds nothing.
+    case o: Form.Opt if o.inner.isInstanceOf[Form.Ref] => schemaOf(o.inner, node, req)
     case o: Form.Opt                     => Json.Obj("anyOf" -> Json.Arr(Vector(schemaOf(o.inner, node, req), leaf("null"))))
     case c: Form.Coll =>
       val items = Vector("type" -> Json.Str("array"), "items" -> schemaOf(c.element, node, req))
       new Json.Obj(if c.kind == Form.CollKind.Set then items :+ ("uniqueItems" -> Json.True) else items)
+    case r: Form.Ref  => referenceSchema(r, node, req)
     case m: Form.MapF => mapSchema(m.key, m.value, node, req)
     case o: Form.Obj =>
       if !o.polymorphic then
@@ -163,7 +203,7 @@ private[mapper] final class SchemaWriter(bindings: Bindings, use: SchemaFor, typ
       Json.Obj("$ref" -> Json.Str("#/$defs/" + name))
 
 private[mapper] object SchemaWriter:
-  private val NullSchema: Json = Json.Obj("type" -> Json.Str("null"))
+  val NullSchema: Json = Json.Obj("type" -> Json.Str("null"))
 
   /** `schema` with the keywords of `facts` (13.1); `forced` is the JSON type to assume when not empty (a map's keys). */
   def constrained(schema: Json, facts: ConstraintFacts | Null, forced: String): Json =

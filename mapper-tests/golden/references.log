@@ -1,0 +1,153 @@
+Ticket as "Ticket", constructor(creator?)
+  id: UUID (identity) [out,in]
+  creator: Ref[Member] [out,in-on-create,ctor]
+  title: String [out,in]
+  assignee: Ref[Member] [out,in]
+  labels: list of Ref[Label] [out,in]
+  watchers: set of Ref[Member] [out,in]
+  reviewer: Option[Ref[Member]] [out,in]
+  party: Ref[Party] [out,in]
+  deputies: map of String to Ref[Member] [out,in]
+Member as "Member", constructor()
+  id: UUID (identity) [out,in]
+  name: String [out,in]
+  email: String [out,in]
+  manager: Ref[Member] [out,in]
+write, View.all: every reference as its identity or null, loaded or not, never its target (8.4)
+  {"id":"00000000-0000-0000-0000-000000001779","creator":{"id":"00000000-0000-0000-0000-000000001771"},"title":"Leaking roof","assignee":{"id":"00000000-0000-0000-0000-000000001771"},"labels":[{"id":"00000000-0000-0000-0000-000000001774"},{"id":"00000000-0000-0000-0000-000000001775"}],"watchers":[{"id":"00000000-0000-0000-0000-000000001772"}],"reviewer":{"id":"00000000-0000-0000-0000-000000001772"},"party":{"id":"00000000-0000-0000-0000-000000001777"},"deputies":{"night":{"id":"00000000-0000-0000-0000-000000001773"}}}
+write, a view that continues through the references: the loaded ones expand, the others stay identities
+  {"id":"00000000-0000-0000-0000-000000001779","title":"Leaking roof","assignee":{"id":"00000000-0000-0000-0000-000000001771"},"labels":[{"id":"00000000-0000-0000-0000-000000001774","text":"tea"},{"id":"00000000-0000-0000-0000-000000001775"}],"reviewer":{"id":"00000000-0000-0000-0000-000000001772","name":"Bob"},"party":{"@type":"Crew","id":"00000000-0000-0000-0000-000000001777","title":"Night shift"}}
+write, a path that ends at a reference: its identity (everything below it is another aggregate)
+  {"id":"00000000-0000-0000-0000-000000001779","title":"Leaking roof","reviewer":{"id":"00000000-0000-0000-0000-000000001772"}}
+write, a loaded reviewer through the view, its own reference to its manager below: an identity
+  {"id":"00000000-0000-0000-0000-000000001779","reviewer":{"id":"00000000-0000-0000-0000-000000001772","name":"Bob","manager":{"id":"00000000-0000-0000-0000-000000001771"}}}
+write, the reference's own id: the identity
+  {"id":"00000000-0000-0000-0000-000000001779","assignee":{"id":"00000000-0000-0000-0000-000000001771"}}
+ok   writing loaded nothing
+merge: the document View.all wrote, sent back, asks the resolver nothing and plans nothing
+prepared: ok, 0 changes, 0 notes, 0 created, 0 rounds, 0 identities
+merge, another assignee: {'assignee': {'id': BOB}}
+  round 1: Member 1772 at /assignee
+prepared: ok, 1 changes, 0 notes, 0 created, 1 rounds, 1 identities
+  change  /assignee scalar: ref <1771> -> ref <Member 1772>
+  after: {"id":"00000000-0000-0000-0000-000000001779","creator":{"id":"00000000-0000-0000-0000-000000001771"},"title":"Leaking roof","assignee":{"id":"00000000-0000-0000-0000-000000001772"},"labels":[{"id":"00000000-0000-0000-0000-000000001774"},{"id":"00000000-0000-0000-0000-000000001775"}],"watchers":[{"id":"00000000-0000-0000-0000-000000001772"}],"reviewer":{"id":"00000000-0000-0000-0000-000000001772"},"party":{"id":"00000000-0000-0000-0000-000000001777"},"deputies":{"night":{"id":"00000000-0000-0000-0000-000000001773"}}}
+merge, no assignee: {'assignee': null}
+prepared: ok, 1 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  change  /assignee scalar: ref <1771> -> ref empty
+  after: {"id":"00000000-0000-0000-0000-000000001779","creator":{"id":"00000000-0000-0000-0000-000000001771"},"title":"Leaking roof","assignee":null,"labels":[{"id":"00000000-0000-0000-0000-000000001774"},{"id":"00000000-0000-0000-0000-000000001775"}],"watchers":[{"id":"00000000-0000-0000-0000-000000001772"}],"reviewer":{"id":"00000000-0000-0000-0000-000000001772"},"party":{"id":"00000000-0000-0000-0000-000000001777"},"deputies":{"night":{"id":"00000000-0000-0000-0000-000000001773"}}}
+merge, an assignee the resolver does not know: {'assignee': {'id': '00000000-0000-0000-0000-000000000001'}}
+  round 1: Member 0001 at /assignee
+prepared: rejected, 0 changes, 0 notes, 0 created, 1 rounds, 1 identities
+  problem /assignee reference-not-found: no Member with this identity: a reference names an existing object, and a document does not create one (8.4)
+merge, an assignee the resolver refuses: {'assignee': {'id': EVE}}
+  round 1: Member 1773 at /assignee
+prepared: rejected, 0 changes, 0 notes, 0 created, 1 rounds, 1 identities
+  problem /assignee reference-refused: the reference was refused
+merge, fields beside the identity: {'assignee': {'id': BOB, 'name': 'Robert'}}
+  round 1: Member 1772 at /assignee
+prepared: ok, 1 changes, 1 notes, 0 created, 1 rounds, 1 identities
+  note    /assignee/name not-accepted: name belongs to the target, which a document does not change through a reference (8.4)
+  change  /assignee scalar: ref <1771> -> ref <Member 1772>
+  after: {"id":"00000000-0000-0000-0000-000000001779","creator":{"id":"00000000-0000-0000-0000-000000001771"},"title":"Leaking roof","assignee":{"id":"00000000-0000-0000-0000-000000001772"},"labels":[{"id":"00000000-0000-0000-0000-000000001774"},{"id":"00000000-0000-0000-0000-000000001775"}],"watchers":[{"id":"00000000-0000-0000-0000-000000001772"}],"reviewer":{"id":"00000000-0000-0000-0000-000000001772"},"party":{"id":"00000000-0000-0000-0000-000000001777"},"deputies":{"night":{"id":"00000000-0000-0000-0000-000000001773"}}}
+merge, fields beside the identity: {'assignee': {'id': BOB, 'name': 'Robert'}}
+  round 1: Member 1772 at /assignee
+prepared: rejected, 0 changes, 0 notes, 0 created, 1 rounds, 1 identities
+  problem /assignee/name not-accepted: name belongs to the target, which a document does not change through a reference (8.4)
+merge, a reference without an identity: {'assignee': {'name': 'Robert'}}
+prepared: rejected, 0 changes, 1 notes, 0 created, 0 rounds, 0 identities
+  problem /assignee reference-not-found: a reference names an existing Member by its identity; without one it would be new, and a document does not create the target of a reference (8.4)
+  note    /assignee/name not-accepted: name belongs to the target, which a document does not change through a reference (8.4)
+merge, not an object: {'assignee': 42}
+prepared: rejected, 0 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  problem /assignee type-mismatch: expected null or an object with the identity of Member (a reference), found a number
+merge, the labels reordered, nothing asked: {'labels': [{'id': JAM}, {'id': TEA}]}
+prepared: ok, 1 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  change  /labels list: [ref <Label 1774>, ref <1775>] -> [ref <1775>, ref <Label 1774>]
+  after: {"id":"00000000-0000-0000-0000-000000001779","creator":{"id":"00000000-0000-0000-0000-000000001771"},"title":"Leaking roof","assignee":{"id":"00000000-0000-0000-0000-000000001771"},"labels":[{"id":"00000000-0000-0000-0000-000000001775"},{"id":"00000000-0000-0000-0000-000000001774"}],"watchers":[{"id":"00000000-0000-0000-0000-000000001772"}],"reviewer":{"id":"00000000-0000-0000-0000-000000001772"},"party":{"id":"00000000-0000-0000-0000-000000001777"},"deputies":{"night":{"id":"00000000-0000-0000-0000-000000001773"}}}
+merge, a label added, one asked: {'labels': [{'id': TEA}, {'id': JAM}, {'id': INK}]}
+  round 1: Label 1776 at /labels/2
+prepared: ok, 1 changes, 0 notes, 0 created, 1 rounds, 1 identities
+  change  /labels list: [ref <Label 1774>, ref <1775>] -> [ref <Label 1774>, ref <1775>, ref <Label 1776>]
+  after: {"id":"00000000-0000-0000-0000-000000001779","creator":{"id":"00000000-0000-0000-0000-000000001771"},"title":"Leaking roof","assignee":{"id":"00000000-0000-0000-0000-000000001771"},"labels":[{"id":"00000000-0000-0000-0000-000000001774"},{"id":"00000000-0000-0000-0000-000000001775"},{"id":"00000000-0000-0000-0000-000000001776"}],"watchers":[{"id":"00000000-0000-0000-0000-000000001772"}],"reviewer":{"id":"00000000-0000-0000-0000-000000001772"},"party":{"id":"00000000-0000-0000-0000-000000001777"},"deputies":{"night":{"id":"00000000-0000-0000-0000-000000001773"}}}
+merge, the watchers, the same set: {'watchers': [{'id': BOB}]}
+prepared: ok, 0 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  after: {"id":"00000000-0000-0000-0000-000000001779","creator":{"id":"00000000-0000-0000-0000-000000001771"},"title":"Leaking roof","assignee":{"id":"00000000-0000-0000-0000-000000001771"},"labels":[{"id":"00000000-0000-0000-0000-000000001774"},{"id":"00000000-0000-0000-0000-000000001775"}],"watchers":[{"id":"00000000-0000-0000-0000-000000001772"}],"reviewer":{"id":"00000000-0000-0000-0000-000000001772"},"party":{"id":"00000000-0000-0000-0000-000000001777"},"deputies":{"night":{"id":"00000000-0000-0000-0000-000000001773"}}}
+merge, the watchers, one more: {'watchers': [{'id': ADA}, {'id': BOB}]}
+  round 1: Member 1771 at /watchers/0
+prepared: ok, 1 changes, 0 notes, 0 created, 1 rounds, 1 identities
+  change  /watchers set: [ref <1772>] -> [ref <1772>, ref <Member 1771>]
+  after: {"id":"00000000-0000-0000-0000-000000001779","creator":{"id":"00000000-0000-0000-0000-000000001771"},"title":"Leaking roof","assignee":{"id":"00000000-0000-0000-0000-000000001771"},"labels":[{"id":"00000000-0000-0000-0000-000000001774"},{"id":"00000000-0000-0000-0000-000000001775"}],"watchers":[{"id":"00000000-0000-0000-0000-000000001772"},{"id":"00000000-0000-0000-0000-000000001771"}],"reviewer":{"id":"00000000-0000-0000-0000-000000001772"},"party":{"id":"00000000-0000-0000-0000-000000001777"},"deputies":{"night":{"id":"00000000-0000-0000-0000-000000001773"}}}
+merge, the deputies, the same: {'deputies': {'night': {'id': EVE}}}
+prepared: ok, 0 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  after: {"id":"00000000-0000-0000-0000-000000001779","creator":{"id":"00000000-0000-0000-0000-000000001771"},"title":"Leaking roof","assignee":{"id":"00000000-0000-0000-0000-000000001771"},"labels":[{"id":"00000000-0000-0000-0000-000000001774"},{"id":"00000000-0000-0000-0000-000000001775"}],"watchers":[{"id":"00000000-0000-0000-0000-000000001772"}],"reviewer":{"id":"00000000-0000-0000-0000-000000001772"},"party":{"id":"00000000-0000-0000-0000-000000001777"},"deputies":{"night":{"id":"00000000-0000-0000-0000-000000001773"}}}
+merge, the deputies, another one by night, one by day: {'deputies': {'night': {'id': BOB}, 'day': {'id': ADA}}}
+  round 1: Member 1772 at /deputies/night, Member 1771 at /deputies/day
+prepared: ok, 1 changes, 0 notes, 0 created, 1 rounds, 2 identities
+  change  /deputies map: {"night": ref <1773>} -> {"night": ref <Member 1772>, "day": ref <Member 1771>}
+  after: {"id":"00000000-0000-0000-0000-000000001779","creator":{"id":"00000000-0000-0000-0000-000000001771"},"title":"Leaking roof","assignee":{"id":"00000000-0000-0000-0000-000000001771"},"labels":[{"id":"00000000-0000-0000-0000-000000001774"},{"id":"00000000-0000-0000-0000-000000001775"}],"watchers":[{"id":"00000000-0000-0000-0000-000000001772"}],"reviewer":{"id":"00000000-0000-0000-0000-000000001772"},"party":{"id":"00000000-0000-0000-0000-000000001777"},"deputies":{"night":{"id":"00000000-0000-0000-0000-000000001772"},"day":{"id":"00000000-0000-0000-0000-000000001771"}}}
+merge, no reviewer: {'reviewer': null}
+prepared: ok, 1 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  change  /reviewer scalar: Some(ref <Member 1772>) -> None
+  after: {"id":"00000000-0000-0000-0000-000000001779","creator":{"id":"00000000-0000-0000-0000-000000001771"},"title":"Leaking roof","assignee":{"id":"00000000-0000-0000-0000-000000001771"},"labels":[{"id":"00000000-0000-0000-0000-000000001774"},{"id":"00000000-0000-0000-0000-000000001775"}],"watchers":[{"id":"00000000-0000-0000-0000-000000001772"}],"reviewer":null,"party":{"id":"00000000-0000-0000-0000-000000001777"},"deputies":{"night":{"id":"00000000-0000-0000-0000-000000001773"}}}
+merge, another reviewer: {'reviewer': {'id': EVE}}
+  round 1: Member 1773 at /reviewer
+prepared: ok, 1 changes, 0 notes, 0 created, 1 rounds, 1 identities
+  change  /reviewer scalar: Some(ref <Member 1772>) -> Some(ref <Member 1773>)
+  after: {"id":"00000000-0000-0000-0000-000000001779","creator":{"id":"00000000-0000-0000-0000-000000001771"},"title":"Leaking roof","assignee":{"id":"00000000-0000-0000-0000-000000001771"},"labels":[{"id":"00000000-0000-0000-0000-000000001774"},{"id":"00000000-0000-0000-0000-000000001775"}],"watchers":[{"id":"00000000-0000-0000-0000-000000001772"}],"reviewer":{"id":"00000000-0000-0000-0000-000000001773"},"party":{"id":"00000000-0000-0000-0000-000000001777"},"deputies":{"night":{"id":"00000000-0000-0000-0000-000000001773"}}}
+merge, a party with its type key: {'party': {'@type': 'Solo', 'id': SOLO}}
+  round 1: Solo 1778 at /party
+prepared: ok, 1 changes, 0 notes, 0 created, 1 rounds, 1 identities
+  change  /party scalar: ref <Crew 1777> -> ref <Solo 1778>
+  after: {"id":"00000000-0000-0000-0000-000000001779","creator":{"id":"00000000-0000-0000-0000-000000001771"},"title":"Leaking roof","assignee":{"id":"00000000-0000-0000-0000-000000001771"},"labels":[{"id":"00000000-0000-0000-0000-000000001774"},{"id":"00000000-0000-0000-0000-000000001775"}],"watchers":[{"id":"00000000-0000-0000-0000-000000001772"}],"reviewer":{"id":"00000000-0000-0000-0000-000000001772"},"party":{"id":"00000000-0000-0000-0000-000000001778"},"deputies":{"night":{"id":"00000000-0000-0000-0000-000000001773"}}}
+merge, a party with the wrong type key, the loaded target's identity: {'party': {'@type': 'Solo', 'id': CREW}}
+prepared: rejected, 0 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  problem /party/@type type-change: the reference names a Solo, and 00000000-0000-0000-0000-000000001777 is a Crew (6.7)
+merge, a party with the wrong type key, another identity: {'party': {'@type': 'Crew', 'id': SOLO}}
+  round 1: Crew 1778 at /party
+prepared: rejected, 0 changes, 0 notes, 0 created, 1 rounds, 1 identities
+  problem /party/@type type-change: the reference names a Crew, and 00000000-0000-0000-0000-000000001778 is a Solo (6.7)
+merge, a party with an unknown type key: {'party': {'@type': 'Mob', 'id': CREW}}
+prepared: rejected, 0 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  problem /party/@type unknown-subtype: Mob is no subtype of Party (6.7)
+merge, the read-only creator, unchanged: {'creator': {'id': ADA}}
+prepared: ok, 0 changes, 0 notes, 0 created, 0 rounds, 0 identities
+  after: {"id":"00000000-0000-0000-0000-000000001779","creator":{"id":"00000000-0000-0000-0000-000000001771"},"title":"Leaking roof","assignee":{"id":"00000000-0000-0000-0000-000000001771"},"labels":[{"id":"00000000-0000-0000-0000-000000001774"},{"id":"00000000-0000-0000-0000-000000001775"}],"watchers":[{"id":"00000000-0000-0000-0000-000000001772"}],"reviewer":{"id":"00000000-0000-0000-0000-000000001772"},"party":{"id":"00000000-0000-0000-0000-000000001777"},"deputies":{"night":{"id":"00000000-0000-0000-0000-000000001773"}}}
+merge, the read-only creator, another: {'creator': {'id': BOB}}
+prepared: ok, 0 changes, 1 notes, 0 created, 0 rounds, 0 identities
+  note    /creator read-only: creator is read-only
+  after: {"id":"00000000-0000-0000-0000-000000001779","creator":{"id":"00000000-0000-0000-0000-000000001771"},"title":"Leaking roof","assignee":{"id":"00000000-0000-0000-0000-000000001771"},"labels":[{"id":"00000000-0000-0000-0000-000000001774"},{"id":"00000000-0000-0000-0000-000000001775"}],"watchers":[{"id":"00000000-0000-0000-0000-000000001772"}],"reviewer":{"id":"00000000-0000-0000-0000-000000001772"},"party":{"id":"00000000-0000-0000-0000-000000001777"},"deputies":{"night":{"id":"00000000-0000-0000-0000-000000001773"}}}
+merge, the expanded document sent back: {'title': 'Leaking roof', 'reviewer': {'id': BOB, 'name': 'Bob'}}
+prepared: ok, 0 changes, 1 notes, 0 created, 0 rounds, 0 identities
+  note    /reviewer/name not-accepted: name belongs to the target, which a document does not change through a reference (8.4)
+  after: {"id":"00000000-0000-0000-0000-000000001779","creator":{"id":"00000000-0000-0000-0000-000000001771"},"title":"Leaking roof","assignee":{"id":"00000000-0000-0000-0000-000000001771"},"labels":[{"id":"00000000-0000-0000-0000-000000001774"},{"id":"00000000-0000-0000-0000-000000001775"}],"watchers":[{"id":"00000000-0000-0000-0000-000000001772"}],"reviewer":{"id":"00000000-0000-0000-0000-000000001772"},"party":{"id":"00000000-0000-0000-0000-000000001777"},"deputies":{"night":{"id":"00000000-0000-0000-0000-000000001773"}}}
+merge, the default resolver, EntityResolver.contained: {'assignee': {'id': BOB}}
+prepared: rejected, 0 changes, 0 notes, 0 created, 1 rounds, 1 identities
+  problem /assignee reference-not-found: no Member with this identity: a reference names an existing object, and a document does not create one (8.4)
+merge, a resolver that accepts the identity without loading the target: {'assignee': {'id': BOB}}
+prepared: ok, 1 changes, 0 notes, 0 created, 1 rounds, 1 identities
+  change  /assignee scalar: ref <1771> -> ref <1772>
+  after: {"id":"00000000-0000-0000-0000-000000001779","creator":{"id":"00000000-0000-0000-0000-000000001771"},"title":"Leaking roof","assignee":{"id":"00000000-0000-0000-0000-000000001772"},"labels":[{"id":"00000000-0000-0000-0000-000000001774"},{"id":"00000000-0000-0000-0000-000000001775"}],"watchers":[{"id":"00000000-0000-0000-0000-000000001772"}],"reviewer":{"id":"00000000-0000-0000-0000-000000001772"},"party":{"id":"00000000-0000-0000-0000-000000001777"},"deputies":{"night":{"id":"00000000-0000-0000-0000-000000001773"}}}
+merge, a resolver that answers another object: {'assignee': {'id': BOB}}
+  IllegalStateException: the resolver answered a com.anjunar.scalaee.json.mapper.conformance.model.Member with the identity 00000000-0000-0000-0000-000000001773 for ReferenceRequest(Member 00000000-0000-0000-0000-000000001772 at /assignee) (9.4, rule 6)
+read: a new ticket, its references in one round, the constructor's creator among them
+  round 1: Member 1772 at /creator, Member 1771 at /assignee, Label 1774 at /labels/0
+prepared: ok, 0 changes, 0 notes, 1 created, 1 rounds, 3 identities
+  created: {"id":"00000000-0000-0000-0000-00000000177a","creator":{"id":"00000000-0000-0000-0000-000000001772","name":"Bob"},"title":"New","assignee":{"id":"00000000-0000-0000-0000-000000001771","name":"Ada"},"labels":[{"id":"00000000-0000-0000-0000-000000001774","text":"tea"}]}
+the stale check compares references by identity (9.7)
+  the assignee loaded since phase 1: applied
+  another assignee since phase 1, the title planned: applied
+  the assignee planned, loaded since phase 1: applied
+  after: {"id":"00000000-0000-0000-0000-000000001779","title":"Wet roof","assignee":{"id":"00000000-0000-0000-0000-000000001773"}}
+  the assignee planned, another since phase 1: StaleChangeException: /assignee changed since phase 1
+schemas (13.1): output with View.all, output with the expanding view, update
+  {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"id":{"type":"string","format":"uuid"},"creator":{"anyOf":[{"type":"object","properties":{"id":{"type":"string","format":"uuid"}},"required":["id"]},{"type":"null"}]},"title":{"type":"string"},"assignee":{"anyOf":[{"type":"object","properties":{"id":{"type":"string","format":"uuid"}},"required":["id"]},{"type":"null"}]},"labels":{"type":"array","items":{"anyOf":[{"type":"object","properties":{"id":{"type":"string","format":"uuid"}},"required":["id"]},{"type":"null"}]}},"watchers":{"type":"array","items":{"anyOf":[{"type":"object","properties":{"id":{"type":"string","format":"uuid"}},"required":["id"]},{"type":"null"}]},"uniqueItems":true},"reviewer":{"anyOf":[{"type":"object","properties":{"id":{"type":"string","format":"uuid"}},"required":["id"]},{"type":"null"}]},"party":{"anyOf":[{"type":"object","properties":{"id":{"type":"string","format":"uuid"}},"required":["id"]},{"type":"null"}]},"deputies":{"type":"object","additionalProperties":{"anyOf":[{"type":"object","properties":{"id":{"type":"string","format":"uuid"}},"required":["id"]},{"type":"null"}]}}},"required":["id"]}
+  {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"id":{"type":"string","format":"uuid"},"title":{"type":"string"},"assignee":{"anyOf":[{"$ref":"#/$defs/Member"},{"type":"object","properties":{"id":{"type":"string","format":"uuid"}},"required":["id"]},{"type":"null"}]},"labels":{"type":"array","items":{"anyOf":[{"$ref":"#/$defs/Label"},{"type":"object","properties":{"id":{"type":"string","format":"uuid"}},"required":["id"]},{"type":"null"}]}},"reviewer":{"anyOf":[{"$ref":"#/$defs/Member_2"},{"type":"object","properties":{"id":{"type":"string","format":"uuid"}},"required":["id"]},{"type":"null"}]},"party":{"anyOf":[{"anyOf":[{"allOf":[{"$ref":"#/$defs/Crew"},{"properties":{"@type":{"const":"Crew"}},"required":["@type"]}]},{"allOf":[{"$ref":"#/$defs/Solo"},{"properties":{"@type":{"const":"Solo"}},"required":["@type"]}]}]},{"type":"object","properties":{"id":{"type":"string","format":"uuid"}},"required":["id"]},{"type":"null"}]}},"required":["id"],"$defs":{"Member":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"name":{"type":"string"}},"required":["id"]},"Label":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"text":{"type":"string"}},"required":["id"]},"Member_2":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"name":{"type":"string"}},"required":["id"]},"Crew":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"title":{"type":"string"}},"required":["id"]},"Solo":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"title":{"type":"string"}},"required":["id"]}}}
+  {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"id":{"type":"string","format":"uuid"},"title":{"type":"string"},"assignee":{"anyOf":[{"type":"object","properties":{"id":{"type":"string","format":"uuid"}},"required":["id"]},{"type":"null"}]},"labels":{"type":"array","items":{"anyOf":[{"type":"object","properties":{"id":{"type":"string","format":"uuid"}},"required":["id"]},{"type":"null"}]}},"watchers":{"type":"array","items":{"anyOf":[{"type":"object","properties":{"id":{"type":"string","format":"uuid"}},"required":["id"]},{"type":"null"}]},"uniqueItems":true},"reviewer":{"anyOf":[{"type":"object","properties":{"id":{"type":"string","format":"uuid"}},"required":["id"]},{"type":"null"}]},"party":{"anyOf":[{"type":"object","properties":{"id":{"type":"string","format":"uuid"}},"required":["id"]},{"type":"null"}]},"deputies":{"type":"object","additionalProperties":{"anyOf":[{"type":"object","properties":{"id":{"type":"string","format":"uuid"}},"required":["id"]},{"type":"null"}]}}}}
+reach of the expanding view: Reach(Ticket: title, assignee.get.name, assignee.get.id, labels.get.text, labels.get.id, reviewer.get.name, reviewer.get.id, party.get.title, party.get.id, id)
+reach of View.all: Reach(Ticket: everything)
+patch: Patch({"assignee":{"id":"00000000-0000-0000-0000-000000001772"},"labels":[{"id":"00000000-0000-0000-0000-000000001774"}]})
+patch, strict, a field beside the identity, a reference without one: JsonMappingException: [{"path":["assignee","name"],"code":"not-accepted","message":"name belongs to the target, which a document does not change through a reference (8.4)","parameters":{}},{"path":["reviewer"],"code":"reference-not-found","message":"a reference names an existing Member by its identity; without one it would be new (8.4)","parameters":{}}]
+tracking's baseline: {"id":"00000000-0000-0000-0000-000000001779","creator":{"id":"00000000-0000-0000-0000-000000001771"},"title":"Leaking roof","assignee":{"id":"00000000-0000-0000-0000-000000001771"},"labels":[{"id":"00000000-0000-0000-0000-000000001774"},{"id":"00000000-0000-0000-0000-000000001775"}],"watchers":[{"id":"00000000-0000-0000-0000-000000001772"}],"reviewer":{"id":"00000000-0000-0000-0000-000000001772"},"party":{"id":"00000000-0000-0000-0000-000000001777"},"deputies":{"night":{"id":"00000000-0000-0000-0000-000000001773"}}}
+  the assignee loaded, the same identity: changed false
+  another assignee, a label less: {"id":"00000000-0000-0000-0000-000000001779","assignee":{"id":"00000000-0000-0000-0000-000000001772"},"labels":[{"id":"00000000-0000-0000-0000-000000001774"}]}
+a codec for the applied type wins (6.5): {"id":"00000000-0000-0000-0000-000000001779","creator":"00000000-0000-0000-0000-000000001771","assignee":"00000000-0000-0000-0000-000000001772"}

@@ -55,7 +55,9 @@ private[mapper] final class PatchCheck(typeKey: String, rules: InputRules, acces
             case None => if rules.unknownProperty && !candidates.exists(_.inlineInput != null) then problem("unknown-property", s"$k is not a property of ${form.declaredClass.name}")
             case Some(p) =>
               val bp = p.nn
-              if !(bp.isIdentity || bp.always || nodeC.selects(bp.memberName)) then
+              // An owner pointer is never read (XR-O6); whether the document only repeats it needs the target: prepare decides.
+              if bp.ownerPointer then ()
+              else if !(bp.isIdentity || bp.always || nodeC.selects(bp.memberName)) then
                 if rules.notAccepted then problem("not-accepted", s"${bp.name} is not selected by the view")
               else if !bp.input then
                 if rules.notAccepted then problem("not-accepted", s"${bp.name} is not bound for input")
@@ -86,6 +88,7 @@ private[mapper] final class PatchCheck(typeKey: String, rules: InputRules, acces
 
   private def value(j: Json, form: Form, node: ViewNode): Unit = form match
     case o: Form.Opt => if j != Json.Null then value(j, o.inner, node)
+    case r: Form.Ref => reference(j, r)
     case _ if j == Json.Null && (form ne Form.AnyJson) => problem("null-not-allowed", "null for a property that is not optional")
     case l: Form.Leaf =>
       l.decode(j) match
@@ -103,3 +106,28 @@ private[mapper] final class PatchCheck(typeKey: String, rules: InputRules, acces
       j match
         case o: Json.Obj => entries(o, m.key, m.value, node)
         case other       => problem("type-mismatch", s"expected an object, found ${Form.found(other)}")
+
+  /** A reference (8.4, XR-O4): `null`, or an object with the target's identity, a known type key and no other key. */
+  private def reference(j: Json, r: Form.Ref): Unit = j match
+    case Json.Null => ()
+    case o: Json.Obj =>
+      r.check()
+      val id = r.identity
+      o.get(typeKey) match
+        case Some(Json.Str(n)) =>
+          if r.target.bindingNamed(n).isEmpty && rules.unknownType != UnknownType.Declared then
+            at(typeKey)(problem("unknown-subtype", s"${r.target.unknownSubtype(n)} (6.7)"))
+        case Some(other) => at(typeKey)(problem("type-mismatch", s"expected a string, found ${Form.found(other)}"))
+        case None        => ()
+      for (k, _) <- o.fields if k != typeKey && k != accessKey && k != id.name do
+        if rules.notAccepted then at(k)(problem("not-accepted", s"$k belongs to the target, which a document does not change through a reference (8.4)"))
+      o.get(id.name) match
+        case None | Some(Json.Null) | Some(Json.Str("")) =>
+          problem("reference-not-found", s"a reference names an existing ${r.target.declaredClass.name} by its identity; without one it would be new (8.4)")
+        case Some(v) =>
+          at(id.name) {
+            r.identityLeaf.decode(v) match
+              case Left((code, cause)) => problem(code, cause)
+              case Right(_)            => ()
+          }
+    case other => problem("type-mismatch", s"expected null or an object with the identity of ${r.target.declaredClass.name} (a reference), found ${Form.found(other)}")

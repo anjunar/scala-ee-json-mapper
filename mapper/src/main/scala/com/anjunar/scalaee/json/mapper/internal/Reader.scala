@@ -6,7 +6,7 @@ import scala.collection.mutable.ArrayBuffer
 import com.anjunar.scalaee.json.{Json, Numbers}
 import com.anjunar.scalaee.json.mapper.{Inclusion, InputRules, Note, PlannedChange, PreparedChange, Problem, Problems, UnknownType, ValidationScope}
 import com.anjunar.scalaee.json.mapper.spi.{AccessControl, EntityResolver, Found, ObjectAccess, ObjectState, ObjectValidator, ReferenceRequest, Resolution, Unwrapper}
-import com.anjunar.scalaee.reflection.{Arguments, ClassKind, ObjectDescriptor}
+import com.anjunar.scalaee.reflection.{Arguments, ClassDescriptor, ClassKind, ObjectDescriptor}
 
 /** What one call of phase 1 is configured with. */
 private[mapper] final class ReadConfig(
@@ -34,7 +34,10 @@ private[mapper] final class DSome(val inner: D) extends D
 /** Elements and how to build their collection; `dedups` if the build drops elements equal to an earlier one (a set). */
 private[mapper] final class DSeq(val elements: Array[D], val build: Vector[Any] => Any, val dedups: Boolean) extends D
 private[mapper] final class DMap(val keys: Array[Any], val values: Array[D], val build: Vector[(Any, Any)] => Any) extends D
-private[mapper] final class DPending(val request: ReferenceRequest, val form: Form.Obj, val places: Places, val node: ViewNode) extends D:
+/** An identity put to the resolver. For a reference (8.4, XR-O4) `places` is `null`: a reference is no place of its
+  * target, which the document never merges into.
+  */
+private[mapper] final class DPending(val request: ReferenceRequest, val form: Form.Obj, val places: Places | Null, val node: ViewNode) extends D:
   var answer: D = DFailed
 
 /** An object the document adds, or the rebuild of the immutable value `base` (6.6). Constructed after the rounds. */
@@ -361,7 +364,8 @@ private[mapper] final class Reader(config: ReadConfig):
 
   /** Why a property of an existing object may not be written, or 0 (9.2). */
   private def refusal(o: AnyRef, p: BoundPropertyImpl, node: ViewNode, acc: ObjectAccess): Int =
-    if !(p.isIdentity || p.always || node.selects(p.memberName)) then NotSelected
+    if p.ownerPointer then ReadOnly // never read from a document (XR-O6)
+    else if !(p.isIdentity || p.always || node.selects(p.memberName)) then NotSelected
     else if !p.input then NotInput
     else if !p.writable then ReadOnly
     else if p.isBound(o) then Bound
@@ -381,7 +385,7 @@ private[mapper] final class Reader(config: ReadConfig):
     reason match
       case NotSelected => ignored(rules.notAccepted, "not-accepted", s"${p.name} is not selected by the view")
       case NotInput    => ignored(rules.notAccepted, "not-accepted", s"${p.name} is not bound for input")
-      case ReadOnly    => ignored(rules.readOnly, "read-only", s"${p.name} is read-only")
+      case ReadOnly    => ignored(rules.readOnly, "read-only", readOnly(p))
       case Bound       => ignored(rules.bound, "bound", s"${p.name} is bound")
       case _           => ignored(rules.denied, "denied", s"${p.name} may not be written")
 
@@ -403,9 +407,14 @@ private[mapper] final class Reader(config: ReadConfig):
       reason match
         case NotSelected => ignored(rules.notAccepted, "not-accepted", s"${p.name} is not selected by the view")
         case NotInput    => ignored(rules.notAccepted, "not-accepted", s"${p.name} is not bound for input")
-        case ReadOnly    => ignored(rules.readOnly, "read-only", s"${p.name} is read-only")
+        case ReadOnly    => ignored(rules.readOnly, "read-only", readOnly(p))
         case Bound       => ignored(rules.bound, "bound", s"${p.name} is bound")
         case _           => ignored(rules.denied, "denied", s"${p.name} may not be written")
+
+  /** What the read-only case of 9.2 says of `p`. */
+  private def readOnly(p: BoundPropertyImpl): String =
+    if p.ownerPointer then s"${p.name} points at the owner, which sets it; a document does not (8.5, XR-O6)"
+    else s"${p.name} is read-only"
 
   /** `body` without what it reports: its value, or `null` if it found a problem. */
   private def quietly(body: => D): D | Null =
@@ -453,6 +462,7 @@ private[mapper] final class Reader(config: ReadConfig):
             case v: DValue => new DValue(Some(v.v))
             case DFailed   => DFailed
             case d         => new DSome(d)
+      case r: Form.Ref => decodeRef(jv, r, current, p, owner)
       case _ if jv == Json.Null && (form ne Form.AnyJson) => problem("null-not-allowed", "null for a property that is not optional")
       case l: Form.Leaf =>
         l.decode(jv) match
@@ -506,6 +516,29 @@ private[mapper] final class Reader(config: ReadConfig):
     val n   = es.size
     val out = new Array[D](n)
     element match
+      case r: Form.Ref =>
+        // A reference the target holds with the same identity is kept: it asks for nothing (9.2, refinement 1).
+        val byId: java.util.HashMap[Any, Any] | Null =
+          if current.isEmpty then null
+          else
+            val m = new java.util.HashMap[Any, Any]()
+            current.foreach { e =>
+              val id = r.idOf(e)
+              if id != null then m.put(id, e)
+            }
+            m
+        var i = 0
+        while i < n do
+          push(i)
+          val cur: Any =
+            if byId == null then null
+            else
+              peekReference(es(i), r) match
+                case null => null
+                case id   => byId.nn.get(id)
+          out(i) = decodeRef(es(i), r, cur, p, owner)
+          pop()
+          i += 1
       case o: Form.Obj if identityProperty(o) != null =>
         val byId: java.util.HashMap[Any, AnyRef] | Null =
           if current.isEmpty then null
@@ -546,6 +579,108 @@ private[mapper] final class Reader(config: ReadConfig):
           pop()
           i += 1
     new DSeq(out, build, dedups)
+
+  /** The identity a reference in the document names, for matching; nothing is reported here. */
+  private def peekReference(j: Json, r: Form.Ref): Any = j match
+    case o: Json.Obj =>
+      o.get(r.identity.name) match
+        case Some(v) =>
+          identityOf(r.identity, v, report = false) match
+            case Bad => null
+            case x   => x
+        case None => null
+    case _ => null
+
+  /** A reference (8.4, XR-O4). `null` is the empty reference. An object names its target by the identity alone, and the
+    * resolver answers it in its rounds like any identity (9.4): `Existing` gives a reference to the object, `New` the
+    * problem `reference-not-found`, since a document does not create the target of a reference, `Refused` the problem
+    * `reference-refused`. The same identity as the reference held, `current`, asks for nothing (9.2, refinement 1). The
+    * document never merges into the target: a key beside the identity and the type key is `not-accepted`, which the
+    * rules note or refuse.
+    */
+  private def decodeRef(jv: Json, r: Form.Ref, current: Any, p: BoundPropertyImpl | Null, owner: AnyRef | Null): D =
+    jv match
+      case Json.Null => new DValue(r.adapter.empty)
+      case o: Json.Obj =>
+        r.check()
+        val idp                         = r.identity
+        var actual: ClassDescriptor[?] = r.target.declaredClass
+        var bad                        = false
+        o.get(typeKey) match
+          case Some(Json.Str(name)) =>
+            r.target.bindingNamed(name) match
+              case Some(b) => actual = b.descriptor
+              case None =>
+                if rules.unknownType == UnknownType.Declared then
+                  push(typeKey)
+                  notes += new Note(here(), "unknown-subtype", s"${r.target.unknownSubtype(name)}, read as ${r.target.declaredClass.name} (6.7)")
+                  pop()
+                else
+                  problemAt(typeKey, "unknown-subtype", s"${r.target.unknownSubtype(name)} (6.7)", Map("name" -> name))
+                  bad = true
+          case Some(other) =>
+            problemAt(typeKey, "type-mismatch", s"expected a string, found ${Form.found(other)}")
+            bad = true
+          case None => ()
+        val fields = o.fields
+        var i      = 0
+        while i < fields.size do
+          val k = fields(i)._1
+          if k != typeKey && k != accessKey && k != idp.name && isLast(fields, i) then
+            push(k)
+            ignored(rules.notAccepted, "not-accepted", s"$k belongs to the target, which a document does not change through a reference (8.4)")
+            pop()
+          i += 1
+        val idJson = o.get(idp.name)
+        if idJson.isEmpty || noIdentity(idJson.get) then
+          problem("reference-not-found", s"a reference names an existing ${actual.name} by its identity; without one it would be new, and a document does not create the target of a reference (8.4)")
+        else
+          push(idp.name)
+          val id = identityOf(idp, idJson.get, report = true)
+          pop()
+          if id == Bad || bad then DFailed
+          else if current != null && r.idOf(current) == id then
+            // The same target: nothing to ask. A type key that names another class than a loaded target's is still a
+            // class change (6.7); an unloaded target's class is not known here and not asked for.
+            r.adapter.loaded(current) match
+              case Some(t) if !actual.isInstance(unwrap(t)) =>
+                val vb = r.target.bindingFor(unwrap(t))
+                problemAt(typeKey, "type-change", s"the reference names a ${actual.name}, and $id is a ${if vb == null then unwrap(t).getClass.getName else vb.typeName} (6.7)")
+              case _ => new DValue(current)
+          else
+            val req     = new ReferenceRequest(r.target.declaredClass, actual, id, None, Option(owner), if p == null then None else Some(p.logical), here())
+            val pending = new DPending(req, r.target, null, ViewNode.Nothing)
+            queue += pending -> { (answer: Resolution) =>
+              setPath(req.path)
+              pending.answer = answer match
+                case Resolution.Existing(found) => referenceTo(found, req, r)
+                case Resolution.New =>
+                  problem("reference-not-found", s"no ${actual.name} with this identity: a reference names an existing object, and a document does not create one (8.4)", Map("id" -> id))
+                case Resolution.Refused(reason) => problem("reference-refused", "the reference was refused", Map("reason" -> reason))
+                case null                       => throw IllegalStateException(s"the resolver answered null for $req (9.4)")
+              clearPath()
+            }
+            pending
+      case other => problem("type-mismatch", s"expected null or an object with the identity of ${r.target.declaredClass.name} (a reference), found ${Form.found(other)}")
+
+  /** The reference an answer `Existing` gives (8.4): to the object, an instance of the target's class with the requested
+    * identity; or the answer itself where it is a reference to that identity, which a resolver builds when it accepts the
+    * identity without loading the target. An `IllegalStateException` if it breaks the contract (9.4, rule 6).
+    */
+  private def referenceTo(found: AnyRef | Null, req: ReferenceRequest, r: Form.Ref): D =
+    if found == null then throw IllegalStateException(s"the resolver answered Existing(null) for $req (9.4, rule 6)")
+    if r.adapter.referenceClass.isInstance(found) then
+      if r.idOf(found) != req.id then
+        throw IllegalStateException(s"the resolver answered a reference to ${String.valueOf(r.idOf(found))} for $req (9.4, rule 6)")
+      new DValue(found)
+    else
+      val v  = unwrap(found)
+      val vb = r.target.bindingFor(v)
+      if vb == null || !r.target.declaredClass.isInstance(v) || vb.identityOf(v) != req.id then
+        throw IllegalStateException(s"the resolver answered a ${v.getClass.getName} with the identity ${if vb == null then "?" else String.valueOf(vb.identityOf(v))} for $req (9.4, rule 6)")
+      if !req.actual.isInstance(v) then
+        problemAt(typeKey, "type-change", s"the reference names a ${req.actual.name}, and ${req.id} is a ${vb.typeName} (6.7)")
+      else new DValue(r.adapter.of(v))
 
   /** The identity through which a position matches its objects (6.8, rule 6): the declared type's at a polymorphic
     * position, the one class's otherwise.
@@ -781,7 +916,7 @@ private[mapper] final class Reader(config: ReadConfig):
             reason match
               case NotSelected => ignored(rules.notAccepted, "not-accepted", s"${bp.name} is not selected by the view")
               case NotInput    => ignored(rules.notAccepted, "not-accepted", s"${bp.name} is not bound for input")
-              case ReadOnly    => ignored(rules.readOnly, "read-only", s"${bp.name} is read-only")
+              case ReadOnly    => ignored(rules.readOnly, "read-only", readOnly(bp))
               case _           => ignored(rules.denied, "denied", s"${bp.name} may not be written")
         if validating && direct(p0, depth) then n.skip = true
         pop()
@@ -802,7 +937,8 @@ private[mapper] final class Reader(config: ReadConfig):
 
   /** Why a property of an object being created may not be taken from the document, or 0 (6.6, 9.2). */
   private def createRefusal(p: BoundPropertyImpl, node: ViewNode, acc: ObjectAccess): Int =
-    if !(p.isIdentity || p.always || node.selects(p.memberName)) then NotSelected
+    if p.ownerPointer then ReadOnly // never read from a document (XR-O6)
+    else if !(p.isIdentity || p.always || node.selects(p.memberName)) then NotSelected
     else if !p.input then NotInput
     else if !(p.writable || p.ctorParam.isDefined) then ReadOnly
     else if !acc.mayWrite(p.logical) then Denied
@@ -832,7 +968,7 @@ private[mapper] final class Reader(config: ReadConfig):
           case Resolution.Existing(found) =>
             val pd = batch(i)._1
             val ps = pd.places
-            if ps.d == null && ps.early == null then ps.early = checked(found, pd.request, pd.form)
+            if ps != null && ps.d == null && ps.early == null then ps.early = checked(found, pd.request, pd.form)
           case _ => ()
         i += 1
       found(batch, as)
@@ -859,9 +995,11 @@ private[mapper] final class Reader(config: ReadConfig):
       as(i) match
         case Resolution.Existing(v) if v != null =>
           val pd = batch(i)._1
-          val o  = unwrap(v)
-          val vb = pd.form.bindingFor(o)
-          if vb != null then out += new Found(o, pd.request, vb, pd.node)
+          // A reference's target is not merged into, so nothing below it is asked about (8.4).
+          if pd.places != null then
+            val o  = unwrap(v)
+            val vb = pd.form.bindingFor(o)
+            if vb != null then out += new Found(o, pd.request, vb, pd.node)
         case _ => ()
       i += 1
     val all = out.result()

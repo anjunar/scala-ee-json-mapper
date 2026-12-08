@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.1.0 (unreleased)
+
+* `scala-ee-json-mapper`: reference types (the ORM's XR-O4, `docs/ARCHITECTURE.md` 8.4). The builder's
+  `reference(adapter)` names a reference class such as the ORM's `Ref[T]` through the new SPI
+  `spi.ReferenceAdapter[R]` (`referenceClass`, `target`, `id`, `loaded`, `empty`, `of`, `targetMember`). A reference is
+  written as `null` or `{"id": …}`, and as its target through the view only where it is loaded and the view continues
+  through `get`; `write` never loads. On input its identity is a `ReferenceRequest` in the resolver's rounds (`held` is
+  `None`): `Existing(target)` gives a reference to it, `Existing` with a reference is taken as it is, `New` is
+  `reference-not-found`, `Refused` is `reference-refused`; keys beside the identity are `not-accepted`; an unchanged
+  reference asks nothing; references are planned, checked for staleness and tracked by identity. Schemas: the identity
+  object or `null`, with the target's schema where an output view expands it.
+* `scala-ee-json-mapper`: owner pointers (the ORM's XR-O6, 8.5). The builder's `ownerPointer[A]` marks every member
+  annotated with `A` (`BoundProperty.ownerPointer`). An owner pointer is never read (`read-only`) and is written only
+  where a view names it, as the owner's identity, never nested. A member that holds no single identified object is a
+  `BindingException`.
+
 ## 1.0.0 (2026-12-08)
 
 * `scala-ee-json` (phase J1, `docs/j1/report.md`): the immutable tree `Json` (`Null`, `Bool`, `Num` as its lexeme, `Str`,

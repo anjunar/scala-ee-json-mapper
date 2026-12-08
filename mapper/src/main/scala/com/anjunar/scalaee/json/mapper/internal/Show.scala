@@ -8,8 +8,11 @@ import com.anjunar.scalaee.reflection.{ClassKind, Reflection}
   * elements are sorted, whose order differs between platforms.
   */
 private[mapper] final class Show(bindings: Bindings) extends (Any => String):
+  private val adapters = bindings.config.references.values.toVector
+
   def apply(v: Any): String = v match
     case null                           => "null"
+    case o: AnyRef if adapters.nonEmpty && adapters.exists(_.referenceClass.isInstance(o)) => reference(o)
     case s: String                      => "\"" + s + "\""
     case d: Double                      => Numbers.formatDouble(d)
     case f: Float                       => Numbers.formatFloat(f)
@@ -36,3 +39,13 @@ private[mapper] final class Show(bindings: Bindings) extends (Any => String):
             if id == null then s"<${d.name}>" else s"<${d.name} ${String.valueOf(id).takeRight(4)}>"
         case None => o.toString
     case other => other.toString
+
+  /** A reference (8.4): `ref empty`, `ref <1234>` (the identity's last four characters) or, loaded, `ref <Class 1234>`. */
+  private def reference(o: AnyRef): String =
+    val a = adapters.find(_.referenceClass.isInstance(o)).get
+    a.id(o) match
+      case None => "ref empty"
+      case Some(id) =>
+        a.loaded(o) match
+          case Some(t) if t != null => s"ref ${apply(t)}"
+          case _                    => s"ref <${String.valueOf(Bindings.identityValue(id)).takeRight(4)}>"

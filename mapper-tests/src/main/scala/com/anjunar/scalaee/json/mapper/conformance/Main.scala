@@ -44,6 +44,7 @@ object Main:
     ValidationScenarios.run()
     ClientScenarios.run()
     InputScenarios.loading()
+    ReferenceScenarios.run()
 
   // -------------------------------------------------------------------------------------------------------------------
   // Helpers

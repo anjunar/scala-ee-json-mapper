@@ -112,14 +112,7 @@ private[mapper] final class Writer(config: WriteConfig, required: ViewNode):
     if onPathContains(o) then
       // 8.5: met again on its own path.
       if id == null then problem("cycle", s"a cycle through ${b.descriptor.name}, which has no identity", Map("class" -> b.descriptor.name))
-      else
-        val f = open()
-        if writesTypeKey(b, at) then f += config.typeKey -> Json.Str(b.typeName)
-        if access.mayRead(id.logical) then
-          path.add(id.name)
-          f += id.name -> property(o, id, ViewNode.All, ViewNode.Nothing, access)
-          path.remove(path.size - 1)
-        new Json.Obj(close(f))
+      else identityOnly(o, b, at, id, access)
     else
       onPath.add(o)
       val fields = open()
@@ -128,7 +121,7 @@ private[mapper] final class Writer(config: WriteConfig, required: ViewNode):
       var i     = 0
       while i < props.length do
         val p = props(i)
-        if p.output && (p.isIdentity || p.always || node.selects(p.memberName)) && (!config.inputOnly || p.isIdentity || b.takesInput(p) && p.inputOnCreate) && access.mayRead(p.logical) then
+        if p.output && p.selectedBy(node) && (!config.inputOnly || p.isIdentity || b.takesInput(p) && p.inputOnCreate) && access.mayRead(p.logical) then
           path.add(p.name)
           p.checkPositions()
           val below = if p.always then ViewNode.All else node.below(p.memberName)
@@ -189,28 +182,87 @@ private[mapper] final class Writer(config: WriteConfig, required: ViewNode):
     path.add(p.name)
 
   private def property(o: AnyRef, p: BoundPropertyImpl, node: ViewNode, req: ViewNode, access: ObjectAccess): Json =
-    p.kind match
-      case MapK =>
-        val f  = open()
-        val it = p.entries(o)
-        while it.hasNext do
-          val (k, v) = it.next()
-          val key    = Form.keyText(k, p.keyForm.nn)
-          path.add(key)
-          f += key -> value(v, p.valueForm, node, req, access, p)
+    if p.ownerPointer then ownerPointer(p.read(o), p, access)
+    else
+      p.kind match
+        case MapK =>
+          val f  = open()
+          val it = p.entries(o)
+          while it.hasNext do
+            val (k, v) = it.next()
+            val key    = Form.keyText(k, p.keyForm.nn)
+            path.add(key)
+            f += key -> value(v, p.valueForm, node, req, access, p)
+            path.remove(path.size - 1)
+          new Json.Obj(close(f))
+        case ListK | SetK =>
+          val a  = open()
+          val it = p.elements(o)
+          var i  = 0
+          while it.hasNext do
+            path.add(i)
+            a += value(it.next(), p.valueForm, node, req, access, p)
+            path.remove(path.size - 1)
+            i += 1
+          Json.Arr(close(a))
+        case _ => value(p.read(o), p.valueForm, node, req, access, p)
+
+  /** An owner pointer (8.5, XR-O6): `null` for none, else the owner as a reference, its identity and, at a polymorphic
+    * position, its type key, never nested. The owner's identity only if the caller may read it, as for any object.
+    */
+  private def ownerPointer(v: Any, p: BoundPropertyImpl, access: ObjectAccess): Json =
+    val owner = v match
+      case null    => null
+      case None    => null
+      case Some(x) => x
+      case x       => x
+    if owner == null then Json.Null
+    else
+      val at  = p.ownerForm.nn
+      val obj = unwrap(owner.asInstanceOf[AnyRef])
+      val b   = at.bindingFor(obj)
+      if b == null then notDescribed(obj, at)
+      else
+        p.checkPositions()
+        identityOnly(obj, b, at, p.ownerIdentity.nn, access.nested(p.logical, obj, b.model, ObjectState.Existing))
+
+  /** A reference (8.4, XR-O4): `null` for an empty one; its target through the view where the target is loaded and the
+    * view continues through the reference (`_.customer.get.get.name`); else the target's identity, `{"id": …}`. A view
+    * that selects everything below the reference, `View.all` or a path that ends at it, writes the identity: what lies
+    * beyond belongs to another aggregate and is loaded or not. Writing never loads; the baseline of change tracking
+    * writes the identity, which is all a document gives a reference.
+    */
+  private def reference(v: Any, r: Form.Ref, node: ViewNode, req: ViewNode, access: ObjectAccess | Null, p: BoundPropertyImpl | Null): Json =
+    val id = r.idOf(v)
+    if id == null then Json.Null
+    else
+      val loaded = if config.inputOnly || !r.expands(node) then None else r.adapter.loaded(v)
+      loaded match
+        case Some(target) if target != null =>
+          value(target, r.target, node.below(r.adapter.targetMember), req.below(r.adapter.targetMember), access, p)
+        case _ =>
+          val idp = r.identity
+          r.check()
+          val f   = open()
+          path.add(idp.name)
+          val encoded =
+            try r.identityLeaf.encode(id)
+            catch case e: IllegalArgumentException => problem("invalid-value", s"the identity has no JSON form: ${e.getMessage}")
+          f += idp.name -> encoded
           path.remove(path.size - 1)
-        new Json.Obj(close(f))
-      case ListK | SetK =>
-        val a  = open()
-        val it = p.elements(o)
-        var i  = 0
-        while it.hasNext do
-          path.add(i)
-          a += value(it.next(), p.valueForm, node, req, access, p)
-          path.remove(path.size - 1)
-          i += 1
-        Json.Arr(close(a))
-      case _ => value(p.read(o), p.valueForm, node, req, access, p)
+          new Json.Obj(close(f))
+
+  /** An object as a reference (8.5): its type key where the position writes it, and its identity if the caller may read
+    * it.
+    */
+  private def identityOnly(o: AnyRef, b: BindingImpl, at: Form.Obj, id: BoundPropertyImpl, access: ObjectAccess): Json =
+    val f = open()
+    if writesTypeKey(b, at) then f += config.typeKey -> Json.Str(b.typeName)
+    if access.mayRead(id.logical) then
+      path.add(id.name)
+      f += id.name -> property(o, id, ViewNode.All, ViewNode.Nothing, access)
+      path.remove(path.size - 1)
+    new Json.Obj(close(f))
 
   private def value(v: Any, form: Form, node: ViewNode, req: ViewNode, access: ObjectAccess | Null, p: BoundPropertyImpl | Null): Json =
     if v == null then Json.Null
@@ -237,6 +289,7 @@ private[mapper] final class Writer(config: WriteConfig, required: ViewNode):
               if access == null then config.access.root(obj, b.model, ObjectState.Existing)
               else access.nested(p.nn.logical, obj, b.model, ObjectState.Existing)
             writeObject(obj, b, o, node, req, nested)
+        case r: Form.Ref => reference(v, r, node, req, access, p)
         case c: Form.Coll =>
           val a  = open()
           val it = v.asInstanceOf[Iterable[Any]].iterator

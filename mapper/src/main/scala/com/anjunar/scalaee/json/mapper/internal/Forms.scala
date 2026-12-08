@@ -5,7 +5,7 @@ import java.util.UUID
 import com.anjunar.scalaee.json.{Json, Numbers}
 import com.anjunar.scalaee.json.mapper.BindingException
 import com.anjunar.scalaee.json.mapper.annotation.JsonTypeName
-import com.anjunar.scalaee.json.mapper.spi.JsonCodec
+import com.anjunar.scalaee.json.mapper.spi.{JsonCodec, ReferenceAdapter}
 import com.anjunar.scalaee.reflection.{ClassDescriptor, EnumDescriptor, Reflection, Type, TypeToken}
 
 /** The JSON form of a value (docs/ARCHITECTURE.md 6.4), decided once per logical type and cached by the mapper's
@@ -179,6 +179,44 @@ private[mapper] object Form:
   /** A plain map whose keys have a string form. */
   final class MapF(val key: Leaf, val value: Form) extends Form:
     def label: String = s"Map[$key, $value]"
+
+  /** A reference of an integration (8.4, XR-O4): `declared` is the reference type (`Ref[Customer]`), `target` the
+    * position of what it points at. Written as `null`, `{"id": …}` or the loaded target; read through the resolver.
+    */
+  final class Ref(val adapter: ReferenceAdapter[Any], val declared: Type, val target: Obj) extends Form:
+    def label: String = declared.show
+
+    /** The identity a reference is written and read with: the target's, the declared type's at a polymorphic position
+      * (6.8, rule 6). A `BindingException` for a target without one, at first use (6.10).
+      */
+    def identity: BoundPropertyImpl =
+      val id = if target.polymorphic then target.identity else target.onlyBinding.identityImpl
+      if id == null then throw BindingException(s"${declared.show}: a reference is written and read as its target's identity, and ${target.declared.show} has none (8.4, 6.8)")
+      id
+
+    /** The identity's own form, without an `Option` around it. */
+    def identityLeaf: Leaf = identity.valueForm match
+      case o: Opt =>
+        o.inner match
+          case l: Leaf => l
+          case other   => throw BindingException(s"${declared.show}: the target's identity has the form ${other.label} (6.8)")
+      case l: Leaf => l
+      case other   => throw BindingException(s"${declared.show}: the target's identity has the form ${other.label} (6.8)")
+
+    def check(): Unit =
+      target.check()
+      val _ = identityLeaf
+
+    /** The identity of `reference`, `null` for an empty one or `null` itself. */
+    def idOf(reference: Any): Any =
+      if reference == null then null
+      else
+        adapter.id(reference) match
+          case Some(x) => Bindings.identityValue(x)
+          case None    => null
+
+    /** Whether a view node below the reference continues through it to the target (8.4). */
+    def expands(node: ViewNode): Boolean = node.names(adapter.targetMember)
 
   /** The string form of a map's key (6.4): strings, enums, UUIDs, integers. */
   def keyText(k: Any, form: Leaf): String = form.encode(k) match

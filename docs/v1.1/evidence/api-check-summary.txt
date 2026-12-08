@@ -1,0 +1,47 @@
+API check (docs/ARCHITECTURE.md 21.3, phase J6): MiMa (mima-core 1.2.1) and TASTy-MiMa (1.4.1 with tasty-query 1.10.0)
+baseline: the published release 1.0.0 (SCALA_EE_API_BASELINE) (every published module of the mapper)
+not API (api-check/exclusions.txt): --private-package=com.anjunar.scalaee.json --private-package=com.anjunar.scalaee.json.mapper --private-package=com.anjunar.scalaee.json.mapper.cdi --private-package=com.anjunar.scalaee.json.mapper.policy --private-package=com.anjunar.scalaee.json.mapper.validation --private-package=com.anjunar.scalaee.json.mapper.validation.cdi --exclude=com\.anjunar\.scalaee\.json\.mapper\.internal\..* --exclude=com\.anjunar\.scalaee\.json\.internal\..*
+
+Self-test (at least one problem from each tool expected):
+mima fixture: 3 problem(s), 0 excluded
+  DirectMissingMethodProblem: probe.Api.removed: method removed()Int in class probe.Api does not have a correspondent in new version
+  IncompatibleResultTypeProblem: probe.Api.widened: method widened(Int)Int in class probe.Api has a different result type in new version, where it is Long rather than Int
+  ReversedMissingMethodProblem: probe.Sealed.b: abstract method b()Int in trait probe.Sealed is present only in new version
+tasty-mima fixture: 3 problem(s), 0 excluded
+  MissingTermMember: probe.Api.removed: The member probe.Api.removed with signature ():scala.Int does not have a correspondant in current version
+  MissingTermMember: probe.Api.widened: The member probe.Api.widened with signature (scala.Int):scala.Int does not have a correspondant in current version
+  NewAbstractMember: probe.Sealed.b: The member probe.Sealed.b with signature ():scala.Int was concrete or did not exist but is abstract in current version
+
+The API against itself (none expected):
+mima json-itself: 0 problem(s), 0 excluded
+tasty-mima json-itself: 0 problem(s), 0 excluded
+mima mapper-itself: 0 problem(s), 0 excluded
+tasty-mima mapper-itself: 0 problem(s), 0 excluded
+mima validation-itself: 0 problem(s), 0 excluded
+tasty-mima validation-itself: 0 problem(s), 0 excluded
+mima time-itself: 0 problem(s), 0 excluded
+tasty-mima time-itself: 0 problem(s), 0 excluded
+mima cdi-itself: 0 problem(s), 0 excluded
+tasty-mima cdi-itself: 0 problem(s), 0 excluded
+mima validation-cdi-itself: 0 problem(s), 0 excluded
+tasty-mima validation-cdi-itself: 0 problem(s), 0 excluded
+mima policy-itself: 0 problem(s), 0 excluded
+tasty-mima policy-itself: 0 problem(s), 0 excluded
+
+The API against the baseline (none allowed):
+mima json-release: 0 problem(s), 0 excluded
+tasty-mima json-release: 0 problem(s), 0 excluded
+mima mapper-release: 0 problem(s), 0 excluded
+tasty-mima mapper-release: 0 problem(s), 0 excluded
+mima validation-release: 0 problem(s), 0 excluded
+tasty-mima validation-release: 0 problem(s), 0 excluded
+mima time-release: 0 problem(s), 0 excluded
+tasty-mima time-release: 0 problem(s), 0 excluded
+mima cdi-release: 0 problem(s), 0 excluded
+tasty-mima cdi-release: 0 problem(s), 0 excluded
+mima validation-cdi-release: 0 problem(s), 0 excluded
+tasty-mima validation-cdi-release: 0 problem(s), 0 excluded
+mima policy-release: 0 problem(s), 0 excluded
+tasty-mima policy-release: 0 problem(s), 0 excluded
+
+result: PASS

@@ -35,6 +35,8 @@ private[mapper] object Reaches:
         var any = false
         o.candidateBindings.foreach(b => if ofBinding(b, node, prefix, out) then any = true)
         any
+      // A reference is its identity, and its target where the view continues through it (8.4): the path names the step.
+      case r: Form.Ref  => r.expands(node) && walk(r.target, node.below(r.adapter.targetMember), prefix :+ r.adapter.targetMember, out)
       case o: Form.Opt  => walk(o.inner, node, prefix, out)
       case c: Form.Coll => walk(c.element, node, prefix, out)
       case m: Form.MapF => walk(m.value, node, prefix, out)
@@ -52,6 +54,11 @@ private[mapper] object Reaches:
         if q.isIdentity || q.always then
           out += prefix :+ name
           any = true
+        else if q.ownerPointer then
+          // Written where a path names it, as the owner's identity: the path ends there (8.5, XR-O6).
+          if n.names(name) then
+            out += prefix :+ name
+            any = true
         else if n.selects(name) then
           val below = n.below(name)
           // A property whose subtree reaches nothing is still read or written itself: its path ends there.

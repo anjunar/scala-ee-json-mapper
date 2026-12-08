@@ -153,7 +153,38 @@ bind into it (6.9). A class inlines at most one map that input takes: the keys o
 binding fails. Change tracking names an emptied inlined map by its own name (`"extra":{}`), the one way a document can
 empty it.
 
-## 12. Common mistakes
+## 12. References and owner pointers (1.1)
+
+A reference to another aggregate, such as the ORM's `Ref[T]`, is no object of the document: the builder names its
+class through an adapter, `reference(adapter)`, which says what a reference carries (its identity, its target if it is
+in memory) and how to build one (8.4). The conformance model's `Ref` and `RefAdapter` stand in for the ORM's here.
+
+```scala
+val refs = JsonMapper.builder.access(AccessControl.permitAll).reference(RefAdapter).resolver(resolver).build()
+
+refs.write(ticket)                                       // {"id":"…","assignee":{"id":"…"},…}, loaded or not
+refs.write(ticket, View[Ticket](_.assignee.get.get.name)) // a loaded assignee as {"id":"…","name":"Ada"}
+refs.merge(Json.parse("""{"assignee":{"id":"…"}}"""), ticket) // asks the resolver; Existing(member) sets Ref.of(member)
+```
+
+A reference is written as `null` or `{"id": …}`; only where it is loaded and the view continues through its `get`
+does the target appear, and never does `write` load it. On input the identity goes to the resolver in the same rounds
+as every identity: `Existing` gives a reference, `New` is `reference-not-found` (a document does not create the
+target), `Refused` is `reference-refused`; other keys beside the identity are `not-accepted`, since a document never
+changes the target through a reference. An unchanged reference asks nothing. A resolver that lets a caller point at a
+target without loading it answers `Existing` with a reference to that identity.
+
+An owned child's member that points back at its owner, the ORM's `@Owner`, is marked by its annotation:
+`ownerPointer[Owner]` (8.5). The mapper never reads it (a document that sets it is `read-only`) and writes it only
+where a view names it, as the owner's identity:
+
+```scala
+val owners = JsonMapper.builder.access(AccessControl.permitAll).ownerPointer[OwnerMark].build()
+owners.write(invoice)                                       // the lines without "invoice"
+owners.write(invoice, View[Invoice](_.lines.each.invoice))  // each line with "invoice":{"id":"…"}
+```
+
+## 13. Common mistakes
 
 * **A mapper without access control.** The builder refuses it. In a client, `AccessControl.permitAll`.
 * **Annotations on private members.** They are not read; only public members are bound (6.10).

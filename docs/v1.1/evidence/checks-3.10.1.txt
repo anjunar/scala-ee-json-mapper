@@ -1,0 +1,50 @@
+Scala 3.10.1 (SCALA_EE_SCALA_VERSION), Windows 11, on the E-cores; SCALA_EE_SKIP_NATIVE_IMAGE=1; sbt "testFull; conformanceCheck; mapperConformanceCheck; cdiConformanceCheck; policyConformanceCheck; pilotCheck"
+
+passed: total 1, failed 0, errors 0, passed 1, cached 0
+passed: total 2, failed 0, errors 0, passed 2, cached 0
+passed: total 2, failed 0, errors 0, passed 2, cached 0
+passed: total 2, failed 0, errors 0, passed 2, cached 0
+passed: total 7, failed 0, errors 0, passed 7, cached 0
+[conformance] jvm: exit 0, 339 lines, 1198 ms
+[conformance] js-fastLinkJS: exit 0, 339 lines, 3049 ms
+[conformance] js-fullLinkJS: exit 0, 339 lines, 2832 ms
+[conformance] Conformance check (docs/ARCHITECTURE.md 21.3): one program, its log per scenario compared with the golden files
+[conformance] java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0
+[conformance] jvm: 11 scenarios (0 with per-platform golden files), 339 lines, identical to the golden files
+[conformance] js-fastLinkJS: 11 scenarios (0 with per-platform golden files), 339 lines, identical to the golden files
+[conformance] js-fullLinkJS: 11 scenarios (0 with per-platform golden files), 339 lines, identical to the golden files
+[conformance] result: PASS
+[conformance] jvm: exit 0, 1234 lines, 2697 ms
+[conformance] js-fastLinkJS: exit 0, 1234 lines, 1850 ms
+[conformance] js-fullLinkJS: exit 0, 1234 lines, 1082 ms
+[conformance] Mapper conformance check (docs/ARCHITECTURE.md 21.2, 21.3): one program, its log per scenario compared with the golden files
+[conformance] java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0
+[conformance] jvm: 51 scenarios (0 with per-platform golden files), 1234 lines, identical to the golden files
+[conformance] js-fastLinkJS: 51 scenarios (0 with per-platform golden files), 1234 lines, identical to the golden files
+[conformance] js-fullLinkJS: 51 scenarios (0 with per-platform golden files), 1234 lines, identical to the golden files
+[conformance] result: PASS
+[conformance] jvm: exit 0, 54 lines, 1614 ms
+[conformance] js-fastLinkJS: exit 0, 54 lines, 619 ms
+[conformance] js-fullLinkJS: exit 0, 54 lines, 494 ms
+[conformance] CDI conformance check (docs/ARCHITECTURE.md 16.3, 21.3, A-J9): one program, its log per scenario compared with the golden files
+[conformance] java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0
+[conformance] jvm: 7 scenarios (0 with per-platform golden files), 54 lines, identical to the golden files
+[conformance] js-fastLinkJS: 7 scenarios (0 with per-platform golden files), 54 lines, identical to the golden files
+[conformance] js-fullLinkJS: 7 scenarios (0 with per-platform golden files), 54 lines, identical to the golden files
+[conformance] result: PASS
+[conformance] jvm: exit 0, 178 lines, 908 ms
+[conformance] js-fastLinkJS: exit 0, 178 lines, 413 ms
+[conformance] js-fullLinkJS: exit 0, 178 lines, 340 ms
+[conformance] Policy bridge conformance check (docs/ARCHITECTURE.md 11.6, 21.3, A-J11): one program, its log per scenario compared with the golden files
+[conformance] java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0
+[conformance] jvm: 7 scenarios (0 with per-platform golden files), 178 lines, identical to the golden files
+[conformance] js-fastLinkJS: 7 scenarios (0 with per-platform golden files), 178 lines, identical to the golden files
+[conformance] js-fullLinkJS: 7 scenarios (0 with per-platform golden files), 178 lines, identical to the golden files
+[conformance] result: PASS
+[conformance] jvm: exit 0, 106 lines, 1381 ms
+[conformance] js-fastLinkJS: exit 0, 106 lines, 516 ms
+[conformance] J7 pilot check (docs/ARCHITECTURE.md 21.2, docs/j7/report.md): the feature "requests" on the new mapper, its log per scenario compared with the golden files
+[conformance] java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0
+[conformance] jvm: 15 scenarios (0 with per-platform golden files), 106 lines, identical to the golden files
+[conformance] js-fastLinkJS: 15 scenarios (0 with per-platform golden files), 106 lines, identical to the golden files
+[conformance] result: PASS

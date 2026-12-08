@@ -88,3 +88,21 @@ class GuideSuite extends munit.FunSuite:
     assertEquals(s("type").render, "\"object\"")
     assert(obj(s("properties")).contains("e_mail"))
   }
+
+  test("12. references and owner pointers (1.1)") {
+    val ada    = Member(); ada.name.set("Ada")
+    val bob    = Member()
+    val ticket = Ticket(); ticket.assignee.set(Ref.of(ada))
+    val store  = conformance.Store(bob.id.get -> bob)
+    val refs   = JsonMapper.builder.access(AccessControl.permitAll).reference(RefAdapter).resolver(store).build()
+    assertEquals(obj(refs.write(ticket))("assignee").render, s"""{"id":"${ada.id.get}"}""")
+    assertEquals(obj(refs.write(ticket, View[Ticket](_.assignee.get.get.name)))("assignee").render, s"""{"id":"${ada.id.get}","name":"Ada"}""")
+    val _ = refs.merge(Json.parse(s"""{"assignee":{"id":"${bob.id.get}"}}"""), ticket)
+    assert(ticket.assignee.get.get eq bob)
+
+    val owners  = JsonMapper.builder.access(AccessControl.permitAll).ownerPointer[OwnerMark].build()
+    val invoice = Invoice(); val line = InvoiceLine(); invoice.lines.setAll(Seq(line)); line.invoice.set(Some(invoice))
+    def first(j: Json) = obj(obj(j)("lines").asInstanceOf[Json.Arr].elements.head)
+    assert(!first(owners.write(invoice)).contains("invoice"))
+    assertEquals(first(owners.write(invoice, View[Invoice](_.lines.each.invoice)))("invoice").render, s"""{"id":"${invoice.id.get}"}""")
+  }

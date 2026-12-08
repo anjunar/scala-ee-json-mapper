@@ -24,6 +24,7 @@ import com.anjunar.scalaee.reflection.annotation.reflect
   * @param actual   the class the document asks for: the declared one, the one its type key names, or the held object's
   * @param id       decoded by the identity's form (6.8); never `null` or `""`, which mean "no identity yet"
   * @param held     the object the target holds under this identity at this position, if any
+  *                 (`None` at a reference, 8.4: a reference to the identity held asks for nothing)
   * @param owner    the object whose property this is; `None` while the owner is being created and at the root
   * @param property the property; `None` for an element of a collection that is itself the document's root
   * @param path     the position in the document
@@ -43,11 +44,15 @@ final class ReferenceRequest(
 /** The resolver's answer to one request (9.4). */
 enum Resolution:
   /** Use this object: an instance of the requested class with the requested identity. It is merged into where view and
-    * access control allow.
+    * access control allow. At a reference (8.4, since 1.1) it is not merged into: the position takes a reference to it
+    * (`ReferenceAdapter.of`); a resolver that accepts the identity without loading the object answers with a reference
+    * to that identity instead, which the position takes as it is.
     */
   case Existing(value: AnyRef)
 
-  /** Create it, with this identity if the access control lets the caller write it on a new object (6.8, rule 3). */
+  /** Create it, with this identity if the access control lets the caller write it on a new object (6.8, rule 3). At
+    * a reference the problem `reference-not-found`: a document does not create the target of a reference (8.4).
+    */
   case New
 
   /** The problem `reference-refused` at the object's path. The reason goes into the problem's parameters; the message

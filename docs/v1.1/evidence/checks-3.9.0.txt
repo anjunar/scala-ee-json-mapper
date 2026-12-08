@@ -1,0 +1,87 @@
+Scala 3.9.0, Windows 11, on the E-cores (LOADRUN.lock of another session present); sbt "testFull; forbiddenApiCheck; conformanceCheck; mapperConformanceCheck; cdiConformanceCheck; policyConformanceCheck; pilotCheck; apiCheck" with SCALA_EE_API_BASELINE=1.0.0
+
+passed: total 1, failed 0, errors 0, passed 1, cached 0
+passed: total 2, failed 0, errors 0, passed 2, cached 0
+passed: total 2, failed 0, errors 0, passed 2, cached 0
+passed: total 2, failed 0, errors 0, passed 2, cached 0
+passed: total 7, failed 0, errors 0, passed 7, cached 0
+result: PASS (1 violations; at least one expected)
+result: PASS (0 violations)
+result: PASS (0 violations)
+result: PASS (0 violations)
+result: PASS (0 violations)
+result: PASS (0 violations)
+result: PASS (0 violations)
+result: PASS (0 violations)
+result: PASS (0 violations)
+[conformance] jvm: exit 0, 339 lines, 1084 ms
+[conformance] js-fastLinkJS: exit 0, 339 lines, 3460 ms
+[conformance] js-fullLinkJS: exit 0, 339 lines, 2561 ms
+[conformance] native-image build: exit 0, 64109 ms
+[conformance] native-image: exit 0, 339 lines, 406 ms
+[conformance] Conformance check (docs/ARCHITECTURE.md 21.3): one program, its log per scenario compared with the golden files
+[conformance] java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0; native-image: native-image 25.0.4.1 2026-08-18
+[conformance] jvm: 11 scenarios (0 with per-platform golden files), 339 lines, identical to the golden files
+[conformance] js-fastLinkJS: 11 scenarios (0 with per-platform golden files), 339 lines, identical to the golden files
+[conformance] js-fullLinkJS: 11 scenarios (0 with per-platform golden files), 339 lines, identical to the golden files
+[conformance] native-image: 11 scenarios (0 with per-platform golden files), 339 lines, identical to the golden files
+[conformance] result: PASS
+[conformance] jvm: exit 0, 1234 lines, 2242 ms
+[conformance] js-fastLinkJS: exit 0, 1234 lines, 1193 ms
+[conformance] js-fullLinkJS: exit 0, 1234 lines, 1445 ms
+[conformance] native-image build: exit 0, 75753 ms
+[conformance] native-image: exit 0, 1234 lines, 140 ms
+[conformance] Mapper conformance check (docs/ARCHITECTURE.md 21.2, 21.3): one program, its log per scenario compared with the golden files
+[conformance] java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0; native-image: native-image 25.0.4.1 2026-08-18
+[conformance] jvm: 51 scenarios (0 with per-platform golden files), 1234 lines, identical to the golden files
+[conformance] js-fastLinkJS: 51 scenarios (0 with per-platform golden files), 1234 lines, identical to the golden files
+[conformance] js-fullLinkJS: 51 scenarios (0 with per-platform golden files), 1234 lines, identical to the golden files
+[conformance] native-image: 51 scenarios (0 with per-platform golden files), 1234 lines, identical to the golden files
+[conformance] result: PASS
+[conformance] jvm: exit 0, 54 lines, 2491 ms
+[conformance] js-fastLinkJS: exit 0, 54 lines, 1619 ms
+[conformance] js-fullLinkJS: exit 0, 54 lines, 884 ms
+[conformance] native-image build: exit 0, 107508 ms
+[conformance] native-image: exit 0, 54 lines, 87 ms
+[conformance] CDI conformance check (docs/ARCHITECTURE.md 16.3, 21.3, A-J9): one program, its log per scenario compared with the golden files
+[conformance] java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0; native-image: native-image 25.0.4.1 2026-08-18
+[conformance] jvm: 7 scenarios (0 with per-platform golden files), 54 lines, identical to the golden files
+[conformance] js-fastLinkJS: 7 scenarios (0 with per-platform golden files), 54 lines, identical to the golden files
+[conformance] js-fullLinkJS: 7 scenarios (0 with per-platform golden files), 54 lines, identical to the golden files
+[conformance] native-image: 7 scenarios (0 with per-platform golden files), 54 lines, identical to the golden files
+[conformance] result: PASS
+[conformance] jvm: exit 0, 178 lines, 876 ms
+[conformance] js-fastLinkJS: exit 0, 178 lines, 381 ms
+[conformance] js-fullLinkJS: exit 0, 178 lines, 352 ms
+[conformance] native-image build: exit 0, 87593 ms
+[conformance] native-image: exit 0, 178 lines, 270 ms
+[conformance] Policy bridge conformance check (docs/ARCHITECTURE.md 11.6, 21.3, A-J11): one program, its log per scenario compared with the golden files
+[conformance] java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0; native-image: native-image 25.0.4.1 2026-08-18
+[conformance] jvm: 7 scenarios (0 with per-platform golden files), 178 lines, identical to the golden files
+[conformance] js-fastLinkJS: 7 scenarios (0 with per-platform golden files), 178 lines, identical to the golden files
+[conformance] js-fullLinkJS: 7 scenarios (0 with per-platform golden files), 178 lines, identical to the golden files
+[conformance] native-image: 7 scenarios (0 with per-platform golden files), 178 lines, identical to the golden files
+[conformance] result: PASS
+[conformance] jvm: exit 0, 106 lines, 1353 ms
+[conformance] js-fastLinkJS: exit 0, 106 lines, 1741 ms
+[conformance] J7 pilot check (docs/ARCHITECTURE.md 21.2, docs/j7/report.md): the feature "requests" on the new mapper, its log per scenario compared with the golden files
+[conformance] java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0
+[conformance] jvm: 15 scenarios (0 with per-platform golden files), 106 lines, identical to the golden files
+[conformance] js-fastLinkJS: 15 scenarios (0 with per-platform golden files), 106 lines, identical to the golden files
+[conformance] result: PASS
+[api] fixture: MiMa 3, TASTy-MiMa 3 problem(s)
+[api] json-itself: MiMa 0, TASTy-MiMa 0 problem(s)
+[api] mapper-itself: MiMa 0, TASTy-MiMa 0 problem(s)
+[api] validation-itself: MiMa 0, TASTy-MiMa 0 problem(s)
+[api] time-itself: MiMa 0, TASTy-MiMa 0 problem(s)
+[api] cdi-itself: MiMa 0, TASTy-MiMa 0 problem(s)
+[api] validation-cdi-itself: MiMa 0, TASTy-MiMa 0 problem(s)
+[api] policy-itself: MiMa 0, TASTy-MiMa 0 problem(s)
+[api] json-release: MiMa 0, TASTy-MiMa 0 problem(s)
+[api] mapper-release: MiMa 0, TASTy-MiMa 0 problem(s)
+[api] validation-release: MiMa 0, TASTy-MiMa 0 problem(s)
+[api] time-release: MiMa 0, TASTy-MiMa 0 problem(s)
+[api] cdi-release: MiMa 0, TASTy-MiMa 0 problem(s)
+[api] validation-cdi-release: MiMa 0, TASTy-MiMa 0 problem(s)
+[api] policy-release: MiMa 0, TASTy-MiMa 0 problem(s)
+[api] result: PASS; C:\Users\Patrick\IdeaProjects\scala-ee-json-mapper\target\j6\api\summary.txt

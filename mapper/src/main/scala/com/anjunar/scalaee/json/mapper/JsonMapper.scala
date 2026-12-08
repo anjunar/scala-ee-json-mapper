@@ -4,10 +4,10 @@ import java.util.concurrent.ConcurrentHashMap
 
 import com.anjunar.scalaee.json.Json
 import com.anjunar.scalaee.json.mapper.internal.{BindingConfig, Bindings, Form, PatchCheck, ReadConfig, Reader, Reaches, SchemaWriter, Show, Tracking, ViewNode, WriteConfig, Writer}
-import com.anjunar.scalaee.json.mapper.spi.{AccessControl, EntityResolver, JsonCodec, NamingStrategy, ObjectValidator, Unwrapper}
+import com.anjunar.scalaee.json.mapper.spi.{AccessControl, EntityResolver, JsonCodec, NamingStrategy, ObjectValidator, ReferenceAdapter, Unwrapper}
 import com.anjunar.scalaee.property.path.{PathStep, PropertyPath}
 import com.anjunar.scalaee.property.resolution.PropertyResolver
-import com.anjunar.scalaee.reflection.{ClassDescriptor, Reflection, Type, TypeToken}
+import com.anjunar.scalaee.reflection.{ClassDescriptor, Reflection, SymbolId, Type, TypeToken}
 
 /** The mapper (docs/ARCHITECTURE.md 15.1), phases J2 to J4: bindings, views, `write`, schemas, startup checks; `read`,
   * `prepare` and `apply`, the resolver's rounds, the input rules, `Patch`; validation per object through an
@@ -139,6 +139,8 @@ object JsonMapper:
     private var include                             = Inclusion.All
     private var validation: ObjectValidator | Null  = null
     private var accessName                          = "$access"
+    private var owners                              = Vector.empty[TypeToken[Any]]
+    private var adapters                            = Map.empty[SymbolId, ReferenceAdapter[Any]]
     // The bindings of the mapper built last, for `memberNames`, which other threads read: a map of one entry, since
     // the mapper has no volatile fields (forbiddenApiCheck).
     private val built = new ConcurrentHashMap[Integer, Bindings](1, 1f, 1)
@@ -174,6 +176,23 @@ object JsonMapper:
         case List(PathStep.Member(name)) =>
           identities = identities :+ (Reflection.of[E](using t) -> name); this
         case _ => throw IllegalArgumentException(s"an identity is a member of the class itself, not ${path.render} (6.8)")
+
+    /** A reference type (8.4, 16.4; the ORM's XR-O4): every position whose type is the adapter's reference class applied
+      * to a target, `Ref[Customer]`, is written as `null`, the target's identity or, where it is loaded and a view
+      * continues through it, the target; a document's reference is put to the resolver in its rounds and never merged
+      * into. A codec for the applied type still wins (6.5). Since 1.1.
+      */
+    def reference[R](adapter: ReferenceAdapter[R]): Builder =
+      adapters = adapters.updated(adapter.referenceClass.id, adapter.asInstanceOf[ReferenceAdapter[Any]]); this
+
+    /** Members annotated with `A` are owner pointers (8.5, Q-J1 (a′), XR-O6): an owned object's way back to its owner,
+      * which the owner's side keeps (the ORM's `@Owner`, set through a hook of Scala EE Property 1.1). The mapper never
+      * reads one from a document, which is 9.2's read-only case, and writes one only where a view names it, as the
+      * owner's identity, never as a nested object, so that an owner and its children make no cycle. Its value is a
+      * described object with an identity or an `Option` of one. Since 1.1.
+      */
+    def ownerPointer[A](using t: TypeToken[A]): Builder =
+      owners = owners :+ t.asInstanceOf[TypeToken[Any]]; this
 
     /** The type key (6.7), `@type` by default. */
     def typeKey(k: String): Builder = { key = k; this }
@@ -220,7 +239,9 @@ object JsonMapper:
         codecs,
         identities,
         key,
-        longString
+        longString,
+        owners,
+        adapters
       )
       val bindings = new Bindings(config)
       built.put(0, bindings)

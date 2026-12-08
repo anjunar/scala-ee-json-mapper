@@ -1,0 +1,62 @@
+marked with builder.ownerPointer[OwnerMark]:
+InvoiceLine as "InvoiceLine", constructor()
+  id: UUID (identity) [out,in]
+  invoice: Option[Invoice] [out,owner]
+  text: String [out,in]
+  quantity: Int [out,in]
+not marked, an ordinary property:
+InvoiceLine as "InvoiceLine", constructor()
+  id: UUID (identity) [out,in]
+  invoice: Option[Invoice] [out,in]
+  text: String [out,in]
+  quantity: Int [out,in]
+ok   BoundProperty.ownerPointer
+write, View.all: no owner pointer, no cycle
+  {"id":"00000000-0000-0000-0000-000000001389","number":"I-1","lines":[{"id":"00000000-0000-0000-0000-00000000138a","text":"tea","quantity":2},{"id":"00000000-0000-0000-0000-00000000138b","text":"cake","quantity":1}]}
+write, not marked: the owner met again on its path is a reference (8.5)
+  {"id":"00000000-0000-0000-0000-000000001389","number":"I-1","lines":[{"id":"00000000-0000-0000-0000-00000000138a","invoice":{"id":"00000000-0000-0000-0000-000000001389"},"text":"tea","quantity":2},{"id":"00000000-0000-0000-0000-00000000138b","invoice":{"id":"00000000-0000-0000-0000-000000001389"},"text":"cake","quantity":1}]}
+write, a view that names the owner pointer: its identity
+  {"id":"00000000-0000-0000-0000-000000001389","number":"I-1","lines":[{"id":"00000000-0000-0000-0000-00000000138a","invoice":{"id":"00000000-0000-0000-0000-000000001389"},"text":"tea"},{"id":"00000000-0000-0000-0000-00000000138b","invoice":{"id":"00000000-0000-0000-0000-000000001389"},"text":"cake"}]}
+write, a view that continues through it: still only its identity, never nested
+  {"id":"00000000-0000-0000-0000-000000001389","lines":[{"id":"00000000-0000-0000-0000-00000000138a","invoice":{"id":"00000000-0000-0000-0000-000000001389"}},{"id":"00000000-0000-0000-0000-00000000138b","invoice":{"id":"00000000-0000-0000-0000-000000001389"}}]}
+write a line at the root, the owner named; then a line without owner
+  {"id":"00000000-0000-0000-0000-00000000138a","invoice":{"id":"00000000-0000-0000-0000-000000001389"},"text":"tea"}
+  {"id":"00000000-0000-0000-0000-00000000138c","invoice":null,"text":""}
+merge: the document the view wrote, sent back, asks for nothing (9.2, refinement 1)
+prepared: ok, 0 changes, 0 notes, 0 created, 1 rounds, 2 identities
+merge, another owner: {'lines': [{'id': '00000000-0000-0000-0000-00000000138a', 'invoice': {'id': '00000000-0000-0000-0000-000000000001'}}, {'id': '00000000-0000-0000-0000-00000000138b'}]}
+prepared: ok, 0 changes, 1 notes, 0 created, 1 rounds, 2 identities
+  note    /lines/0/invoice read-only: invoice points at the owner, which sets it; a document does not (8.5, XR-O6)
+  after: {"id":"00000000-0000-0000-0000-000000001389","number":"I-1","lines":[{"id":"00000000-0000-0000-0000-00000000138a","invoice":{"id":"00000000-0000-0000-0000-000000001389"},"text":"tea"},{"id":"00000000-0000-0000-0000-00000000138b","invoice":{"id":"00000000-0000-0000-0000-000000001389"},"text":"cake"}]}
+merge, another owner, strict: {'lines': [{'id': '00000000-0000-0000-0000-00000000138a', 'invoice': {'id': '00000000-0000-0000-0000-000000000001'}}, {'id': '00000000-0000-0000-0000-00000000138b'}]}
+prepared: rejected, 0 changes, 0 notes, 0 created, 1 rounds, 2 identities
+  problem /lines/0/invoice read-only: invoice points at the owner, which sets it; a document does not (8.5, XR-O6)
+merge, null for the owner: {'lines': [{'id': '00000000-0000-0000-0000-00000000138a', 'invoice': null}, {'id': '00000000-0000-0000-0000-00000000138b'}]}
+prepared: ok, 0 changes, 1 notes, 0 created, 1 rounds, 2 identities
+  note    /lines/0/invoice read-only: invoice points at the owner, which sets it; a document does not (8.5, XR-O6)
+  after: {"id":"00000000-0000-0000-0000-000000001389","number":"I-1","lines":[{"id":"00000000-0000-0000-0000-00000000138a","invoice":{"id":"00000000-0000-0000-0000-000000001389"},"text":"tea"},{"id":"00000000-0000-0000-0000-00000000138b","invoice":{"id":"00000000-0000-0000-0000-000000001389"},"text":"cake"}]}
+merge, the owner, a view that does not name it, strict: {'lines': [{'id': '00000000-0000-0000-0000-00000000138a', 'invoice': {'id': '00000000-0000-0000-0000-000000001389'}}, {'id': '00000000-0000-0000-0000-00000000138b'}]}
+prepared: ok, 0 changes, 0 notes, 0 created, 1 rounds, 2 identities
+  after: {"id":"00000000-0000-0000-0000-000000001389","number":"I-1","lines":[{"id":"00000000-0000-0000-0000-00000000138a","invoice":{"id":"00000000-0000-0000-0000-000000001389"},"text":"tea"},{"id":"00000000-0000-0000-0000-00000000138b","invoice":{"id":"00000000-0000-0000-0000-000000001389"},"text":"cake"}]}
+merge, the owner, another, View.all: {'lines': [{'id': '00000000-0000-0000-0000-00000000138a', 'invoice': {'id': '00000000-0000-0000-0000-000000000001'}}, {'id': '00000000-0000-0000-0000-00000000138b'}]}
+prepared: ok, 0 changes, 1 notes, 0 created, 1 rounds, 2 identities
+  note    /lines/0/invoice read-only: invoice points at the owner, which sets it; a document does not (8.5, XR-O6)
+  after: {"id":"00000000-0000-0000-0000-000000001389","number":"I-1","lines":[{"id":"00000000-0000-0000-0000-00000000138a","invoice":{"id":"00000000-0000-0000-0000-000000001389"},"text":"tea"},{"id":"00000000-0000-0000-0000-00000000138b","invoice":{"id":"00000000-0000-0000-0000-000000001389"},"text":"cake"}]}
+merge, a new line that names its owner: {'lines': [{'id': '00000000-0000-0000-0000-00000000138a'}, {'id': '00000000-0000-0000-0000-00000000138b'}, {'text': 'jam', 'invoice': {'id': '00000000-0000-0000-0000-000000001389'}}]}
+prepared: ok, 1 changes, 1 notes, 1 created, 1 rounds, 2 identities
+  note    /lines/2/invoice read-only: invoice points at the owner, which sets it; a document does not (8.5, XR-O6)
+  change  /lines list: [<InvoiceLine 138a>, <InvoiceLine 138b>] -> [<InvoiceLine 138a>, <InvoiceLine 138b>, <InvoiceLine 138c>]
+  after: {"id":"00000000-0000-0000-0000-000000001389","number":"I-1","lines":[{"id":"00000000-0000-0000-0000-00000000138a","invoice":{"id":"00000000-0000-0000-0000-000000001389"},"text":"tea"},{"id":"00000000-0000-0000-0000-00000000138b","invoice":{"id":"00000000-0000-0000-0000-000000001389"},"text":"cake"},{"id":"00000000-0000-0000-0000-00000000138c","invoice":null,"text":"jam"}]}
+  the new line's owner is the hook's to set, not the mapper's (9.6): Property 1.1 sets it when the line is added
+schemas: output with the view that names it, output with View.all, create
+  {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"id":{"type":"string","format":"uuid"},"number":{"type":"string"},"lines":{"type":"array","items":{"$ref":"#/$defs/InvoiceLine"}}},"required":["id"],"$defs":{"InvoiceLine":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"invoice":{"anyOf":[{"type":"object","properties":{"id":{"type":"string","format":"uuid"}},"required":["id"]},{"type":"null"}]},"text":{"type":"string"}},"required":["id"]}}}
+  {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"id":{"type":"string","format":"uuid"},"text":{"type":"string"},"quantity":{"type":"integer","minimum":-2147483648,"maximum":2147483647}},"required":["id"]}
+  {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"id":{"type":"string","format":"uuid"},"text":{"type":"string"},"quantity":{"type":"integer","minimum":-2147483648,"maximum":2147483647}}}
+reach of the view: Reach(Invoice: number, lines.id, lines.invoice, lines.text, id)
+reach of a view through it: Reach(Invoice: lines.id, lines.invoice, id)
+patch with the owner: Patch({"lines":[{"id":"00000000-0000-0000-0000-00000000138a","invoice":{"id":"00000000-0000-0000-0000-000000000001"}}]})
+tracking's baseline holds no owner pointer: {"id":"00000000-0000-0000-0000-000000001389","number":"I-1","lines":[{"id":"00000000-0000-0000-0000-00000000138a","text":"tea"},{"id":"00000000-0000-0000-0000-00000000138b","text":"cake"}]}
+startup errors:
+  an owner pointer on a list: BindingException: OwnerOfMany.invoices: an owner pointer holds one described object or an Option of one, not Invoice (8.5, XR-O6)
+  an owner pointer that is the identity: BindingException: OwnerAsIdentity.id: an owner pointer is no identity (8.5, XR-O6)
+  an owner pointer to a class without an identity: BindingException: home: an owner pointer is written as its owner's identity, and Address has none (8.5, XR-O6)

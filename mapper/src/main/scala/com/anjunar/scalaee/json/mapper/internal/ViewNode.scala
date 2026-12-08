@@ -17,6 +17,11 @@ private[mapper] final class ViewNode private (
 ):
   def selects(member: String): Boolean = all || children.containsKey(member)
 
+  /** Whether a path of the view names `member`: everything below a path does not (rule 3 selects, it does not name).
+    * What an owner pointer is written by (8.5, XR-O6) and what expands a reference (8.4, XR-O4).
+    */
+  def names(member: String): Boolean = !all && children.containsKey(member)
+
   def below(member: String): ViewNode =
     if all then ViewNode.All
     else

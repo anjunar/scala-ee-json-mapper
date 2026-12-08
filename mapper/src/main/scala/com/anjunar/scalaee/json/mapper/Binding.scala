@@ -49,6 +49,11 @@ trait BoundProperty:
   /** A map whose entries are fields of the owner (`@JsonInline`). */
   def inline: Boolean
 
+  /** The way back from an owned object to its owner (`JsonMapper.Builder.ownerPointer`, 8.5, Q-J1 (a′), XR-O6): never
+    * read from a document, written only where a view names it, and then as the owner's identity. Since 1.1.
+    */
+  def ownerPointer: Boolean = false
+
   /** The JSON form, as text: `String`, `Option[Long]`, `List[Tag]`, `enum Role`, a codec. */
   def form: String
 

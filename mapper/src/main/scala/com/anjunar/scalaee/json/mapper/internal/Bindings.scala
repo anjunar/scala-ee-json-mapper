@@ -4,10 +4,10 @@ import java.util.concurrent.ConcurrentHashMap
 
 import com.anjunar.scalaee.json.mapper.{Binding, BindingException, BindingMode, BoundProperty}
 import com.anjunar.scalaee.json.mapper.annotation.*
-import com.anjunar.scalaee.json.mapper.spi.{JsonCodec, NamingStrategy}
+import com.anjunar.scalaee.json.mapper.spi.{JsonCodec, NamingStrategy, ReferenceAdapter}
 import com.anjunar.scalaee.property.{ReadOnlyListProperty, ReadOnlyMapProperty, ReadOnlySetProperty}
 import com.anjunar.scalaee.property.resolution.{LogicalProperty, PropertyModel, PropertyResolver}
-import com.anjunar.scalaee.reflection.{AnnotatedElement, ClassDescriptor, ClassKind, EnumDescriptor, Parameter, PropertyKind, Reflection, Type, TypeToken, Visibility}
+import com.anjunar.scalaee.reflection.{AnnotatedElement, ClassDescriptor, ClassKind, EnumDescriptor, Parameter, PropertyKind, Reflection, SymbolId, Type, TypeToken, Visibility}
 
 /** A bound logical property (6.2). `form` is the value's form; for a list or set the element's, for a map the value's
   * (`keyForm` the key's).
@@ -24,10 +24,17 @@ private[mapper] final class BoundPropertyImpl(
     val ctorParam: Option[Parameter],
     val isIdentity: Boolean,
     val always: Boolean,
-    val inline: Boolean
+    val inline: Boolean,
+    override val ownerPointer: Boolean = false
 ) extends BoundProperty:
   import BoundPropertyImpl.*
   def memberName: String = logical.name
+
+  /** Whether `node` selects this property for output (7.2): the identity and `@JsonAlways` always, an owner pointer only
+    * where a path names it (8.5, XR-O6), any other where the node selects it.
+    */
+  def selectedBy(node: ViewNode): Boolean =
+    if ownerPointer then node.names(memberName) else isIdentity || always || node.selects(memberName)
 
   /** Taken from a document that updates an existing object. */
   def inputOnUpdate: Boolean = input && writable
@@ -73,15 +80,36 @@ private[mapper] final class BoundPropertyImpl(
     case _            => read(target)
 
   /** Equal for planning and for the stale check: a set by its elements, a map by its entries, whatever their order. */
-  def same(a: Any, b: Any): Boolean = kind match
-    case SetK =>
-      val x = a.asInstanceOf[Vector[Any]]
-      val y = b.asInstanceOf[Vector[Any]]
-      x.size == y.size && x.toSet == y.toSet
-    case _ =>
-      (a, b) match
-        case (x: Array[Byte], y: Array[Byte]) => x.sameElements(y) // `bytes`: an array compares by reference
-        case _                                => a == b
+  def same(a: Any, b: Any): Boolean =
+    if refs then sameWithReferences(a, b)
+    else
+      kind match
+        case SetK =>
+          val x = a.asInstanceOf[Vector[Any]]
+          val y = b.asInstanceOf[Vector[Any]]
+          x.size == y.size && x.toSet == y.toSet
+        case _ =>
+          (a, b) match
+            case (x: Array[Byte], y: Array[Byte]) => x.sameElements(y) // `bytes`: an array compares by reference
+            case _                                => a == b
+
+  /** The form holds references, which compare by their target's identity (8.4, XR-O4): the ORM's `Ref` with its target
+    * loaded is not equal to one with the same id that is not.
+    */
+  private val refs: Boolean =
+    def has(f: Form): Boolean = f match
+      case _: Form.Ref  => true
+      case o: Form.Opt  => has(o.inner)
+      case c: Form.Coll => has(c.element)
+      case m: Form.MapF => has(m.value)
+      case _            => false
+    has(valueForm)
+
+  private def sameWithReferences(a: Any, b: Any): Boolean = kind match
+    case ListK => sameSeq(valueForm, a.asInstanceOf[Vector[Any]], b.asInstanceOf[Vector[Any]])
+    case SetK  => sameSet(valueForm, a.asInstanceOf[Vector[Any]], b.asInstanceOf[Vector[Any]])
+    case MapK  => sameMap(valueForm, a.asInstanceOf[scala.collection.Map[Any, Any]], b.asInstanceOf[scala.collection.Map[Any, Any]])
+    case _     => BoundPropertyImpl.sameValue(valueForm, a, b)
 
   /** Writable but bound: refuses writes (Prop. 12.4). Only a scalar holder can be bound. */
   def isBound(target: Any): Boolean = logical match
@@ -121,6 +149,7 @@ private[mapper] final class BoundPropertyImpl(
   val holdsObjects: Boolean =
     def objs(f: Form): Boolean = f match
       case _: Form.Obj  => true
+      case _: Form.Ref  => true
       case o: Form.Opt  => objs(o.inner)
       case c: Form.Coll => objs(c.element)
       case m: Form.MapF => objs(m.value)
@@ -132,9 +161,10 @@ private[mapper] final class BoundPropertyImpl(
   /** The described positions inside this property's form: checked (6.10) whenever the property is written, also when
     * it is empty, so that a mistake does not wait for the first element.
     */
-  private val positions: Array[Form.Obj] =
-    def objs(f: Form): Vector[Form.Obj] = f match
+  private val positions: Array[Form] =
+    def objs(f: Form): Vector[Form] = f match
       case o: Form.Obj  => Vector(o)
+      case r: Form.Ref  => Vector(r)
       case o: Form.Opt  => objs(o.inner)
       case c: Form.Coll => objs(c.element)
       case m: Form.MapF => objs(m.value)
@@ -144,8 +174,30 @@ private[mapper] final class BoundPropertyImpl(
   def checkPositions(): Unit =
     var i = 0
     while i < positions.length do
-      positions(i).check()
+      positions(i) match
+        case o: Form.Obj => o.check()
+        case r: Form.Ref => r.check()
+        case _           => ()
       i += 1
+    if ownerPointer && ownerIdentity == null then
+      throw BindingException(s"${logical.name}: an owner pointer is written as its owner's identity, and ${ownerForm.nn.declared.show} has none (8.5, XR-O6)")
+
+  /** An owner pointer's position: the described class it points at (8.5, XR-O6); `null` for any other property. */
+  val ownerForm: Form.Obj | Null =
+    if !ownerPointer then null
+    else
+      valueForm match
+        case o: Form.Obj => o
+        case o: Form.Opt =>
+          o.inner match
+            case x: Form.Obj => x
+            case _           => null
+        case _ => null
+
+  /** The identity an owner pointer writes: the declared type's at a polymorphic position (6.8, rule 6). */
+  def ownerIdentity: BoundPropertyImpl | Null =
+    val o = ownerForm
+    if o == null then null else if o.polymorphic then o.identity else o.onlyBinding.identityImpl
 
 private[mapper] object BoundPropertyImpl:
   final val Scalar = 0
@@ -153,6 +205,44 @@ private[mapper] object BoundPropertyImpl:
   final val SetK   = 2
   final val MapK   = 3
   final val Plain  = 4
+
+  /** Equality of two values of `form` where references compare by identity (8.4, XR-O4), everything else as `same`. */
+  def sameValue(form: Form, a: Any, b: Any): Boolean = form match
+    case r: Form.Ref => r.idOf(a) == r.idOf(b)
+    case o: Form.Opt =>
+      (a, b) match
+        case (Some(x), Some(y))   => sameValue(o.inner, x, y)
+        case (None | null, _)     => a == b
+        case (_, None | null)     => a == b
+        case (x, y)               => sameValue(o.inner, x, y)
+    case c: Form.Coll =>
+      (a, b) match
+        case (x: Iterable[?], y: Iterable[?]) =>
+          if c.kind == Form.CollKind.Set then sameSet(c.element, x.toVector, y.toVector)
+          else sameSeq(c.element, x.toVector, y.toVector)
+        case _ => a == b
+    case m: Form.MapF =>
+      (a, b) match
+        case (x: scala.collection.Map[?, ?], y: scala.collection.Map[?, ?]) =>
+          sameMap(m.value, x.asInstanceOf[scala.collection.Map[Any, Any]], y.asInstanceOf[scala.collection.Map[Any, Any]])
+        case _ => a == b
+    case _ =>
+      (a, b) match
+        case (x: Array[Byte], y: Array[Byte]) => x.sameElements(y)
+        case _                                => a == b
+
+  def sameSeq(element: Form, a: Vector[Any], b: Vector[Any]): Boolean =
+    a.size == b.size && a.indices.forall(i => sameValue(element, a(i), b(i)))
+
+  /** Sets by their elements, whatever their order; references by identity. */
+  def sameSet(element: Form, a: Vector[Any], b: Vector[Any]): Boolean =
+    def key(x: Any): Any = element match
+      case r: Form.Ref => ("reference", r.idOf(x))
+      case _           => x
+    a.size == b.size && a.map(key).toSet == b.map(key).toSet
+
+  def sameMap(value: Form, a: scala.collection.Map[Any, Any], b: scala.collection.Map[Any, Any]): Boolean =
+    a.size == b.size && a.forall((k, x) => b.get(k).exists(y => sameValue(value, x, y)))
 
 /** The binding of one class and applied type (6.1). */
 private[mapper] final class BindingImpl(
@@ -258,7 +348,8 @@ private[mapper] final class BindingImpl(
         if p.inputOnUpdate then "in" else if p.inputOnCreate then "in-on-create" else "",
         if p.ctorParam.isDefined then "ctor" else "",
         if p.always then "always" else "",
-        if p.inline then "inline" else ""
+        if p.inline then "inline" else "",
+        if p.ownerPointer then "owner" else ""
       ).filter(_.nonEmpty).mkString(",")
       s"  $p [$flags]"
     }).mkString("\n")
@@ -273,7 +364,12 @@ private[mapper] final class BindingConfig(
     val codecs: Map[Type, JsonCodec[Any]],
     val identities: Vector[(ClassDescriptor[?], String)],
     val typeKey: String,
-    val longAsString: Boolean
+    val longAsString: Boolean,
+    /** The annotations that mark an owner pointer (8.5, XR-O6). */
+    val ownerMarks: Vector[TypeToken[Any]] = Vector.empty
+,
+    /** The reference adapters by their reference class (8.4, XR-O4). */
+    val references: Map[SymbolId, ReferenceAdapter[Any]] = Map.empty
 )
 
 /** The bindings and forms of one mapper, built on first use and cached per type (6.10, 18.1). */
@@ -304,6 +400,7 @@ private[mapper] final class Bindings(val config: BindingConfig):
     val seen  = scala.collection.mutable.HashSet.empty[Type]
     val stack = scala.collection.mutable.Stack.empty[Type]
     def visit(f: Form): Unit = f match
+      case r: Form.Ref  => visit(r.target)
       case o: Form.Obj =>
         for c <- o.candidateBindings do
           val ct = if c.descriptor.id == o.declaredClass.id then o.declared else Type.Class(c.descriptor.id)
@@ -315,7 +412,11 @@ private[mapper] final class Bindings(val config: BindingConfig):
     visit(form(tpe, s"the root ${tpe.show}"))
     while stack.nonEmpty do
       val t = stack.pop()
-      if seen.add(t) then binding(t).bound.foreach(p => visit(p.valueForm))
+      if seen.add(t) then
+        binding(t).bound.foreach { p =>
+          visit(p.valueForm)
+          p.checkPositions()
+        }
     seen.size
 
   private def build(tpe: Type): BindingImpl =
@@ -407,6 +508,18 @@ private[mapper] final class Bindings(val config: BindingConfig):
                 case _             => false
           if !stringKeys then throw BindingException(s"$where: @JsonInline needs a map with String keys, not ${valueForm.label} (6.9)")
         val isIdentity = m.isAnnotated[JsonId] || config.identities.exists((d, member) => member == p.name && (owner.id == d.id || owner.isSubclassOf(d)))
+        val ownerPointer = config.ownerMarks.exists(t => m.isAnnotated[Any](using t))
+        if ownerPointer then
+          def notOwner(why: String) = throw BindingException(s"$where: an owner pointer $why (8.5, XR-O6)")
+          if isIdentity then notOwner("is no identity")
+          if m.isAnnotated[JsonAlways] then notOwner("is written only where a view names it, not with @JsonAlways")
+          if inline then notOwner("holds one object, it is no inlined map")
+          val holdsOne = (kind == BoundPropertyImpl.Scalar || kind == BoundPropertyImpl.Plain) && (valueForm match
+            case _: Form.Obj => true
+            case o: Form.Opt => o.inner.isInstanceOf[Form.Obj]
+            case _           => false
+          )
+          if !holdsOne then notOwner(s"holds one described object or an Option of one, not ${valueForm.label}")
         if isIdentity && !identityForm(kind, valueForm) then
           throw BindingException(s"$where: an identity's JSON form must be a string or a number, not ${valueForm.label} (6.8)")
         Some(
@@ -417,12 +530,13 @@ private[mapper] final class Bindings(val config: BindingConfig):
             valueForm,
             keyForm,
             output = !ignore.exists(_.output),
-            input = !ignore.exists(_.input) && !code,
+            input = !ignore.exists(_.input) && !code && !ownerPointer,
             writable = p.isWritable,
             ctorParam = m.constructorParameter,
             isIdentity = isIdentity,
             always = m.isAnnotated[JsonAlways],
-            inline = inline
+            inline = inline,
+            ownerPointer = ownerPointer
           )
         )
 
@@ -447,12 +561,25 @@ private[mapper] final class Bindings(val config: BindingConfig):
       val prior = forms.putIfAbsent(tpe, f)
       if prior != null then prior else f
 
+  /** The form of a reference type (8.4): its adapter's target, which must be a described class. */
+  private def referenceForm(sym: SymbolId, tpe: Type, where: String): Form =
+    val adapter = config.references(sym)
+    val target =
+      try adapter.target(tpe)
+      catch case e: IllegalArgumentException => throw BindingException(s"$where: ${e.getMessage}", e)
+    form(target, where) match
+      case o: Form.Obj => new Form.Ref(adapter, tpe, o)
+      case other       => throw BindingException(s"$where: a reference points at a described class, not ${other.label} (8.4)")
+
   private def makeForm(tpe: Type, where: String): Form =
     config.codecs.get(tpe) match
       case Some(c) => new Form.Codec(c, tpe.show)
       case None =>
         tpe match
           case Type.Annotated(u, _) => form(u, where)
+          // A reference class (8.4): generic as the ORM's Ref[T], or a class of its own whose adapter names the target.
+          case Type.Class(sym) if config.references.contains(sym)             => referenceForm(sym, tpe, where)
+          case Type.Applied(Type.Class(sym), _) if config.references.contains(sym) => referenceForm(sym, tpe, where)
           case Type.Class(sym) =>
             sym.fullName match
               case "java.lang.String" | "scala.Predef.String" => Form.Str

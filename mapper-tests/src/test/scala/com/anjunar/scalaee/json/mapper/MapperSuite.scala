@@ -1,6 +1,7 @@
 package com.anjunar.scalaee.json.mapper
 
 import com.anjunar.scalaee.json.Json
+import com.anjunar.scalaee.json.mapper.conformance.Store
 import com.anjunar.scalaee.json.mapper.conformance.model.*
 import com.anjunar.scalaee.json.mapper.conformance.model.bad.*
 import com.anjunar.scalaee.json.mapper.internal.{BindingImpl, Form, ViewNode}
@@ -247,4 +248,69 @@ class MapperSuite extends munit.FunSuite:
   test("9.2, XR-UI11: the rules name the fallback") {
     assertEquals(InputRules.lenient.toString, "lenient")
     assertEquals(InputRules.lenient.withUnknownType(UnknownType.Declared).toString, "lenient, unknown types as declared")
+  }
+
+  // 1.1: references (8.4, XR-O4) and owner pointers (8.5, XR-O6)
+
+  private val refs = JsonMapper.builder.access(AccessControl.permitAll).reference(RefAdapter).build()
+
+  private def ticket(): (Ticket, Member) =
+    val ada = Member(); ada.name.set("Ada")
+    val t   = Ticket(); t.assignee.set(Ref.of(ada)); t.reviewer.set(Some(Ref(ada.id.get)))
+    (t, ada)
+
+  test("8.4: a reference is its identity; a loaded one expands only where the view continues through its target") {
+    val (t, ada) = ticket()
+    val all      = obj(refs.write(t))
+    assertEquals(all("assignee"), Json.Obj("id" -> Json.Str(ada.id.get.toString)))
+    assertEquals(all("labels"), Json.Arr(Vector.empty))
+    assertEquals(all("party"), Json.Null)
+    val expanded = obj(refs.write(t, View[Ticket](_.assignee.get.get.name, _.reviewer.get.get.get.name)))
+    assertEquals(expanded("assignee"), Json.Obj("id" -> Json.Str(ada.id.get.toString), "name" -> Json.Str("Ada")))
+    assertEquals(expanded("reviewer"), Json.Obj("id" -> Json.Str(ada.id.get.toString)))
+  }
+
+  test("8.4: an unchanged reference asks the resolver nothing; another is answered as a reference to the target") {
+    val (t, ada) = ticket()
+    val bob      = Member()
+    val unchanged = refs.prepare(refs.write(t), t)
+    assertEquals((unchanged.rounds, unchanged.changes.size), (0, 0))
+    val store = Store(bob.id.get -> bob)
+    val other = refs.withResolver(store).merge(Json.parse(s"""{"assignee":{"id":"${bob.id.get}"}}"""), t)
+    assertEquals(other.changes.size, 1)
+    assert(t.assignee.get.isLoaded && (t.assignee.get.get eq bob))
+    assert(ada.name.get == "Ada")
+  }
+
+  test("8.4: a document never creates the target of a reference nor writes into it") {
+    val (t, _) = ticket()
+    val created = refs.prepare(Json.parse("""{"assignee":{"name":"Eve"}}"""), t)
+    assertEquals(problemCodes(created), Vector("/assignee reference-not-found"))
+    assertEquals(notes(created), Vector("/assignee/name not-accepted"))
+    val unknown = refs.prepare(Json.parse("""{"assignee":{"id":"00000000-0000-0000-0000-000000000009"}}"""), t)
+    assertEquals(problemCodes(unknown), Vector("/assignee reference-not-found"))
+  }
+
+  test("8.4: a reference class whose adapter names no target is a startup error") {
+    object MoneyAdapter extends spi.ReferenceAdapter[Money]:
+      val referenceClass                              = Reflection.of[Money]
+      def id(reference: Money): Option[Any]           = None
+      def loaded(reference: Money): Option[AnyRef]    = None
+      def empty: Money                                = Money(BigDecimal(0))
+      def of(target: AnyRef): Money                   = empty
+    val m = JsonMapper.builder.access(AccessControl.permitAll).reference(MoneyAdapter).build()
+    val e = intercept[BindingException](m.bindingOf[Customer])
+    assert(e.getMessage.contains("names no target"), e.getMessage)
+  }
+
+  test("8.5: an owner pointer is never read, and written only as its owner's identity where a view names it") {
+    val owners = JsonMapper.builder.access(AccessControl.permitAll).ownerPointer[OwnerMark].build()
+    val inv    = Invoice(); val line = InvoiceLine(); inv.lines.setAll(Seq(line)); line.invoice.set(Some(inv))
+    assert(owners.bindingOf[InvoiceLine].property("invoice").exists(p => p.ownerPointer && !p.input))
+    assert(!keys(obj(owners.write(inv))("lines").asInstanceOf[Json.Arr].elements.head).contains("invoice"))
+    val named = obj(owners.write(inv, View[Invoice](_.lines.each.invoice.get.get.number)))("lines").asInstanceOf[Json.Arr].elements.head
+    assertEquals(obj(named)("invoice"), Json.Obj("id" -> Json.Str(inv.id.get.toString)))
+    val read = owners.prepareNew[InvoiceLine](Json.parse(s"""{"text":"t","invoice":{"id":"${inv.id.get}"}}"""))
+    assertEquals(notes(read), Vector("/invoice read-only"))
+    assertEquals(read.apply().target.invoice.get, None)
   }
