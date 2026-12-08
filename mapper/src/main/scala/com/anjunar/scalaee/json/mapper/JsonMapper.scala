@@ -138,6 +138,15 @@ trait JsonMapper:
     */
   def messages: ProblemMessages = ProblemMessages.english
 
+  /** The identity of `value` in the form the mapper writes it in `{"id": …}` (6.8): a `Json.Str` or a `Json.Num` for the
+    * usual identity types; `None` for `null`, for a class without an identity and for an empty identity (`None`, `""`).
+    * The binding is the run-time class's, as in `write`; through an `Option`, and of a reference type (8.4) its
+    * target's identity. Not asked of the access control: the caller holds the object. For a client that sends an object
+    * where a path or query parameter names it (Scala EE JAX-RS's A-RS11; the plan's A-J7). Since 1.1.
+    */
+  def identityJson[T](value: T)(using t: TypeToken[T]): Option[Json] = identityJson(value, t.tpe)
+  def identityJson(value: Any, tpe: Type): Option[Json]               = None
+
 object JsonMapper:
   def builder: Builder = new Builder
 
@@ -147,6 +156,12 @@ object JsonMapper:
   val permitAll: JsonMapper = builder.access(AccessControl.permitAll).build()
 
   /** Whether the class of `sub` is the class of `base` or below it. */
+  /** An identity's own form, without an `Option` around it (6.8). */
+  private def leafOf(f: Form): Form.Leaf = f match
+    case o: Form.Opt  => leafOf(o.inner)
+    case l: Form.Leaf => l
+    case other        => throw BindingException(s"an identity has the form ${other.label} (6.8)")
+
   private def isBelow(sub: TypeToken[?], base: TypeToken[?]): Boolean =
     (sub.tpe.classSymbol, base.tpe.classSymbol) match
       case (Some(s), Some(b)) =>
@@ -449,6 +464,32 @@ object JsonMapper:
       )
 
     override def messages: ProblemMessages = shared.messages
+
+    override def identityJson(value: Any, tpe: Type): Option[Json] =
+      def of(v: Any, form: Form): Option[Json] =
+        if v == null then None
+        else
+          form match
+            case o: Form.Obj =>
+              val u = if unwrapper == null then v.asInstanceOf[AnyRef] else unwrapper.nn.unwrap(v.asInstanceOf[AnyRef])
+              val b = o.bindingFor(u)
+              if b == null then throw IllegalArgumentException(s"${u.getClass.getName} is no ${o.declaredClass.name} (6.8)")
+              val id = b.identityImpl
+              if id == null then None
+              else
+                val raw = b.identityOf(u)
+                if raw == null then None else Some(JsonMapper.leafOf(id.valueForm).encode(raw)).filter(j => j != Json.Null && j != Json.Str(""))
+            case r: Form.Ref =>
+              r.check()
+              val raw = r.idOf(v)
+              if raw == null then None else Some(r.identityLeaf.encode(raw))
+            case o: Form.Opt =>
+              v match
+                case None    => None
+                case Some(x) => of(x, o.inner)
+                case other   => of(other, o.inner)
+            case _ => None
+      of(value, rootForm(tpe))
     override def views: Map[String, View[?]] = shared.named
     override def defaultView[E](using t: TypeToken[E]): View[E] =
       val v = defaultOf(t.tpe)

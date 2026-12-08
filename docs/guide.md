@@ -228,6 +228,17 @@ target), `Refused` is `reference-refused`; other keys beside the identity are `n
 changes the target through a reference. An unchanged reference asks nothing. A resolver that lets a caller point at a
 target without loading it answers `Existing` with a reference to that identity.
 
+A bare identity in place of `{"id": …}`, a string or a number as the identity's form reads it, is read the same way,
+so that a server takes the id strings an older client sends. The other way round, `identityJson` gives an object's
+identity as a document writes it, for a path or query parameter that names an object (15.1), and `None` where there is
+none to send (`null`, a class without an identity, an identity not yet assigned):
+
+```scala
+refs.merge(Json.parse("""{"assignee":"…"}"""), ticket)  // as {"assignee":{"id":"…"}}
+refs.identityJson(ticket.assignee.get)                   // Some(Json.Str("…")): the target's, loaded or not
+refs.identityJson(ada)                                   // the same form for the object itself
+```
+
 An owned child's member that points back at its owner, the ORM's `@Owner`, is marked by its annotation:
 `ownerPointer[Owner]` (8.5). The mapper never reads it (a document that sets it is `read-only`) and writes it only
 where a view names it, as the owner's identity:

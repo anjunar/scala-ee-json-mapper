@@ -337,6 +337,23 @@ class MapperSuite extends munit.FunSuite:
     assertEquals(refs.prepare(Json.parse("""{"assignee":[1]}"""), ticket).problems.all.head.message, "expected null, an identity or an object with the identity of Member (a reference), found an array")
   }
 
+  test("15.1 (1.1, A-J7): identityJson gives an object's identity as a document writes it") {
+    def tpe[T](using t: TypeToken[T]) = t.tpe
+    val post = BlogPost()
+    assertEquals(mapper.identityJson(post), Some(Json.Str(post.id.get.toString)))
+    assertEquals(mapper.identityJson(post, tpe[Entity]), Some(Json.Str(post.id.get.toString)), "the run-time class's binding")
+    assertEquals(mapper.identityJson(Chain(7L, "c")), Some(Json.parse("7")))
+    assertEquals(mapper.identityJson(Option(post)), Some(Json.Str(post.id.get.toString)))
+    assertEquals(mapper.identityJson[BlogPost](null), None)
+    assertEquals(mapper.identityJson(Draft()), None, "no identity yet")
+    assertEquals(mapper.identityJson(Point(1, 2)), None, "no identity at all")
+    intercept[IllegalArgumentException](mapper.identityJson(post, tpe[User]))
+    val bob  = Member()
+    val refs = JsonMapper.builder.access(AccessControl.permitAll).reference(RefAdapter).build()
+    assertEquals(refs.identityJson[Ref[Member]](Ref(bob.id.get)), Some(Json.Str(bob.id.get.toString)))
+    assertEquals(refs.identityJson(Ref.empty[Member]), None)
+  }
+
   test("15.1 (1.1): a form that takes a Type refuses a view of another class, through collections and Option") {
     def tpe[T](using t: TypeToken[T]) = t.tpe
     val post = BlogPost(); post.title.set("T")

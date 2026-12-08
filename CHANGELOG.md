@@ -58,6 +58,10 @@
 * `scala-ee-json-mapper`: a bare identity where a reference is read, a string or a number, reads as `{"id": …}`
   (the ORM's F-W7-1, 8.4), so that a server that writes references as objects still takes the id strings of the ORM's
   1.0 codec. Writing and schemas are unchanged.
+* `scala-ee-json-mapper`: `identityJson(value)` and its `Type` form give an object's identity as a document writes it in
+  `{"id": …}`, for a path or query parameter that names an object (the plan's A-J7, for Scala EE JAX-RS's A-RS11, 15.1):
+  the run-time class's identity, through `Option` and references (8.4); `None` for `null`, a class without an identity
+  and an identity not yet assigned; an object of another class is an `IllegalArgumentException`.
 
 ## 1.0.0 (2026-12-08)
 

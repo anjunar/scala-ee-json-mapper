@@ -1,0 +1,17 @@
+the identity as a document writes it, for a path or query parameter:
+  a UUID: "00000000-0000-0000-0000-000000001771"
+  a Long: 42
+  through the builder's identity: "k-1"
+  a subclass at its base class: "00000000-0000-0000-0000-000000001777"
+  through an Option: "00000000-0000-0000-0000-000000001772"
+  of a reference, loaded or not: "00000000-0000-0000-0000-000000001777", "00000000-0000-0000-0000-000000001771"
+  the Type form: "00000000-0000-0000-0000-000000001771"
+ok   the same as the identity written in {"id": ...}
+none:
+  null: None
+  no identity yet: None
+  an empty reference: None
+  None: None
+  a class without an identity: None
+  a value: None
+  an object of another class: IllegalArgumentException: com.anjunar.scalaee.json.mapper.conformance.model.Member is no Label (6.8)

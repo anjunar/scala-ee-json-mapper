@@ -126,6 +126,11 @@ class GuideSuite extends munit.FunSuite:
     assertEquals(obj(refs.write(ticket, View[Ticket](_.assignee.get.get.name)))("assignee").render, s"""{"id":"${ada.id.get}","name":"Ada"}""")
     val _ = refs.merge(Json.parse(s"""{"assignee":{"id":"${bob.id.get}"}}"""), ticket)
     assert(ticket.assignee.get.get eq bob)
+    ticket.assignee.set(Ref.of(ada))
+    val _ = refs.merge(Json.parse(s"""{"assignee":"${bob.id.get}"}"""), ticket)   // a bare identity (1.1)
+    assert(ticket.assignee.get.get eq bob)
+    assertEquals(refs.identityJson(ticket.assignee.get), Some(Json.Str(bob.id.get.toString)))
+    assertEquals(refs.identityJson(ada), Some(Json.Str(ada.id.get.toString)))
 
     val owners  = JsonMapper.builder.access(AccessControl.permitAll).ownerPointer[OwnerMark].build()
     val invoice = Invoice(); val line = InvoiceLine(); invoice.lines.setAll(Seq(line)); line.invoice.set(Some(invoice))

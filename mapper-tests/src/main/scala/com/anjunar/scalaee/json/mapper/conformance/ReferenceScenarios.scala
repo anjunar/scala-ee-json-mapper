@@ -20,6 +20,7 @@ object ReferenceScenarios:
   def run(): Unit =
     ownerPointers()
     references()
+    identities()
 
   // -------------------------------------------------------------------------------------------------------------------
   // Owner pointers (8.5, XR-O6)
@@ -251,6 +252,34 @@ object ReferenceScenarios:
     t.ticket.labels.setAll(Seq(Ref(t.tea.id.get)))
     line(s"  another assignee, a label less: ${tracking.changes.render}")
     line(s"a codec for the applied type wins (6.5): ${outcome(JsonMapper.builder.access(AccessControl.permitAll).reference(RefAdapter).codec[Ref[Member]](RefAsText).build().write(t.ticket, View[Ticket](_.assignee, _.creator)))}")
+  }
+
+  // -------------------------------------------------------------------------------------------------------------------
+  // An object's identity as JSON (15.1; the plan's A-J7, for Scala EE JAX-RS's A-RS11)
+
+  private def identities(): Unit = section("identity-json") {
+    val w = world()
+    val m = refs(w.store)
+    def ident(o: => Option[Json]): String = outcome(o.fold("None")(_.render))
+    def tpe[T](using t: TypeToken[T]) = t.tpe
+    line("the identity as a document writes it, for a path or query parameter:")
+    line(s"  a UUID: ${ident(m.identityJson(w.ada))}")
+    line(s"  a Long: ${ident(m.identityJson(Chain(42L, "a")))}")
+    line(s"  through the builder's identity: ${ident(JsonMapper.builder.access(AccessControl.permitAll).identity[Keyed](_.key).build().identityJson[Keyed]({ val d = Document(); d.key.set("k-1"); d }))}")
+    line(s"  a subclass at its base class: ${ident(m.identityJson[Party](w.crew))}")
+    line(s"  through an Option: ${ident(m.identityJson(Option(w.bob)))}")
+    line(s"  of a reference, loaded or not: ${ident(m.identityJson(w.ticket.party.get))}, ${ident(m.identityJson(w.ticket.assignee.get))}")
+    line(s"  the Type form: ${ident(m.identityJson(w.ada, tpe[Member]))}")
+    check("the same as the identity written in {\"id\": ...}",
+      m.identityJson(w.ada).contains(m.write(w.ada, View[Member](_.id)).asInstanceOf[Json.Obj]("id")))
+    line("none:")
+    line(s"  null: ${ident(m.identityJson[Member](null))}")
+    line(s"  no identity yet: ${ident(m.identityJson(Draft()))}")
+    line(s"  an empty reference: ${ident(m.identityJson[Ref[Member]](Ref.empty[Member]))}")
+    line(s"  None: ${ident(m.identityJson[Option[Member]](None))}")
+    line(s"  a class without an identity: ${ident(m.identityJson(Point(1, 2)))}")
+    line(s"  a value: ${ident(m.identityJson("x"))}")
+    line(s"  an object of another class: ${ident(m.identityJson(w.ada, tpe[Label]))}")
   }
 
 /** A resolver that accepts every identity without loading its target: it answers with a reference to it (8.4). */

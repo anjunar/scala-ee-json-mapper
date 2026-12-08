@@ -362,3 +362,41 @@ Decisions taken in the work:
 | Scala 3.10.1 | `testFull` and the five programs without the native image: PASS, the same 57 scenarios and 1,482 lines (`evidence/checks-xr-3.10.1.txt`) |
 
 Both runs used all cores.
+
+## 12. A-J7: an object's identity as JSON
+
+Built on 2026-12-08, draft 0.27 (E-J20). The plan's A-J7, for Scala EE JAX-RS's A-RS11: the owner's one REST contract
+of the same day ("Ja, umstellen") has the client send an object where a path or query parameter names it, and the
+server's `EntityLoader` load it by its identity. The client's half asks the mapper for that identity in the form a
+document writes it; JAX-RS confirmed the signature before it was built. (The plan's A-J7 is not the assumption A-J7
+of the architecture's assumptions table, an older id of another series.)
+
+```scala
+mapper.identityJson(post)                          // Some(Json.Str("0190…")), as in {"id": "0190…"}
+mapper.identityJson(order, summon[TypeToken[Order]].tpe)
+mapper.identityJson[Ref[Member]](Ref(id))          // the target's identity, loaded or not
+mapper.identityJson(Draft())                       // None: no identity yet
+```
+
+Decisions taken in the work:
+
+1. **The identity's own form, as a document writes it.** The result is what `write` puts in `{"id": …}`, a
+   `Json.Str` for a UUID or a string, a `Json.Num` for a number, so that the server reads the parameter as it reads
+   a bare identity (section 11). The scenario checks that it equals the `id` of `write(View[Member](_.id))`.
+2. **The binding is the run-time class's**, as `write` takes it: a subclass at its base class gives its own
+   identity, and the builder's `identity[T]` counts. A reference type (8.4) gives its target's identity whether the
+   target is loaded or not; an `Option` its content's.
+3. **`None` where there is nothing to send**: `null`, `None`, a class without an identity, a value type, an
+   identity not yet assigned (`None` or `""`). An object of another class than the type given is a programming
+   error and throws `IllegalArgumentException`, as a view of another class does (section 11).
+4. **The access control is not asked.** The caller holds the object; the identity names it, it does not show it.
+   A trait method with a default body (`None`), so `apiCheck` against 1.0.0 stays without a problem.
+
+| What | Result |
+|---|---|
+| `mapperConformanceCheck` | 58 scenarios with the new `identity-json`, 1,500 lines, identical to the golden files on HotSpot, in a native image and on Node.js after `fastLinkJS` and `fullLinkJS`; the other 57 unchanged |
+| Unit tests | `MapperSuite`: one test (UUID, number, base class, `Option`, references, the `None` cases, the refusal); `GuideSuite`'s section 12 with the bare identity and `identityJson` of the guide; on the JVM and Scala.js rows |
+| `forbiddenApiCheck`, `apiCheck` against 1.0.0, the other programs, `pilotCheck` | PASS; `apiCheck` without a problem in any module, against 1.0.0 and against itself; the pilot unchanged (`evidence/checks-aj7-3.9.0.txt`) |
+| Scala 3.10.1 | `testFull` and the five programs without the native image: PASS, the same 58 scenarios and 1,500 lines (`evidence/checks-aj7-3.10.1.txt`) |
+
+Both runs used all cores.
