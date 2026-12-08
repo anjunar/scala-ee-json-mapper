@@ -1,13 +1,14 @@
 # 1.1: report
 
 One section per item of the Anjunar Stack plan (`IdeaProjects/ANJUNAR-STACK-PLAN.md`, section 3), in the order they
-were built on `master`: A-J1, references and owner pointers, in sections 1 to 5; A-J2, the JDK types, in section 6.
+were built on `master`: A-J1, references and owner pointers, in sections 1 to 5; A-J2, the JDK types, in section 6; A-J3, names and
+exclusions on the builder, in section 7.
 
 | | |
 |---|---|
 | Work | The ORM's XR-O4 (the reference SPI for its `Ref[T]`) and XR-O6 (its `@Owner` members), decided by the owner for the mapper's 1.1 (docs/ARCHITECTURE.md 21.4); the Anjunar Stack plan's A-J1 (`IdeaProjects/ANJUNAR-STACK-PLAN.md`, section 3), which the owner approved on 2026-12-08 |
 | Started | 2026-12-08, at the owner's "Dann mal v1.1", on `master` (1.1.0-SNAPSHOT) after 1.0.0 was tagged |
-| State | A-J1 implemented and verified on Windows, Scala 3.9.0 and 3.10.1; committed locally on `master` (`5ebc6af`), published to `~/.ivy2/local` as 1.1.0-SNAPSHOT, not pushed. A-J2 as section 6 says |
+| State | A-J1 implemented and verified on Windows, Scala 3.9.0 and 3.10.1; committed locally on `master` (`5ebc6af`), published to `~/.ivy2/local` as 1.1.0-SNAPSHOT, not pushed. A-J2 committed as `c641ee8` and published the same way (section 6); A-J3 as section 7 says |
 | Acceptance | The ORM's WP7 gate: "the mapper's conformance cases for references run against the ORM". The cases are the scenarios `references` and `owner-pointers`, whose model stands in for the ORM's types, so the ORM can run them against its own (section 4) |
 | Evidence | E-J14: `mapper-tests/golden/references.log`, `mapper-tests/golden/owner-pointers.log`, `MapperSuite`, `GuideSuite`, this report |
 
@@ -135,3 +136,46 @@ Decisions taken in the work:
 | Scala 3.10.1 | `testFull` and the five programs without the native image: PASS, the same 52 scenarios and 1,284 lines (`evidence/checks-aj2-3.10.1.txt`) |
 
 The checks on 3.9.0 ran on the E-cores while another session held `LOADRUN.lock`, those on 3.10.1 on all cores.
+
+## 7. A-J3: names and exclusions on the builder
+
+What `@JsonProperty` and `@JsonIgnore` say can be said on the builder, for a class one cannot annotate (6.9, 15.2,
+E-J16). 15.2 has shown `.bind[RestLink](…)` since draft 0.1; 1.0 did not build it, and the audit found the gap (its
+6.5).
+
+```scala
+JsonMapper.builder.access(access)
+  .bind[RestLink](_.name(_.href, "url").ignore(_.internal))
+  .bind[UserLogin](_.name(_.login, "user").ignoreOnOutput(_.secret).ignoreOnInput(_.note).name(_.display, "display"))
+  .bind[AdminLogin](_.name(_.login, "admin"))
+```
+
+`bind[E]` takes a function on `Members[E]`, an immutable value with `name`, `ignore`, `ignoreOnInput` and
+`ignoreOnOutput` from selectors (Prop. 23.3) and `nameOf` and `ignoreOf` from paths built elsewhere.
+
+Decisions taken in the work:
+
+1. **A rule names a member of the class itself.** A selector with more than one step (`_.author.get.get.nickName`) is
+   an `IllegalArgumentException` when the rule is made, as an empty name is; a rule is per class, as an annotation is.
+2. **Rules follow the class hierarchy**, as `identity` does: a rule for `UserLogin` holds for `AdminLogin`. A subclass's
+   rule wins over its base class's, and of two for one class the later. The builder's name wins over `@JsonProperty`,
+   so that a class from a library whose annotations do not fit can be renamed.
+3. **Exclusions add up.** `ignoreOnOutput` on the builder and `@JsonIgnore(output = false)` on the member exclude it
+   both ways; nothing on the builder brings back what an annotation excludes.
+4. **A name is a marker.** As `@JsonProperty` does, it opts a `lazy val` or a `def` in (`display`), binds the member
+   under `BindingMode.Annotated`, and on a member that is not bound it is a `BindingException` (6.10): "UserLogin.secret
+   carries a name on the builder (bind) but is not bound: the builder's bind excludes it from output and input".
+5. **The other annotations get no builder form.** `@JsonId` has `identity[E]`, `@JsonWith` a codec per type;
+   `@JsonAlways`, `@JsonInline` and `@JsonTypeName` have none, since the stack does not need them. 6.9 said before that
+   everything an annotation says can be said on the builder; it now says what can.
+6. **The names reach everything else.** Validation's names (`memberNames`), schemas, the planner and tracking read the
+   binding, so a builder name is the name everywhere, as the scenario shows for `memberNames` and the schema.
+
+| What | Result |
+|---|---|
+| `mapperConformanceCheck` | 53 scenarios with the new `member-rules`, 1,334 lines, identical to the golden files on HotSpot, in a native image and on Node.js after `fastLinkJS` and `fullLinkJS`; the other 52 unchanged |
+| Unit tests | `MapperSuite`: three tests (the rules along the hierarchy and against `@JsonProperty`; `BindingMode.Annotated` and the startup error; the two `IllegalArgumentException`s), on the JVM and Scala.js rows |
+| `forbiddenApiCheck`, `apiCheck` against 1.0.0, the other programs, `pilotCheck` | PASS; `apiCheck` without a problem in any module, its summary unchanged (`evidence/checks-aj3-3.9.0.txt`) |
+| Scala 3.10.1 | `testFull` and the five programs without the native image: PASS, the same 53 scenarios and 1,334 lines (`evidence/checks-aj3-3.10.1.txt`) |
+
+Both runs used all cores.

@@ -1,0 +1,49 @@
+RestLink as "RestLink", constructor(rel, href, internal?)
+  rel: String [out,in-on-create,ctor]
+  url: String [out,in-on-create,ctor]
+UserLogin as "UserLogin", constructor(login?, secret?, note?)
+  user: String [out,in,ctor]
+  secret: String [in,ctor]
+  note: String [out,ctor]
+  display: String [out]
+AdminLogin as "AdminLogin", constructor(level?)
+  level: Int [out,in,ctor]
+  admin: String [out,in,ctor]
+  secret: String [in,ctor]
+  note: String [out,ctor]
+  display: String [out]
+Renamed as "Renamed", constructor(name?, size?)
+  label: String [out,in,ctor]
+  size: Int [out,in,ctor]
+write:
+  {"rel":"self","url":"/posts/1"}
+  {"@type":"UserLogin","user":"ann","note":"new","display":"@ann"}
+  {"level":2,"admin":"root","note":"","display":"@root"}
+  {"@type":"AdminLogin","level":2,"admin":"root","note":"","display":"@root"}
+  {"label":"x","size":2}
+read:
+  {"rel":"next","url":"/posts/2"}
+prepared: ok, 0 changes, 2 notes, 0 created, 0 rounds, 0 identities
+  note    /internal unknown-property: internal is not a property of RestLink
+  note    /href unknown-property: href is not a property of RestLink
+prepared: ok, 2 changes, 2 notes, 0 created, 0 rounds, 0 identities
+  note    /note not-accepted: note is not bound for input
+  note    /display not-accepted: display is not bound for input
+  change  /user plain: "ann" -> "bob"
+  change  /secret plain: "s3cret" -> "pw"
+prepared: ok, 2 changes, 1 notes, 0 created, 0 rounds, 0 identities
+  note    /user unknown-property: user is not a property of AdminLogin
+  change  /admin plain: "root" -> "boss"
+  change  /level plain: 2 -> 3
+  strict: JsonMappingException: [{"path":["note"],"code":"not-accepted","message":"note is not bound for input","parameters":{}}]
+names for validation and schemas:
+  memberNames: url, admin
+  {"$schema":"https://json-schema.org/draft/2020-12/schema","anyOf":[{"allOf":[{"$ref":"#/$defs/AdminLogin"},{"properties":{"@type":{"const":"AdminLogin"}},"required":["@type"]}]},{"allOf":[{"$ref":"#/$defs/UserLogin"},{"properties":{"@type":{"const":"UserLogin"}},"required":["@type"]}]}],"$defs":{"AdminLogin":{"type":"object","properties":{"level":{"type":"integer","minimum":-2147483648,"maximum":2147483647},"admin":{"type":"string"},"note":{"type":"string"},"display":{"type":"string"}}},"UserLogin":{"type":"object","properties":{"user":{"type":"string"},"note":{"type":"string"},"display":{"type":"string"}}}}}
+the same classes without rules:
+  {"rel":"self","href":"/posts/1","internal":"cache-key"}
+mistakes:
+  a name for a member that is not bound: BindingException: UserLogin.secret carries a name on the builder (bind) but is not bound: the builder's bind excludes it from output and input (6.10)
+  two members, one name: BindingException: RestLink: rel and href have the same JSON name "rel" (6.3)
+  the type key as a name: BindingException: RestLink.rel: the JSON name "@type" is the type key (6.3)
+  an empty name: IllegalArgumentException: the JSON name of RestLink.rel is empty (6.3)
+ok   a lazy val or def is opted in by a name

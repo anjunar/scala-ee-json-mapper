@@ -21,6 +21,12 @@
   (its BCP 47 language tag), `java.util.Optional` (`null` for empty), boxed Java values (`null` for `null`) and arrays
   of primitives, `String`, `UUID`, `BigDecimal`, `BigInt`, `Json` and described classes (an array, compared by its
   elements).
+* `scala-ee-json-mapper`: names and exclusions per member on the builder (the plan's A-J3, 6.9):
+  `bind[E](_.name(_.href, "url").ignore(_.internal))` with `ignoreOnInput`, `ignoreOnOutput`, `nameOf`, `ignoreOf`
+  (`Members[E]`), for classes one cannot annotate. The rules hold for `E` and its subclasses; the builder's name wins
+  over `@JsonProperty`, a subclass's rule over its base class's; exclusions add to `@JsonIgnore`'s. A name opts a
+  `lazy val` or `def` in, binds under `BindingMode.Annotated`, and is a `BindingException` on a member that is not
+  bound.
 
 ## 1.0.0 (2026-12-08)
 

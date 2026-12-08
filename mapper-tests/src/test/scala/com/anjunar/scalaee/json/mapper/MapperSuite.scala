@@ -79,6 +79,41 @@ class MapperSuite extends munit.FunSuite:
     assertEquals(mapper.prepare(Json.parse("""{"ints":[3]}"""), target).changes.size, 1)
   }
 
+  test("6.9 (1.1): the builder's bind names and excludes members as the annotations do, along the class hierarchy") {
+    val m = JsonMapper.builder.access(AccessControl.permitAll)
+      .bind[UserLogin](_.name(_.login, "user").ignoreOnOutput(_.secret).ignoreOnInput(_.note).name(_.display, "display"))
+      .bind[AdminLogin](_.name(_.login, "admin"))
+      .bind[Renamed](_.name(_.name, "label"))
+      .build()
+    def flags(b: Binding[?]) = b.properties.map(p => (p.memberName, p.name, p.output, p.input)).toSet
+    assertEquals(
+      flags(m.bindingOf[UserLogin]),
+      Set(("login", "user", true, true), ("secret", "secret", false, true), ("note", "note", true, false), ("display", "display", true, false))
+    )
+    val admin = m.bindingOf[AdminLogin]
+    assertEquals(admin.properties.find(_.memberName == "login").map(_.name), Some("admin"), "a subclass's rule wins")
+    assertEquals(admin.properties.find(_.memberName == "secret").map(_.output), Some(false), "a base class's rule holds for a subclass")
+    assertEquals(m.bindingOf[Renamed].property("label").map(_.memberName), Some("name"), "the builder's name wins over @JsonProperty")
+    assertEquals(m.memberNames.name(Reflection.of[AdminLogin], "login"), "admin")
+  }
+
+  test("6.9 (1.1): a builder name binds under BindingMode.Annotated; on a member that is not bound it is a startup error") {
+    val annotated = JsonMapper.builder.access(AccessControl.permitAll).binding(BindingMode.Annotated)
+      .bind[UserLogin](_.name(_.login, "user")).build()
+    assertEquals(annotated.bindingOf[UserLogin].properties.map(_.name), Seq("user"))
+    val e = intercept[BindingException](
+      JsonMapper.builder.access(AccessControl.permitAll).bind[UserLogin](_.name(_.secret, "pw").ignore(_.secret)).build().bindingOf[UserLogin]
+    )
+    assert(e.getMessage.contains("UserLogin.secret"), e.getMessage)
+  }
+
+  test("6.9 (1.1): a rule names a member of the class itself, with a JSON name that is not empty") {
+    intercept[IllegalArgumentException](
+      JsonMapper.builder.bind[BlogPost](_.nameOf(PropertyPath[BlogPost](_.author.get.get.nickName), "nick"))
+    )
+    intercept[IllegalArgumentException](JsonMapper.builder.bind[RestLink](_.name(_.rel, "")))
+  }
+
   test("6.4: a UUID is read in its canonical form only, hexadecimal digits of ASCII in either case") {
     val u = java.util.UUID.fromString("123e4567-e89b-12d3-a456-426614174000")
     assertEquals(Form.Uuid.decode(Json.Str("123e4567-e89b-12d3-a456-426614174000")), Right(u))

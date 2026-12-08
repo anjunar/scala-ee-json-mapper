@@ -2,7 +2,7 @@ package com.anjunar.scalaee.json.mapper.internal
 
 import java.util.concurrent.ConcurrentHashMap
 
-import com.anjunar.scalaee.json.mapper.{Binding, BindingException, BindingMode, BoundProperty}
+import com.anjunar.scalaee.json.mapper.{Binding, BindingException, BindingMode, BoundProperty, Members}
 import com.anjunar.scalaee.json.mapper.annotation.*
 import com.anjunar.scalaee.json.mapper.spi.{JsonCodec, NamingStrategy, ReferenceAdapter}
 import com.anjunar.scalaee.property.{ReadOnlyListProperty, ReadOnlyMapProperty, ReadOnlySetProperty}
@@ -375,7 +375,9 @@ private[mapper] final class BindingConfig(
     /** The annotations that mark an owner pointer (8.5, XR-O6). */
     val ownerMarks: Vector[TypeToken[Any]] = Vector.empty,
     /** The reference adapters by their reference class (8.4, XR-O4). */
-    val references: Map[SymbolId, ReferenceAdapter[Any]] = Map.empty
+    val references: Map[SymbolId, ReferenceAdapter[Any]] = Map.empty,
+    /** The builder's names and exclusions per member, by the class they were given for (6.9, `bind`), in the order given. */
+    val memberRules: Vector[(ClassDescriptor[?], Members.Rule)] = Vector.empty
 )
 
 /** The bindings and forms of one mapper, built on first use and cached per type (6.10, 18.1). */
@@ -437,7 +439,8 @@ private[mapper] final class Bindings(val config: BindingConfig):
           case Type.Applied(_, _) => config.resolver.resolve(using new TypeToken[Any](tpe))
           case _                  => config.resolver.resolve(d)
       catch case e: RuntimeException => throw BindingException(s"${tpe.show}: its properties cannot be resolved: ${e.getMessage}", e)
-    val props = model.properties.flatMap(p => bind(d, p.asInstanceOf[LogicalProperty[Any]])).toVector
+    val rules = rulesOf(d)
+    val props = model.properties.flatMap(p => bind(d, p.asInstanceOf[LogicalProperty[Any]], rules)).toVector
     // 6.10: a member that is no logical property at all (not public, say) but carries a mapper annotation.
     val logical = model.properties.iterator.map(_.name).toSet
     (d.properties.iterator.map(m => m.name -> (m: AnnotatedElement)) ++ d.fields.iterator.map(f => f.name -> (f: AnnotatedElement)))
@@ -445,6 +448,11 @@ private[mapper] final class Bindings(val config: BindingConfig):
       .foreach { (n, m) =>
         markerOf(m).foreach(a => throw BindingException(s"${d.name}.$n carries $a but is not bound: it is no public logical property (6.2, 6.10)"))
       }
+    // 6.9, 6.10 (1.1): so does a name on the builder.
+    rules.foreach { r =>
+      if r.name != null && !logical.contains(r.member) then
+        throw BindingException(s"${d.name}.${r.member} carries a name on the builder (bind) but is not bound: it is no public logical property (6.2, 6.10)")
+    }
     props.groupBy(_.name).foreach { (n, ps) =>
       if ps.size > 1 then throw BindingException(s"${d.name}: ${ps.map(_.memberName).mkString(" and ")} have the same JSON name \"$n\" (6.3)")
     }
@@ -463,6 +471,17 @@ private[mapper] final class Bindings(val config: BindingConfig):
 
   private def hasMapperAnnotation(p: LogicalProperty[Any]): Option[String] = markerOf(p.member)
 
+  /** The builder's rules that hold for `owner` (6.9, 1.1): those given for it or for a base class, a base class's before
+    * a subclass's, each class's in the order given, so that the last name for a member is the one that holds.
+    */
+  private def rulesOf(owner: ClassDescriptor[?]): Vector[Members.Rule] =
+    if config.memberRules.isEmpty then Vector.empty
+    else
+      val matching = config.memberRules.filter((c, _) => owner.id == c.id || owner.isSubclassOf(c))
+      val classes  = matching.map(_._1).distinctBy(_.id)
+      def depth(c: ClassDescriptor[?]): Int = classes.count(o => o.id != c.id && c.isSubclassOf(o))
+      matching.sortBy((c, _) => depth(c)).map(_._2)
+
   private def markerOf(m: AnnotatedElement): Option[String] =
     if m.isAnnotated[JsonId] then Some("@JsonId")
     else if m.isAnnotated[JsonProperty] then Some("@JsonProperty")
@@ -471,19 +490,28 @@ private[mapper] final class Bindings(val config: BindingConfig):
     else if m.isAnnotated[JsonInline] then Some("@JsonInline")
     else None
 
-  private def bind(owner: ClassDescriptor[?], p: LogicalProperty[Any]): Option[BoundPropertyImpl] =
+  private def bind(owner: ClassDescriptor[?], p: LogicalProperty[Any], rules: Vector[Members.Rule]): Option[BoundPropertyImpl] =
     val m       = p.member
     def where   = s"${owner.name}.${p.name}"
     val named   = m.annotation[JsonProperty]
     val ignore  = m.annotation[JsonIgnore]
-    val marker  = hasMapperAnnotation(p)
+    // 1.1 (6.9): the builder's rules for this member. Its name wins over @JsonProperty and counts as a marker as the
+    // annotation does; its exclusions add to @JsonIgnore's.
+    val own     = rules.filter(_.member == p.name)
+    val renamed = own.reverseIterator.collectFirst { case r if r.name != null => r.name.nn }
+    val noOut   = ignore.exists(_.output) || own.exists(_.ignoreOutput)
+    val noIn    = ignore.exists(_.input) || own.exists(_.ignoreInput)
+    val marker  = hasMapperAnnotation(p).orElse(renamed.map(_ => "a name on the builder (bind)"))
     val code    = m.kind == PropertyKind.LazyVal || m.kind == PropertyKind.Def
     val exclusion: Option[String] =
       if p.visibility != Visibility.Public then Some("it is not public")
       else if !p.isReadable then Some("Reflection cannot read it")
-      else if code && named.isEmpty then Some(s"a ${if m.kind == PropertyKind.Def then "def" else "lazy val"} is bound only with @JsonProperty")
+      else if code && named.isEmpty && renamed.isEmpty then Some(s"a ${if m.kind == PropertyKind.Def then "def" else "lazy val"} is bound only with @JsonProperty")
       else if config.mode == BindingMode.Annotated && marker.isEmpty then Some("the mapper binds annotated members only")
       else if ignore.exists(i => i.output && i.input) then Some("@JsonIgnore excludes it from output and input")
+      else if noOut && noIn then
+        Some(if own.exists(r => r.ignoreOutput && r.ignoreInput) then "the builder's bind excludes it from output and input"
+          else "@JsonIgnore and the builder's bind exclude it from output and input")
       else None
     exclusion match
       case Some(reason) =>
@@ -531,12 +559,12 @@ private[mapper] final class Bindings(val config: BindingConfig):
         Some(
           new BoundPropertyImpl(
             p,
-            named.map(_.name).filter(_.nonEmpty).getOrElse(config.naming.name(owner, p.name)),
+            renamed.orElse(named.map(_.name).filter(_.nonEmpty)).getOrElse(config.naming.name(owner, p.name)),
             kind,
             valueForm,
             keyForm,
-            output = !ignore.exists(_.output),
-            input = !ignore.exists(_.input) && !code && !ownerPointer,
+            output = !noOut,
+            input = !noIn && !code && !ownerPointer,
             writable = p.isWritable,
             ctorParam = m.constructorParameter,
             isIdentity = isIdentity,

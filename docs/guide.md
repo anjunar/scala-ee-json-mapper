@@ -26,6 +26,16 @@ What it binds comes from Scala EE Reflection's descriptions: describe the model 
 `@JsonProperty("name")` renames it, `@JsonId` marks the identity (6.9). A class the mapper cannot bind fails when the
 mapper first meets it, or at `preload`, with a `BindingException` that says why (6.10).
 
+A class one cannot annotate, from a library or generated, gets the same on the builder (since 1.1). The rules hold for
+the class and its subclasses; the builder's name wins over an annotation's.
+
+```scala
+JsonMapper.builder.access(AccessControl.permitAll)
+  .bind[RestLink](_.name(_.href, "url").ignore(_.internal))        // {"rel": …, "url": …}
+  .bind[Account](_.ignoreOnOutput(_.password).name(_.display, "display"))   // a def is opted in by its name
+  .build()
+```
+
 The values a model holds have the forms of 6.4: strings, numbers, booleans, `UUID`, enums, `Option`, collections,
 maps and described classes; since 1.1 also `java.math.BigDecimal` and `BigInteger`, `java.net.URI`, `java.util.Locale`
 (on the JVM), `java.util.Optional`, boxed Java values such as `java.lang.Integer`, which may be `null`, and arrays. A

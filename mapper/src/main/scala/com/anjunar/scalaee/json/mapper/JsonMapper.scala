@@ -141,6 +141,7 @@ object JsonMapper:
     private var accessName                          = "$access"
     private var owners                              = Vector.empty[TypeToken[Any]]
     private var adapters                            = Map.empty[SymbolId, ReferenceAdapter[Any]]
+    private var memberRules                         = Vector.empty[(ClassDescriptor[?], Members.Rule)]
     // The bindings of the mapper built last, for `memberNames`, which other threads read: a map of one entry, since
     // the mapper has no volatile fields (forbiddenApiCheck).
     private val built = new ConcurrentHashMap[Integer, Bindings](1, 1f, 1)
@@ -194,6 +195,16 @@ object JsonMapper:
     def ownerPointer[A](using t: TypeToken[A]): Builder =
       owners = owners :+ t.asInstanceOf[TypeToken[Any]]; this
 
+    /** What `@JsonProperty` and `@JsonIgnore` say of members of `E`, said here for a class one cannot or does not want to
+      * annotate (6.9): `.bind[RestLink](_.name(_.href, "url").ignore(_.internal))`. The rules hold for `E` and every
+      * subclass. The builder's name wins over `@JsonProperty`, a subclass's rule over its base class's, and of two for
+      * one class the later; exclusions add to the annotation's. A name opts a `lazy val` or a `def` in and binds the
+      * member under `BindingMode.Annotated`; on a member that is not bound it is a `BindingException` (6.10). Since 1.1.
+      */
+    def bind[E](rules: Members[E] => Members[E])(using t: TypeToken[E]): Builder =
+      val d = Reflection.of[E](using t)
+      memberRules = memberRules ++ rules(new Members(t, Vector.empty)).rules.map(r => d -> r); this
+
     /** The type key (6.7), `@type` by default. */
     def typeKey(k: String): Builder = { key = k; this }
 
@@ -241,7 +252,8 @@ object JsonMapper:
         key,
         longString,
         owners,
-        adapters
+        adapters,
+        memberRules
       )
       val bindings = new Bindings(config)
       built.put(0, bindings)

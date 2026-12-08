@@ -46,6 +46,7 @@ object Main:
     InputScenarios.loading()
     ReferenceScenarios.run()
     JdkTypeScenarios.run()
+    MemberRuleScenarios.run()
 
   // -------------------------------------------------------------------------------------------------------------------
   // Helpers
