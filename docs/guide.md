@@ -137,6 +137,11 @@ wrong.problems.in(ProblemMessages.german)                               // after
 
 A violation keeps Validation's message, which Validation localises.
 
+With `-validation`, violation paths name what the client sent: `ValidatorFactory.builder.forMapper(builder)` takes the
+builder's JSON names, `@JsonProperty` and the naming strategy included. They are the built mapper's names; before
+`build()`, or for a builder kept only for its names, they follow the builder's configuration as it is at the call
+(since 1.1; 1.0 gave the members' own names there, F-C4-3).
+
 ## 6. A patch
 
 A `Patch[T]` is a typed partial document, bound without a target, applied later (9.8):

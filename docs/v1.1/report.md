@@ -2,7 +2,7 @@
 
 One section per item of the Anjunar Stack plan (`IdeaProjects/ANJUNAR-STACK-PLAN.md`, section 3), in the order they
 were built on `master`: A-J1, references and owner pointers, in sections 1 to 5; A-J2, the JDK types, in section 6; A-J3, names and
-exclusions on the builder, in section 7; A-J4, views by name, by default and mounted, in section 8; A-J5, parameters and messages, in section 9; A-J6, the documents, in section 10; JAX-RS's XR-RS3 rest and the ORM's F-W7-1 in section 11; A-J7, an object's identity, in section 12; a tracked model's views in section 13; the ORM's version in section 14; Property's XR-PP-C2, the access control's turn before a call, in section 15; its XR-PP-C1, the policy's CDI module, in section 16; JAX-RS's F-ER-1, whether one view covers another, in section 17.
+exclusions on the builder, in section 7; A-J4, views by name, by default and mounted, in section 8; A-J5, parameters and messages, in section 9; A-J6, the documents, in section 10; JAX-RS's XR-RS3 rest and the ORM's F-W7-1 in section 11; A-J7, an object's identity, in section 12; a tracked model's views in section 13; the ORM's version in section 14; Property's XR-PP-C2, the access control's turn before a call, in section 15; its XR-PP-C1, the policy's CDI module, in section 16; JAX-RS's F-ER-1, whether one view covers another, in section 17; the stack move's F-C4-3, the builder's names before `build()`, in section 18.
 
 | | |
 |---|---|
@@ -624,5 +624,48 @@ Decisions taken in the work:
 | The programs, `forbiddenApiCheck`, `apiCheck` against 1.0.0, `pilotCheck` | PASS, every program unchanged; `apiCheck` without a problem in any module, against 1.0.0 and against itself (`evidence/checks-er-3.9.0.txt`) |
 | Scala 3.10.1 | `testFull` and the five programs without the native image: PASS (`evidence/checks-er-3.10.1.txt`) |
 | Bundle | the conformance program after `fullLinkJS`, which does not call `covers`: 7,289,791 bytes, 907,028 with `gzip -9`, against 7,289,708 and 907,017 after section 15 (+83, +11): the map that keeps the answers |
+
+Both runs used all cores.
+
+## 18. The builder's names before `build()`, for the stack move's F-C4-3
+
+Built on 2026-12-08, draft 0.33 (E-J26). The Anjunar Stack's move found, and Property's and Validation's threads
+analysed, that `ValidatorFactory.builder.forMapper(builder)` named members, not JSON names, whenever the builder had
+not built a mapper yet: `propertyNames` wraps the builder's `memberNames`, which answered from the bindings of the
+mapper built last and with the member's own name before that. A validator that ran before `build()`, or a factory
+given a builder that is never built itself, put `strictOnly` where the client sent `strict_only`, without a warning.
+The coordinator proposed two fixes, names from the builder's configuration as it is or a refusal before `build()`, and
+left the choice to the mapper.
+
+```scala
+val builder = JsonMapper.builder.access(AccessControl.permitAll).naming(NamingStrategy.snakeCase)
+val factory = ValidatorFactory.builder.forMapper(builder).build()   // builder never built
+factory.validator.validate(Catalogued(), classOf[Strict])           // strict_only @Min (1.0: strictOnly @Min)
+```
+
+Decisions taken in the work:
+
+1. **Names from the configuration, not a refusal.** A refusal before `build()` would break the documented order (the
+   factory first, then `builder.validation(factory).build()`) for a validator that runs early, and would leave a
+   builder kept only for its names without any. The names a mapper of the builder would use are known from the
+   configuration alone, so the builder answers with them.
+2. **A preview of the bindings, made anew when the configuration changes.** Until a mapper is built, `memberNames`
+   answers from `Bindings` of the configuration as it is at the call, as `build()` makes them. Every setter replaces
+   the value it changes, so a preview whose configuration holds the same values is current, and one that does not is
+   made anew; no setter has to remember to drop it. `build()` drops it. Bindings are lazy, so a preview costs what the
+   names asked for cost.
+3. **Once built, the built mapper's names**, of the configuration it was built with, until the builder builds the
+   next, as in 1.0: a factory belongs to the mapper it names, not to later changes of the builder.
+4. **Threads as the builder.** Before `build()` the names are for the thread that configures the builder, which is
+   not thread-safe; after it they are the built mapper's, for every thread, as in 1.0.
+5. **Additive.** No signature changes; a builder that is built before its names are asked answers as in 1.0.
+
+| What | Result |
+|---|---|
+| Unit tests | `MapperSuite`: one test (snake case and `@JsonProperty` before a build, a member that is not bound, a rule added by `bind` and a change of the naming strategy heeded, the built mapper's names after a later change, the next build's); on the JVM and Scala.js rows |
+| The programs | `validation-names` gains one line, a factory of a builder that is never built: `strict_only @Min`, where 1.0 wrote `strictOnly @Min`; 60 scenarios, 1,540 lines, identical on HotSpot, in a native image and on Node.js after `fastLinkJS` and `fullLinkJS`; every other program unchanged |
+| `forbiddenApiCheck`, `apiCheck` against 1.0.0, `pilotCheck` | PASS; `apiCheck` without a problem in any module, against 1.0.0 and against itself (`evidence/checks-cn-3.9.0.txt`) |
+| Scala 3.10.1 | `testFull` and the five programs without the native image: PASS (`evidence/checks-cn-3.10.1.txt`) |
+| Bundle | the conformance program after `fullLinkJS`: 7,292,512 bytes, 907,422 with `gzip -9`, against 7,289,791 and 907,028 after section 17 (+2,721, +394): the preview's code and the scenario's new line |
 
 Both runs used all cores.

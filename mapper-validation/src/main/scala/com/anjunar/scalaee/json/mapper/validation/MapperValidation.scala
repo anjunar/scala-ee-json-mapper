@@ -34,7 +34,9 @@ extension (b: JsonMapper.Builder)
     */
   def validation(factory: ValidatorFactory): JsonMapper.Builder = b.validator(new FactoryValidator(factory))
 
-  /** JSON names for violation paths (10.4), from the configuration the builder has when the mapper is built. */
+  /** JSON names for violation paths (10.4): those of the mapper the builder has built, and before that, or for a builder
+    * that is never built, those of its configuration as it is at the call (`JsonMapper.Builder.memberNames`).
+    */
   def propertyNames: PropertyNameProvider =
     val names = b.memberNames
     new PropertyNameProvider:

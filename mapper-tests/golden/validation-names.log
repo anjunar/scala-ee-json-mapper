@@ -1,5 +1,6 @@
 the factory's own calls name what the client sends (10.4): e_mail @NotBlank
 snake case, group Strict: /strict_only constraint @Min
+a factory of a builder never built, snake case, group Strict (F-C4-3): strict_only @Min
 the default group: /code constraint @Size; /sku constraint @Pattern; /word constraint @Pattern; /ref constraint @UUID; /codes/0 constraint @Size; /scores/Ab constraint @Pattern; /scores/Ab constraint @Min; /cap constraint @GreaterThan
 as JSON (14.3):
   {"path":["code"],"code":"constraint","message":"size must be between 2 and 5","template":"{scalaee.validation.Size.message}","constraint":"com.anjunar.scalaee.validation.constraints.Size","parameters":{"max":5,"min":2}}

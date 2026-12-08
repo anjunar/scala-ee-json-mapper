@@ -91,6 +91,11 @@
   and maps, mounts, narrowings per subtype), `null` for the class's default view; a view of another class is an
   `IllegalArgumentException`. Only selections are compared, not access. For a client that refuses to save an object
   under a wider view than it read it with.
+* `scala-ee-json-mapper`: the builder's `memberNames`, and with it `propertyNames` and `forMapper` of
+  `scala-ee-json-mapper-validation`, answer before `build()` from the builder's configuration as it is at the call,
+  also for a builder that is never built (10.4, the Anjunar Stack's F-C4-3). 1.0 answered there with the members' own
+  names, so a validator that ran before `build()`, or a factory given a builder that was never built, named members in
+  violation paths. Once a mapper is built the names are its own, until the builder builds the next.
 
 ## 1.0.0 (2026-12-08)
 

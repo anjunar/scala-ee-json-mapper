@@ -191,6 +191,11 @@ object ValidationScenarios:
     val snakeMapper  = snake.validation(snakeFactory).build()
     val pc = snakeMapper.prepareNew[Catalogued](j("{'strict_only':0,'code':'x'}"), View.all[Catalogued], MergeOptions.default.withGroups(classOf[Strict]))
     line(s"snake case, group Strict: ${problems(pc)}")
+    // F-C4-3: a builder that is never built names what its configuration names, not the members.
+    val never = ValidatorFactory.builder
+      .forMapper(JsonMapper.builder.properties(resolver).access(AccessControl.permitAll).naming(NamingStrategy.snakeCase))
+      .build()
+    line(s"a factory of a builder never built, snake case, group Strict (F-C4-3): ${vs(never.validator.validate(Catalogued(), classOf[Strict]))}")
     val pc2 = mapper.prepareNew[Catalogued](j("{'title':'T','code':'x','accepted':true,'codes':['abcd'],'scores':{'Ab':-1},'cap':0}"))
     line(s"the default group: ${problems(pc2)}")
     line("as JSON (14.3):")

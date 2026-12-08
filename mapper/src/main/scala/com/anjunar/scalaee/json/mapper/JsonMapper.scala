@@ -233,9 +233,10 @@ object JsonMapper:
     private var named                               = scala.collection.immutable.VectorMap.empty[String, View[?]]
     private var defaults                            = Vector.empty[(ClassDescriptor[?], View[?])]
     private var problemMessages: ProblemMessages     = ProblemMessages.english
-    // The bindings of the mapper built last, for `memberNames`, which other threads read: a map of one entry, since
-    // the mapper has no volatile fields (forbiddenApiCheck).
-    private val built = new ConcurrentHashMap[Integer, Bindings](1, 1f, 1)
+    // The bindings `memberNames` answers from, which other threads read: under 0 those of the mapper built last, under 1,
+    // until a mapper is built, a preview of the configuration as it is now (F-C4-3). A map, since the mapper has no
+    // volatile fields (forbiddenApiCheck).
+    private val built = new ConcurrentHashMap[Integer, Bindings](2, 1f, 1)
 
     /** Required: `AccessControl.permitAll` has to be written out (6.2, R-J6). */
     def access(a: AccessControl): Builder = { accessControl = a; this }
@@ -358,20 +359,34 @@ object JsonMapper:
       */
     def validator(v: ObjectValidator): Builder = { validation = v; this }
 
-    /** The JSON names of the mapper this builder builds (10.4): they answer from the configuration the builder has
-      * when the mapper is built, so that a validator factory that uses them can be built first. Before that, and for a
-      * member that is not bound, a member's name is its own.
+    /** The JSON names of the mapper this builder builds (10.4), so that a validator factory that uses them can be built
+      * first. Once a mapper is built they are that mapper's, of the configuration the builder had then, until the builder
+      * builds the next. Before that they follow the configuration as it is at the call: `naming`, `bind`, `binding` and
+      * the rest are heeded, also by a builder that is never built (F-C4-3; until 1.1 a member's name was its own there).
+      * A member that is not bound keeps its own name. Like the builder, the names before `build` are for the thread that
+      * configures it; the built mapper's are for every thread.
       */
     val memberNames: MemberNames = new MemberNames:
-      def name(owner: ClassDescriptor[?], member: String): String =
-        val b = built.get(0)
-        if b == null then member else Shared.jsonName(b, owner, member)
+      def name(owner: ClassDescriptor[?], member: String): String = Shared.jsonName(namesFrom(), owner, member)
       override def toString: String = "MemberNames(builder)"
 
-    def build(): JsonMapper =
-      if accessControl == null then
-        throw IllegalStateException("a mapper names its access control; AccessControl.permitAll has to be written out (6.2)")
-      val config = new BindingConfig(
+    /** The bindings the names answer from: the built mapper's, else a preview of the configuration as it is, made anew
+      * once the configuration has changed. Bindings are lazy, so a preview costs what the names it is asked for cost.
+      */
+    private def namesFrom(): Bindings =
+      val b = built.get(0)
+      if b != null then b
+      else
+        val p = built.get(1)
+        if p != null && current(p.config) then p
+        else
+          val fresh = new Bindings(bindingConfig())
+          built.put(1, fresh)
+          fresh
+
+    /** What the bindings of a mapper built now are made of. */
+    private def bindingConfig(): BindingConfig =
+      new BindingConfig(
         if engine == null then new PropertyResolver else engine.nn,
         mode,
         naming,
@@ -384,8 +399,19 @@ object JsonMapper:
         memberRules,
         versions
       )
-      val bindings = new Bindings(config)
+
+    /** Whether `c` is of the configuration as it is: every setter replaces what it changes, so sameness suffices. */
+    private def current(c: BindingConfig): Boolean =
+      (engine == null || (c.resolver eq engine)) && c.mode == mode && (c.naming eq naming) && (c.codecs eq codecs) &&
+        (c.identities eq identities) && c.typeKey == key && c.longAsString == longString && (c.ownerMarks eq owners) &&
+        (c.references eq adapters) && (c.memberRules eq memberRules) && (c.versions eq versions)
+
+    def build(): JsonMapper =
+      if accessControl == null then
+        throw IllegalStateException("a mapper names its access control; AccessControl.permitAll has to be written out (6.2)")
+      val bindings = new Bindings(bindingConfig())
       built.put(0, bindings)
+      built.remove(1)
       new Impl(new Shared(bindings, key, keyEverywhere, unwrap, include, rules, validation, accessName, named, defaults, problemMessages), accessControl.nn, references)
 
   /** What the mappers of one builder share, whatever their access control: bindings and compiled views. */

@@ -483,6 +483,25 @@ class MapperSuite extends munit.FunSuite:
     intercept[IllegalArgumentException](mapper.covers(tpe[BlogPost], title, View[Tag](_.label)))
   }
 
+  test("10.4 (1.1, the stack move's F-C4-3): the builder's names follow its configuration before build, also if it is never built") {
+    val account = Reflection.of[Account]
+    val b       = JsonMapper.builder.access(AccessControl.permitAll).naming(NamingStrategy.snakeCase)
+    val names   = b.memberNames
+    assertEquals(names.name(account, "accountNumber"), "account_number", "before build (1.0: accountNumber)")
+    assertEquals(names.name(account, "links"), "$links", "@JsonProperty")
+    assertEquals(names.name(account, "nope"), "nope", "what is not bound keeps its name")
+    b.bind[Account](_.name(_.createdAt, "since"))
+    assertEquals(names.name(account, "createdAt"), "since", "a change of the configuration is heeded")
+    b.naming(NamingStrategy.identity)
+    assertEquals(names.name(account, "accountNumber"), "accountNumber")
+    val m = b.naming(NamingStrategy.snakeCase).build()
+    b.naming(NamingStrategy.identity)
+    assertEquals(names.name(account, "accountNumber"), "account_number", "once built: the built mapper's, until the next build")
+    assertEquals(m.memberNames.name(account, "createdAt"), "since")
+    b.build()
+    assertEquals(names.name(account, "accountNumber"), "accountNumber", "the next build's")
+  }
+
   // XR-UI11 of Scala EE UI, decided by the owner on 2026-12-07: a client that reads a projection of a server's hierarchy
   // takes the declared class for a type it does not know. Image is concrete and has a subtype, Photo; Media is abstract.
   private val declaring = MergeOptions.default.withRules(InputRules.lenient.withUnknownType(UnknownType.Declared))
