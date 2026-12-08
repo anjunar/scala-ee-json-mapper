@@ -47,6 +47,7 @@ object Main:
     ReferenceScenarios.run()
     JdkTypeScenarios.run()
     MemberRuleScenarios.run()
+    NamedViewScenarios.run()
 
   // -------------------------------------------------------------------------------------------------------------------
   // Helpers
@@ -79,6 +80,7 @@ object Main:
       case e: JsonMappingException => s"JsonMappingException: ${e.problems.toJson.render}"
       case e: IllegalStateException => s"IllegalStateException: ${e.getMessage}"
       case e: IllegalArgumentException => s"IllegalArgumentException: ${e.getMessage}"
+      case e: NoSuchElementException   => s"NoSuchElementException: ${e.getMessage}"
 
   private[conformance] def j(s: String): Json = Json.parse(s.replace('\'', '"'))
 

@@ -1,0 +1,36 @@
+mount: a view below a position, as an entity graph's subgraph:
+  View(BlogPost.title, BlogPost.author.nickName, BlogPost.tags[*].label)
+  {"id":"00000000-0000-0000-0000-0000000007d4","title":"Hello","author":{"id":"00000000-0000-0000-0000-0000000007d1","nickName":"ada"},"tags":[{"id":"00000000-0000-0000-0000-0000000007d2","label":"scala"},{"id":"00000000-0000-0000-0000-0000000007d3","label":"json"}],"links":[{"rel":"self","href":"/posts/1"}]}
+ok   the same as the paths written out
+ok   at gives the mounted view back
+  View.none mounted: View(BlogPost.title, BlogPost.author alone)
+    {"id":"00000000-0000-0000-0000-0000000007d4","title":"Hello","author":{"id":"00000000-0000-0000-0000-0000000007d1"},"links":[{"rel":"self","href":"/posts/1"}]}
+  View.all mounted: {"id":"00000000-0000-0000-0000-0000000007d4","title":"Hello","author":{"id":"00000000-0000-0000-0000-0000000007d1","nickName":"ada","email":"ada@example.org","posts":[{"id":"00000000-0000-0000-0000-0000000007d4"},{"id":"00000000-0000-0000-0000-0000000007d5","title":"Again","content":"second","author":{"id":"00000000-0000-0000-0000-0000000007d1"},"tags":[],"links":[],"words":1,"slug":"post","version":0}],"version":0},"links":[{"rel":"self","href":"/posts/1"}]}
+  mounted twice: View(User.nickName, User.posts[*].title, User.posts[*].tags[*].label)
+    {"id":"00000000-0000-0000-0000-0000000007d1","nickName":"ada","posts":[{"id":"00000000-0000-0000-0000-0000000007d4","title":"Hello","tags":[{"id":"00000000-0000-0000-0000-0000000007d2","label":"scala"},{"id":"00000000-0000-0000-0000-0000000007d3","label":"json"}],"links":[{"rel":"self","href":"/posts/1"}]},{"id":"00000000-0000-0000-0000-0000000007d5","title":"Again","tags":[],"links":[]}]}
+  on input, the same whitelist:
+prepared: ok, 2 changes, 2 notes, 0 created, 1 rounds, 1 identities
+  note    /content not-accepted: content is not selected by the view
+  note    /author/email not-accepted: email is not selected by the view
+  change  /title scalar: "Hello" -> "T"
+  change  /author/nickName scalar: "ada" -> "ann"
+names:
+  BlogPost.list, BlogPost.full
+  {"id":"00000000-0000-0000-0000-0000000007d4","title":"Hello","content":"first post here","author":{"id":"00000000-0000-0000-0000-0000000007d1","nickName":"ada"},"tags":[{"id":"00000000-0000-0000-0000-0000000007d2","label":"scala"},{"id":"00000000-0000-0000-0000-0000000007d3","label":"json"}],"links":[{"rel":"self","href":"/posts/1"}]}
+  a name the builder did not give: NoSuchElementException: no view is named BlogPost.graph (7.3)
+  a view of another class: IllegalArgumentException: the view BlogPost.full is a view of BlogPost, not of User (7.3)
+  a name given twice: IllegalArgumentException: the view name a is given twice (7.3)
+defaults, for calls that name no view:
+  {"id":"00000000-0000-0000-0000-0000000007d4","title":"Hello","author":{"id":"00000000-0000-0000-0000-0000000007d1","nickName":"ada"},"tags":[{"id":"00000000-0000-0000-0000-0000000007d2","label":"scala"},{"id":"00000000-0000-0000-0000-0000000007d3","label":"json"}],"links":[{"rel":"self","href":"/posts/1"}]}
+  {"id":"00000000-0000-0000-0000-0000000007d1","nickName":"ada"}
+  through a collection: [{"id":"00000000-0000-0000-0000-0000000007d4","title":"Hello","author":{"id":"00000000-0000-0000-0000-0000000007d1","nickName":"ada"},"tags":[{"id":"00000000-0000-0000-0000-0000000007d2","label":"scala"},{"id":"00000000-0000-0000-0000-0000000007d3","label":"json"}],"links":[{"rel":"self","href":"/posts/1"}]}]
+  a class without one: {"id":"00000000-0000-0000-0000-0000000007d2","label":"scala","version":0}
+  View.all named: {"id":"00000000-0000-0000-0000-0000000007d4","title":"Hello","content":"first post here","author":{"id":"00000000-0000-0000-0000-0000000007d1","nickName":"ada","email":"ada@example.org","posts":[{"id":"00000000-0000-0000-0000-0000000007d4"},{"id":"00000000-0000-0000-0000-0000000007d5","title":"Again","content":"second","author":{"id":"00000000-0000-0000-0000-0000000007d1"},"tags":[],"links":[],"words":1,"slug":"post","version":0}],"version":0},"tags":[{"id":"00000000-0000-0000-0000-0000000007d2","label":"scala","version":0},{"id":"00000000-0000-0000-0000-0000000007d3","label":"json","version":0}],"links":[{"rel":"self","href":"/posts/1"}],"words":3,"slug":"post","version":0}
+ok   defaultView answers
+  on input:
+prepared: ok, 1 changes, 1 notes, 0 created, 0 rounds, 0 identities
+  note    /content not-accepted: content is not selected by the view
+  change  /title scalar: "Hello" -> "T"
+  schema: {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"id":{"type":"string","format":"uuid"},"nickName":{"type":"string"}},"required":["id"]}
+  preload: no error
+  preload with a named view that does not resolve: BindingException: the view path BlogPost.nope cannot be resolved: [scala-ee-property] BlogPost.nope, step 1 (nope): BlogPost has no logical property nope (23.3)

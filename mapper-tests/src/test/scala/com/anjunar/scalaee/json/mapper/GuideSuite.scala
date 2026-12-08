@@ -13,6 +13,11 @@ class GuideSuite extends munit.FunSuite:
 
   private def obj(j: Json): Json.Obj = j.asInstanceOf[Json.Obj]
 
+  test("1. a mapper: names and exclusions on the builder (1.1)") {
+    val m = JsonMapper.builder.access(AccessControl.permitAll).bind[RestLink](_.name(_.href, "url").ignore(_.internal)).build()
+    assertEquals(m.write(RestLink("self", "/a", "x")).render, """{"rel":"self","url":"/a"}""")
+  }
+
   test("2. writing, with a view") {
     Ids.reset(5000)
     val c = Customer()
@@ -23,6 +28,19 @@ class GuideSuite extends munit.FunSuite:
     assertEquals(narrow.render, """{"id":"00000000-0000-0000-0000-000000001389","name":"Ada","home":{"city":"Berlin"}}""")
     val g = Gallery(); val i = Image(); i.title.set("one"); g.items.setAll(Seq(i))
     assertEquals(obj(mapper.write(g, View[Gallery](_.items.each.title)))("items").render, """[{"@type":"Image","id":"00000000-0000-0000-0000-00000000138b","title":"one"}]""")
+  }
+
+  test("2. writing, with a view: mounting, names and defaults (1.1)") {
+    val summary = View[User](_.nickName)
+    val list    = View[BlogPost](_.title).mount(_.author, summary).mount(_.tags.each, View[Tag](_.label))
+    assertEquals(list, View[BlogPost](_.title, _.author.get.get.nickName, _.tags.each.label))
+    val full = list ++ View[BlogPost](_.content)
+    val m    = JsonMapper.builder.access(AccessControl.permitAll).view("BlogPost.full", full).defaultView(list).build()
+    assertEquals(m.view[BlogPost]("BlogPost.full"), full)
+    intercept[java.util.NoSuchElementException](m.view[BlogPost]("BlogPost.graph"))
+    val p = BlogPost(); p.title.set("T"); p.content.set("C")
+    assertEquals(m.write(p).render, mapper.write(p, list).render)
+    assertEquals(m.write(p, View.all[BlogPost]).render, mapper.write(p).render)
   }
 
   test("3. reading a new object") {

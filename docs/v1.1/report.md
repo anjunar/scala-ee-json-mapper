@@ -2,13 +2,13 @@
 
 One section per item of the Anjunar Stack plan (`IdeaProjects/ANJUNAR-STACK-PLAN.md`, section 3), in the order they
 were built on `master`: A-J1, references and owner pointers, in sections 1 to 5; A-J2, the JDK types, in section 6; A-J3, names and
-exclusions on the builder, in section 7.
+exclusions on the builder, in section 7; A-J4, views by name, by default and mounted, in section 8.
 
 | | |
 |---|---|
 | Work | The ORM's XR-O4 (the reference SPI for its `Ref[T]`) and XR-O6 (its `@Owner` members), decided by the owner for the mapper's 1.1 (docs/ARCHITECTURE.md 21.4); the Anjunar Stack plan's A-J1 (`IdeaProjects/ANJUNAR-STACK-PLAN.md`, section 3), which the owner approved on 2026-12-08 |
 | Started | 2026-12-08, at the owner's "Dann mal v1.1", on `master` (1.1.0-SNAPSHOT) after 1.0.0 was tagged |
-| State | A-J1 implemented and verified on Windows, Scala 3.9.0 and 3.10.1; committed locally on `master` (`5ebc6af`), published to `~/.ivy2/local` as 1.1.0-SNAPSHOT, not pushed. A-J2 committed as `c641ee8` and published the same way (section 6); A-J3 as section 7 says |
+| State | A-J1 implemented and verified on Windows, Scala 3.9.0 and 3.10.1; committed locally on `master` (`5ebc6af`), published to `~/.ivy2/local` as 1.1.0-SNAPSHOT, not pushed. A-J2 committed as `c641ee8` and published the same way (section 6); A-J3 committed as `977141e` (section 7); A-J4 as section 8 says |
 | Acceptance | The ORM's WP7 gate: "the mapper's conformance cases for references run against the ORM". The cases are the scenarios `references` and `owner-pointers`, whose model stands in for the ORM's types, so the ORM can run them against its own (section 4) |
 | Evidence | E-J14: `mapper-tests/golden/references.log`, `mapper-tests/golden/owner-pointers.log`, `MapperSuite`, `GuideSuite`, this report |
 
@@ -177,5 +177,69 @@ Decisions taken in the work:
 | Unit tests | `MapperSuite`: three tests (the rules along the hierarchy and against `@JsonProperty`; `BindingMode.Annotated` and the startup error; the two `IllegalArgumentException`s), on the JVM and Scala.js rows |
 | `forbiddenApiCheck`, `apiCheck` against 1.0.0, the other programs, `pilotCheck` | PASS; `apiCheck` without a problem in any module, its summary unchanged (`evidence/checks-aj3-3.9.0.txt`) |
 | Scala 3.10.1 | `testFull` and the five programs without the native image: PASS, the same 53 scenarios and 1,334 lines (`evidence/checks-aj3-3.10.1.txt`) |
+
+Both runs used all cores.
+
+## 8. A-J4: views by name, by default and mounted
+
+What the application's named entity graphs and their `@EntityGraph("BlogPost.full")` uses (230 of them) need of the
+view (7.2 rule 10, 7.3, 7.4, E-J17); the audit found none of the three (its 6.5).
+
+```scala
+object User:     val summary = View[User](_.nickName)
+object BlogPost:
+  val list = View[BlogPost](_.title).mount(_.author, User.summary).mount(_.tags.each, View[Tag](_.label))
+  val full = list ++ View[BlogPost](_.content)
+
+val m = JsonMapper.builder.access(access)
+  .view("BlogPost.list", BlogPost.list).view("BlogPost.full", BlogPost.full)
+  .defaultView(BlogPost.list).defaultView(User.summary)
+  .build()
+
+m.view[BlogPost]("BlogPost.full")   // typed; m.views lists the names
+m.write(post)                       // as BlogPost.list; m.write(post, View.all[BlogPost]) for everything
+```
+
+Decisions taken in the work:
+
+1. **A mounted view is its paths written out.** `mount` joins the mounted view's paths below the position and keeps no
+   reference to it, so `list` above equals `View[BlogPost](_.title, _.author.get.get.nickName, _.tags.each.label)`, and
+   everything that reads a view (the planner, `track`, `schema`, `reach`, the policy's bridge) needed no change. The
+   subgraph is a value, as the view is; `at` gives the mounted selection back.
+2. **The position ends where a path may end.** Property's paths refuse a path that ends with `.get` on an `Option`, so
+   the position is `_.author`, not `_.author.get.get`, and `mount`'s selector is `E => Any`, as `narrowAt`'s position
+   is a path of any type. The mounted view's class is therefore not checked against the position by the compiler: its
+   paths are resolved there when the view is compiled, at `preload` or first use, and a path that does not resolve
+   fails there with the path's name (7.3).
+3. **`View.none` mounted is the position alone.** A path that ends at a position selects everything below it (rule 3),
+   so a mounted `View.none` cannot be a path: the view keeps such positions apart (`bare`, internal) and selects the
+   position with only what every object carries below it (rule 6), the identity for an identified object. `View.all`
+   mounted is a path that ends there; a view that already selects everything below the position stays as it is.
+4. **A name is the builder's, once.** `view(name, v)` registers a view under a string; a name given twice is the
+   builder's `IllegalArgumentException`, a name the builder did not give a `NoSuchElementException` from
+   `mapper.view[E](name)`, and a view of another class (not `E` or a base class of it) an `IllegalArgumentException`.
+   The names are not checked against any convention: the glue decides how `@UseView` names them.
+5. **A default is per class and its subclasses, at a call's root only.** `defaultView(v)` holds for every call on
+   `v`'s class or a subclass that names no view: `write`, `read`, `prepareNew`, `prepare`, `merge`, `patch`, `track`,
+   `schema`, `reach`, also where the root is an `Option`, a collection or a map of the class. The nearest base class's
+   default holds where a class has none; of two for one class the later. Below the root the call's view decides, so a
+   default never changes what a parent's view writes of a child. A call that wants everything names `View.all`;
+   `mapper.defaultView[E]` answers which view holds.
+6. **`preload` resolves them.** The named views and the defaults are compiled with the classes `preload` binds, so a
+   path that does not resolve fails the start, not the first request.
+7. **`at` through elements.** `View.at` with a path that ends at a collection's elements (`_.tags.each`) kept the
+   element step in the paths it gave, `View(Tag[*].label)`, a view of `Tag` that does not resolve. It now starts after
+   the steps the path takes past its last member, so `mount` and `at` are inverse. A behaviour change of a 1.0 method,
+   for a case that gave an unusable view; listed in the changelog.
+8. **Binary compatibility.** `View` gained the private field for decision 3; its 1.0 constructor, which every inlined
+   `View.apply` compiled against 1.0 calls, stays as a secondary constructor (`@publicInBinary`), so `apiCheck` against
+   1.0.0 finds nothing.
+
+| What | Result |
+|---|---|
+| `mapperConformanceCheck` | 54 scenarios with the new `named-views`, 1,371 lines, identical to the golden files on HotSpot, in a native image and on Node.js after `fastLinkJS` and `fullLinkJS`; the other 53 unchanged |
+| Unit tests | `MapperSuite`: two tests (mounting: equality with the written-out paths, `at`, `View.all`, `View.none`, compiled nodes; names and defaults: the three errors, the nearest base class, a write through an `Option`, the default as the input's whitelist); `GuideSuite`: the guide's examples of A-J3 and A-J4; on the JVM and Scala.js rows |
+| `forbiddenApiCheck`, `apiCheck` against 1.0.0, the other programs, `pilotCheck` | PASS; `apiCheck` without a problem in any module, against 1.0.0 and against itself (`evidence/checks-aj4-3.9.0.txt`) |
+| Scala 3.10.1 | `testFull` and the five programs without the native image: PASS, the same 54 scenarios and 1,371 lines (`evidence/checks-aj4-3.10.1.txt`) |
 
 Both runs used all cores.

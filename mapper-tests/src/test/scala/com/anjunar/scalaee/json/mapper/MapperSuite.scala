@@ -142,6 +142,40 @@ class MapperSuite extends munit.FunSuite:
     assert(!n.selects("title"))
   }
 
+  test("7.2 rule 10 (1.1): a mounted view is its paths written out below the position") {
+    val summary = View[User](_.nickName)
+    val v       = View[BlogPost](_.title).mount(_.author, summary)
+    assertEquals(v, View[BlogPost](_.title, _.author.get.get.nickName))
+    assertEquals(v.at(PropertyPath[BlogPost](_.author.get)).paths.map(_.steps), summary.paths.map(_.steps))
+    assertEquals(View.none[BlogPost].mount(_.tags.each, View[Tag](_.label)).at(PropertyPath[BlogPost](_.tags.each)), View[Tag](_.label))
+    assertEquals(View[BlogPost](_.title).mount(_.author, View.all[User]), View[BlogPost](_.title, _.author))
+    assertEquals(View.all[BlogPost].mount(_.author, summary), View.all[BlogPost])
+    assertEquals(View[BlogPost](_.tags.each.label), View.none[BlogPost].mount(_.tags.each, View[Tag](_.label)))
+    val bare = ViewNode.compile(View[BlogPost](_.title).mount(_.author, View.none[User]), mapper.properties)
+    assert(bare.selects("author"))
+    assert(!bare.below("author").all && !bare.below("author").selects("nickName"))
+    val wide = ViewNode.compile(View[BlogPost](_.author).mount(_.author, View.none[User]), mapper.properties)
+    assert(wide.below("author").all, "a path that ends at the position still selects everything below it")
+  }
+
+  test("7.3 (1.1): views by name, typed, and a default per class for calls that name none") {
+    val list = View[BlogPost](_.title)
+    val m = JsonMapper.builder.access(AccessControl.permitAll).view("BlogPost.list", list).defaultView(View[Entity](_.version)).defaultView(list).build()
+    assertEquals(m.views.keySet, Set("BlogPost.list"))
+    assertEquals(m.view[BlogPost]("BlogPost.list"), list)
+    intercept[NoSuchElementException](m.view[BlogPost]("BlogPost.full"))
+    intercept[IllegalArgumentException](m.view[User]("BlogPost.list"))
+    intercept[IllegalArgumentException](JsonMapper.builder.view("a", list).view("a", list))
+    assertEquals(m.defaultView[BlogPost], list, "the class's own default")
+    assertEquals(m.defaultView[User].root.tpe, summon[TypeToken[Entity]].tpe, "the nearest base class's")
+    assert(mapper.defaultView[BlogPost].isAll, "none given: View.all")
+    val p = BlogPost(); p.title.set("T"); p.content.set("C")
+    assertEquals(keys(m.write(p)).toSet, Set("id", "title", "links"))
+    assertEquals(keys(m.write(p, View.all[BlogPost])), keys(mapper.write(p)))
+    assertEquals(keys(m.write(Option(p))).toSet, Set("id", "title", "links"), "through an Option")
+    assert(m.prepare(Json.parse("""{"content":"X"}"""), p).changes.isEmpty, "the default is the input's whitelist")
+  }
+
   test("7.2 rule 4: a path through a collection selects in every element") {
     val n = ViewNode.compile(View[BlogPost](_.tags.each.label), mapper.properties)
     assert(n.below("tags").selects("label"))

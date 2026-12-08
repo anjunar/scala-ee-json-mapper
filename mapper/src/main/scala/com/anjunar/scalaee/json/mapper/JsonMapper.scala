@@ -114,6 +114,25 @@ trait JsonMapper:
   /** The JSON names of this mapper's bindings (6.3, 10.4). */
   def memberNames: MemberNames
 
+  // views by name and by default (7.3; since 1.1, the Anjunar Stack plan's A-J4)
+
+  /** The views the builder named (`Builder.view`), by name, in the order given. Since 1.1. */
+  def views: Map[String, View[?]] = Map.empty
+
+  /** The view the builder named `name`, as a view of `E`: its root is `E` or a base class of `E`. A
+    * `NoSuchElementException` for a name the builder did not give, an `IllegalArgumentException` for a view of another
+    * class. Since 1.1.
+    */
+  def view[E](name: String)(using t: TypeToken[E]): View[E] =
+    val v = views.getOrElse(name, throw java.util.NoSuchElementException(s"no view is named $name (7.3)"))
+    if v.root.tpe == t.tpe || JsonMapper.isBelow(t, v.root) then v.asInstanceOf[View[E]]
+    else throw IllegalArgumentException(s"the view $name is a view of ${v.root.tpe.show}, not of ${t.tpe.show} (7.3)")
+
+  /** The view of a call on `E` that names none (7.3): the builder's default for `E` or for its nearest base class with
+    * one (`Builder.defaultView`), else `View.all`. Since 1.1.
+    */
+  def defaultView[E](using t: TypeToken[E]): View[E] = View.all[E]
+
 object JsonMapper:
   def builder: Builder = new Builder
 
@@ -121,6 +140,18 @@ object JsonMapper:
     * name says what it does.
     */
   val permitAll: JsonMapper = builder.access(AccessControl.permitAll).build()
+
+  /** Whether the class of `sub` is the class of `base` or below it. */
+  private def isBelow(sub: TypeToken[?], base: TypeToken[?]): Boolean =
+    (sub.tpe.classSymbol, base.tpe.classSymbol) match
+      case (Some(s), Some(b)) =>
+        (Reflection.registry.bySymbol(s), Reflection.registry.bySymbol(b)) match
+          case (Some(sd), Some(bd)) => sd.id == bd.id || sd.isSubclassOf(bd)
+          case _                    => false
+      case _ => false
+
+  /** The cache's mark for a type without a default view. */
+  private val noDefault: AnyRef = new Object
 
   /** A mapper's configuration (15.2). Not thread-safe; `build` copies what it has. */
   final class Builder private[JsonMapper] ():
@@ -142,6 +173,8 @@ object JsonMapper:
     private var owners                              = Vector.empty[TypeToken[Any]]
     private var adapters                            = Map.empty[SymbolId, ReferenceAdapter[Any]]
     private var memberRules                         = Vector.empty[(ClassDescriptor[?], Members.Rule)]
+    private var named                               = scala.collection.immutable.VectorMap.empty[String, View[?]]
+    private var defaults                            = Vector.empty[(ClassDescriptor[?], View[?])]
     // The bindings of the mapper built last, for `memberNames`, which other threads read: a map of one entry, since
     // the mapper has no volatile fields (forbiddenApiCheck).
     private val built = new ConcurrentHashMap[Integer, Bindings](1, 1f, 1)
@@ -205,6 +238,22 @@ object JsonMapper:
       val d = Reflection.of[E](using t)
       memberRules = memberRules ++ rules(new Members(t, Vector.empty)).rules.map(r => d -> r); this
 
+    /** A view by name (7.3), for what names views at run time: a glue's configuration, an annotation's string, the old
+      * entity graphs' names (`"BlogPost.full"`). `mapper.view[BlogPost]("BlogPost.full")` gives it back, and `preload`
+      * resolves it. A name is given once. Since 1.1.
+      */
+    def view[E](name: String, v: View[E]): Builder =
+      if named.contains(name) then throw IllegalArgumentException(s"the view name $name is given twice (7.3)")
+      named = named.updated(name, v); this
+
+    /** The view of every call on `E` or a subclass that names none (7.3): `write(value)`, `read`, `prepare`, `patch`,
+      * `track`, `schema`, `reach`, also where the root is an `Option`, a collection or a map of `E`. The nearest base
+      * class's default holds for a class without one; a default applies at a call's root only. A call that wants
+      * everything names `View.all`. Since 1.1.
+      */
+    def defaultView[E](v: View[E]): Builder =
+      defaults = defaults :+ (Reflection.of[E](using v.root) -> v); this
+
     /** The type key (6.7), `@type` by default. */
     def typeKey(k: String): Builder = { key = k; this }
 
@@ -257,7 +306,7 @@ object JsonMapper:
       )
       val bindings = new Bindings(config)
       built.put(0, bindings)
-      new Impl(new Shared(bindings, key, keyEverywhere, unwrap, include, rules, validation, accessName), accessControl.nn, references)
+      new Impl(new Shared(bindings, key, keyEverywhere, unwrap, include, rules, validation, accessName, named, defaults), accessControl.nn, references)
 
   /** What the mappers of one builder share, whatever their access control: bindings and compiled views. */
   private final class Shared(
@@ -268,9 +317,13 @@ object JsonMapper:
       val inclusion: Inclusion,
       val rules: InputRules,
       val validator: ObjectValidator | Null,
-      val accessField: String
+      val accessField: String,
+      val named: Map[String, View[?]] = Map.empty,
+      val defaults: Vector[(ClassDescriptor[?], View[?])] = Vector.empty
   ):
     private val views = new ConcurrentHashMap[View[?], ViewNode]()
+    // The default view per root type (7.3), or `noDefault`: found on first use.
+    private val defaultsByType = new ConcurrentHashMap[Type, AnyRef]()
     val show          = new Show(bindings)
     val names: MemberNames = new MemberNames:
       def name(owner: ClassDescriptor[?], member: String): String = Shared.jsonName(bindings, owner, member)
@@ -287,6 +340,44 @@ object JsonMapper:
           if prior != null then prior else node
 
     def rootForm(tpe: Type): Form = bindings.form(tpe, s"the root ${tpe.show}")
+
+    /** The default view of a call's root type (7.3): of the class its root form holds, through an `Option`, a
+      * collection or a map; the most specific of the defaults for it and its base classes, the later of two for one
+      * class; `null` for none.
+      */
+    def defaultOf(tpe: Type): View[?] | Null =
+      if defaults.isEmpty then null
+      else
+        val cached = defaultsByType.get(tpe)
+        if cached != null then (if cached eq noDefault then null else cached.asInstanceOf[View[?]])
+        else
+          def cls(f: Form): ClassDescriptor[?] | Null = f match
+            case o: Form.Obj  => o.declaredClass
+            case o: Form.Opt  => cls(o.inner)
+            case c: Form.Coll => cls(c.element)
+            case m: Form.MapF => cls(m.value)
+            case _            => null
+          val c = cls(rootForm(tpe))
+          val found: View[?] | Null =
+            if c == null then null
+            else
+              val matching = defaults.filter((d, _) => c.id == d.id || c.isSubclassOf(d))
+              val nearest  = matching.filter((d, _) => !matching.exists((o, _) => o.id != d.id && o.isSubclassOf(d)))
+              if nearest.isEmpty then null else nearest.last._2
+          val _ = defaultsByType.putIfAbsent(tpe, if found == null then noDefault else found)
+          found
+
+    /** The compiled view of a call on `tpe`: `view`, or the default for `tpe` where the call names none (7.3). */
+    def nodeOf(view: View[?] | Null, tpe: Type): ViewNode =
+      if view != null then compiled(view)
+      else
+        val d = defaultOf(tpe)
+        if d == null then ViewNode.All else compiled(d)
+
+    /** Resolves every named view and every default (7.3). */
+    def compileNamed(): Unit =
+      named.valuesIterator.foreach(v => compiled(v))
+      defaults.foreach((_, v) => compiled(v))
 
   private object Shared:
     /** The JSON name of `owner`'s member in `bindings`, or the member's own name (10.4). */
@@ -309,7 +400,10 @@ object JsonMapper:
           shared.validator, options.groups, options.scope, accessField)
       )
 
-    private def node(view: View[?] | Null): ViewNode = if view == null then ViewNode.All else compiled(view)
+    override def views: Map[String, View[?]] = shared.named
+    override def defaultView[E](using t: TypeToken[E]): View[E] =
+      val v = defaultOf(t.tpe)
+      if v == null then View.all[E] else v.asInstanceOf[View[E]]
 
     // creating (6.6, 9.3)
 
@@ -328,7 +422,7 @@ object JsonMapper:
     def prepareNew(json: Json, tpe: Type, view: View[?] | Null, options: MergeOptions): PreparedChange[Any] =
       val form = rootForm(tpe)
       val r    = reader(options)
-      val d    = r.createRoot(json, form, node(view))
+      val d    = r.createRoot(json, form, nodeOf(view, tpe))
       r.resolveRounds()
       r.finish(() => r.realizeRoot(d))
 
@@ -352,25 +446,27 @@ object JsonMapper:
         case o: Form.Obj => o
         case other       => throw IllegalArgumentException(s"${tpe.show}: a merge needs a described class at the root, not ${other.label} (9.1)")
       val r = reader(options)
-      r.mergeRoot(json, target.asInstanceOf[AnyRef], form, node(view), options.target)
+      r.mergeRoot(json, target.asInstanceOf[AnyRef], form, nodeOf(view, tpe), options.target)
       r.resolveRounds()
       r.finish(() => target)
 
     // patches (9.8)
 
-    def patch[T](json: Json)(using t: TypeToken[T]): Patch[T]                = patch(json, View.all[T])
+    def patch[T](json: Json)(using t: TypeToken[T]): Patch[T]                = patch(json, defaultView[T])
     def patch[T](json: Json, view: View[T])(using t: TypeToken[T]): Patch[T] =
       check(json, t.tpe, view)
       new Patch[T](json, view, t.tpe)
 
     def patch(json: Json, tpe: Type, view: View[?] | Null): Patch[Any] =
       check(json, tpe, view)
-      val v = if view == null then View.all[Any](using new TypeToken[Any](tpe)) else view.asInstanceOf[View[Any]]
+      val v = if view != null then view.asInstanceOf[View[Any]] else
+        val d = defaultOf(tpe)
+        if d == null then View.all[Any](using new TypeToken[Any](tpe)) else d.asInstanceOf[View[Any]]
       new Patch[Any](json, v, tpe)
 
     private def check(json: Json, tpe: Type, view: View[?] | Null): Unit =
       val c = new PatchCheck(typeKey, rules, accessField)
-      c.root(json, rootForm(tpe), node(view))
+      c.root(json, rootForm(tpe), nodeOf(view, tpe))
       if c.problems.nonEmpty then throw JsonMappingException(new Problems(c.problems.toVector))
 
     def prepare[T](patch: Patch[T], target: T): PreparedChange[T] = prepare(patch, target, MergeOptions.default)
@@ -383,7 +479,7 @@ object JsonMapper:
 
     def write(value: Any, tpe: Type, view: View[?] | Null, options: WriteOptions): Json =
       val form     = rootForm(tpe)
-      val node     = if view == null then ViewNode.All else compiled(view)
+      val node     = nodeOf(view, tpe)
       val required = if options.required == null then ViewNode.Nothing else compiled(options.required.nn)
       val w = new Writer(
         new WriteConfig(typeKey, typeKeyEverywhere, options.inclusion.getOrElse(inclusion), unwrapper, access, accessField = if options.access then accessField else null),
@@ -400,7 +496,7 @@ object JsonMapper:
       if model == null then throw IllegalArgumentException("tracking needs a model (12.2)")
       val form       = rootForm(tpe)
       val alwaysNode = if always == null then ViewNode.Nothing else compiled(always)
-      val viewNode   = ViewNode.union(node(view), alwaysNode)
+      val viewNode   = ViewNode.union(nodeOf(view, tpe), alwaysNode)
       val tracking   = new Tracking(typeKey)
       def snapshot(): Json =
         val w = new Writer(new WriteConfig(typeKey, typeKeyEverywhere, Inclusion.All, unwrapper, access, inputOnly = true), ViewNode.Nothing)
@@ -413,7 +509,7 @@ object JsonMapper:
 
     def schema(tpe: Type, view: View[?] | Null, use: SchemaFor, required: View[?] | Null): Json =
       val form = rootForm(tpe)
-      val node = if view == null then ViewNode.All else compiled(view)
+      val node = nodeOf(view, tpe)
       val req  = if required == null then ViewNode.Nothing else compiled(required)
       new SchemaWriter(bindings, use, typeKey, typeKeyEverywhere, shared.validator).root(form, node, req)
 
@@ -422,8 +518,10 @@ object JsonMapper:
 
     def preload(classes: ClassDescriptor[?]*): Unit =
       classes.foreach(d => bindings.preload(Type.Class(d.id)))
+      compileNamed()
 
     def preload(view: View[?], more: View[?]*): Unit =
+      compileNamed()
       (view +: more).foreach { v =>
         val _ = compiled(v)
         rootForm(v.root.tpe) match
@@ -432,7 +530,7 @@ object JsonMapper:
       }
 
     def reach[T](view: View[T])(using t: TypeToken[T]): Reach = reach(t.tpe, view)
-    def reach(tpe: Type, view: View[?] | Null): Reach         = Reaches.of(tpe, rootForm(tpe), node(view))
+    def reach(tpe: Type, view: View[?] | Null): Reach         = Reaches.of(tpe, rootForm(tpe), nodeOf(view, tpe))
     def boundClasses: Seq[ClassDescriptor[?]]                 = bindings.boundClasses
 
     def withAccess(a: AccessControl): JsonMapper    = new Impl(shared, a, resolver)

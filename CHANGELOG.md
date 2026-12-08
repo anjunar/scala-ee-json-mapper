@@ -27,6 +27,16 @@
   over `@JsonProperty`, a subclass's rule over its base class's; exclusions add to `@JsonIgnore`'s. A name opts a
   `lazy val` or `def` in, binds under `BindingMode.Annotated`, and is a `BindingException` on a member that is not
   bound.
+* `scala-ee-json-mapper`: views by name, by default and mounted (the plan's A-J4, 7.2 rule 10, 7.3), for the
+  application's named entity graphs. `View.mount(_.author, User.summary)` and `mountAt(path, view)` select a position
+  and below it what another view selects, as its paths written out from there (`View.none` the position alone,
+  `View.all` everything below it). The builder's `view(name, v)` names a view, `mapper.view[E](name)` gives it back
+  typed and `mapper.views` lists them; the builder's `defaultView(v)` is the view of every call on that class or a
+  subclass that names none (`write`, `read`, `prepare`, `patch`, `track`, `schema`, `reach`, also through an `Option`
+  or a collection), and `mapper.defaultView[E]` answers which. `preload` resolves both.
+* `scala-ee-json-mapper`: `View.at` on a path that ends at a collection's elements or a map's values
+  (`at(PropertyPath[BlogPost](_.tags.each))`) gives a view of the element class; 1.0 kept the element step in the
+  paths it gave (`View(Tag[*].label)`).
 
 ## 1.0.0 (2026-12-08)
 

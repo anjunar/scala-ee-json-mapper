@@ -70,18 +70,19 @@ private[mapper] object ViewNode:
   def compile(view: View[?], resolver: PropertyResolver): ViewNode =
     if view.isAll then All
     else
-      view.paths.foreach { p =>
+      (view.paths ++ view.bare).foreach { p =>
         try resolver.resolve(p)
         catch
           case e: BindingException => throw e
           case e: RuntimeException => throw BindingException(s"the view path ${p.render} cannot be resolved: ${e.getMessage}", e)
       }
-      of(view.paths.map(_.steps), view.narrowings.map(n => (n.at, n.subtype, compile(n.view, resolver))))
+      of(view.paths.map(_.steps), view.bare.map(_.steps), view.narrowings.map(n => (n.at, n.subtype, compile(n.view, resolver))))
 
-  /** The tree of rule 3, with each narrowing at the node its members reach (rule 7). A narrowing at a position the view
-    * does not select, or below which it selects everything, changes nothing and is dropped.
+  /** The tree of rule 3, with each narrowing at the node its members reach (rule 7). A bare position (a mounted
+    * `View.none`, rule 10) is selected with nothing below it. A narrowing at a position the view does not select, or below
+    * which it selects everything, changes nothing and is dropped.
     */
-  private def of(paths: Seq[Seq[PathStep]], narrowings: Seq[(Vector[String], ClassDescriptor[?], ViewNode)]): ViewNode =
+  private def of(paths: Seq[Seq[PathStep]], bare: Seq[Seq[PathStep]], narrowings: Seq[(Vector[String], ClassDescriptor[?], ViewNode)]): ViewNode =
     final class Draft:
       var all      = false
       val children = scala.collection.mutable.LinkedHashMap.empty[String, Draft]
@@ -98,6 +99,10 @@ private[mapper] object ViewNode:
       var node    = root
       for name <- members do node = node.children.getOrElseUpdate(name, Draft())
       if members.nonEmpty then node.all = true
+    for steps <- bare do
+      var node = root
+      for name <- steps.collect { case PathStep.Member(name) => name } do
+        if !node.all then node = node.children.getOrElseUpdate(name, Draft())
     for (at, d, n) <- narrowings do
       var node: Draft | Null = root
       for name <- at do

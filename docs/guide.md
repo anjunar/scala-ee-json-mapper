@@ -55,6 +55,33 @@ mapper.write(g, View[Gallery](_.items.each.title))           // `each` steps int
 
 A computed holder is written and never read back (6.2).
 
+Since 1.1 a view can be mounted below a position, as an entity graph's subgraph: the position is selected and below it
+what the mounted view selects (7.2, rule 10). The selector ends where a path may end, at the `Option` or at a
+collection's elements.
+
+```scala
+object User:     val summary = View[User](_.nickName)
+object BlogPost: val list    = View[BlogPost](_.title).mount(_.author, User.summary).mount(_.tags.each, View[Tag](_.label))
+// the same as View[BlogPost](_.title, _.author.get.get.nickName, _.tags.each.label)
+```
+
+The builder names views for what names them at run time, an annotation's string or a configuration, and gives a class
+a default view for the calls that name none (7.3):
+
+```scala
+val m = JsonMapper.builder.access(policy)
+  .view("BlogPost.full", BlogPost.full)
+  .defaultView(BlogPost.list)                 // for BlogPost and its subclasses
+  .build()
+
+m.view[BlogPost]("BlogPost.full")             // typed; an unknown name is a NoSuchElementException
+m.write(post)                                 // as BlogPost.list
+m.write(post, View.all[BlogPost])             // everything, named
+```
+
+A default applies to a call's root, also through an `Option` or a collection of it, for output and input alike; below
+the root the call's view decides. `preload` resolves the named views and the defaults with the rest.
+
 ## 3. Reading a new object
 
 ```scala
