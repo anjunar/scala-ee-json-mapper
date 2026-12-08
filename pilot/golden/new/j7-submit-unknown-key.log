@@ -1,0 +1,2 @@
+new: {"name":"Ada","email":"ada@example.org","privacyConsent":true}
+accepted missing /@type (old "InquirySubmission") (D4 no type key on a class outside a hierarchy, 6.7)

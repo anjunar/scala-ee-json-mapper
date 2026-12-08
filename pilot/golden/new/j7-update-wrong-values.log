@@ -1,0 +1,9 @@
+problem /status type-mismatch
+problem /note type-mismatch
+new: {"errors":[{"path":["status"],"code":"type-mismatch","message":"UNKNOWN is not a case of InquiryStatus","parameters":{}},{"path":["note"],"code":"type-mismatch","message":"expected a string, found a number","parameters":{}}]}
+accepted value /errors/0/message: old "This value is not one of the allowed options.", new "UNKNOWN is not a case of InquiryStatus" (D2 messages of the mapper and of Scala EE Validation, 14.2)
+accepted added /errors/0/code: "type-mismatch" (D1 the problem form adds fields, 14.3)
+accepted added /errors/0/parameters: {} (D1 the problem form adds fields, 14.3)
+accepted value /errors/1/message: old "This field expects a string.", new "expected a string, found a number" (D2 messages of the mapper and of Scala EE Validation, 14.2)
+accepted added /errors/1/code: "type-mismatch" (D1 the problem form adds fields, 14.3)
+accepted added /errors/1/parameters: {} (D1 the problem form adds fields, 14.3)

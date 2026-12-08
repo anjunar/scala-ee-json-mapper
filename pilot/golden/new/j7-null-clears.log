@@ -1,0 +1,3 @@
+change /note scalar: Some("Callback on Monday") -> None
+note after apply: None
+problem /status null-not-allowed

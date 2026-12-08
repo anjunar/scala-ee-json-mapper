@@ -14,7 +14,8 @@ doc match
   case _           => None
 ```
 
-**Status.** Phases J1 to J6 are done. J1: `scala-ee-json`, the tree, the strict reader (RFC 8259 with limits for
+**Status.** Phases J1 to J7 are done: 1.0 is prepared and waits for the family's joint release
+([docs/release.md](docs/release.md)). J1: `scala-ee-json`, the tree, the strict reader (RFC 8259 with limits for
 depth, number length and duplicate keys), the writer and, on Scala.js, the seam to JavaScript values
 (`docs/j1/report.md`). J2: the mapper's bindings, annotations, codecs, views, `write` and JSON Schema without
 constraints (`docs/j2/report.md`). J3: reading documents into new and existing objects in two phases, `prepare` and
@@ -27,8 +28,9 @@ request-scoped access control and resolver, and Validation under CDI with JSON n
 (`scala-ee-json-mapper-policy`), and in the core properties that may be written and not read, a turn for the access
 control after each round of the resolver, and the reach of a view (`docs/j5b/report.md`). J6: change tracking for
 clients (`track`), the access field as an opt-in, input through an inlined map, and the API frozen with `apiCheck`
-(`docs/j6/report.md`). How to use it: [docs/guide.md](docs/guide.md). The four conformance
-programs print the same log on HotSpot, in a native image and on Node.js. The design is
+(`docs/j6/report.md`). J7: a pilot on one feature of the application, whose documents equal `json-mapper` 1.2.0's but
+for five listed deviations (`pilot/`, `docs/j7/report.md`). How to use it: [docs/guide.md](docs/guide.md). The four
+conformance programs print the same log on HotSpot, in a native image and on Node.js. The design is
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
 tried first in the proof of concept J0 (`docs/j0/report.md`, `j0/`). Nothing is published yet: the Scala EE family goes to Maven Central together, once every
 member is at 1.0.
@@ -99,6 +101,8 @@ sbt conformanceCheck      # the JSON layer's conformance program on HotSpot, Nod
 sbt mapperConformanceCheck  # the mapper's conformance program, likewise
 sbt cdiConformanceCheck   # the CDI modules' program in CDI's test kit, likewise
 sbt policyConformanceCheck  # the policy bridge's program with a real policy, likewise
+sbt pilotCheck            # J7: the pilot's documents against json-mapper 1.2.0's, on HotSpot and Node.js
+sbt publishAllLocal       # the fourteen published artifacts into the local Ivy repository (docs/release.md)
 sbt mapperBench/run       # B-J1, B-J3, B-J6 against json-mapper 1.2.0
 sbt "mapperBench/runMain com.anjunar.scalaee.json.mapper.bench.ReadBench"   # B-J2
 sbt apiCheck              # MiMa and TASTy-MiMa: the published modules against themselves, and SCALA_EE_API_BASELINE

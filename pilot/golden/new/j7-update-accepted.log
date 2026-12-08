@@ -1,0 +1,8 @@
+change /status scalar: NEW -> ANSWERED
+change /note scalar: None -> Some("Callback on Monday")
+new: {"@type":"Inquiry","id":"6f1c2e4a-1a2b-4c3d-8e4f-000000000001","formTitle":"Mentoring","name":"Ada Lovelace","email":"ada@example.org","status":"ANSWERED","note":"Callback on Monday","answers":[{"@type":"InquiryAnswer","id":"6f1c2e4a-1a2b-4c3d-8e4f-000000000100","position":0,"key":"topic","label":"Topic","kind":"choice","value":"Business"},{"@type":"InquiryAnswer","id":"6f1c2e4a-1a2b-4c3d-8e4f-000000000101","position":1,"key":"experience","label":"Experience","kind":"yesno","value":"true"},{"@type":"InquiryAnswer","id":"6f1c2e4a-1a2b-4c3d-8e4f-000000000102","position":2,"key":"hope","label":"What do you hope for?","kind":"longtext","value":"More clarity"}],"version":4,"created":"2026-11-28T09:30:15"}
+accepted order /answers/0: old position,key,label,kind,value,id,@type, new @type,id,position,key,label,kind,value (D5 key order, 8.3)
+accepted order /answers/1: old position,key,label,kind,value,id,@type, new @type,id,position,key,label,kind,value (D5 key order, 8.3)
+accepted order /answers/2: old position,key,label,kind,value,id,@type, new @type,id,position,key,label,kind,value (D5 key order, 8.3)
+accepted value /created: old "2026-11-28T09:30:00", new "2026-11-28T09:30:15" (D3 a time keeps its seconds, 6.4)
+accepted order /: old formTitle,name,email,status,note,answers,id,version,created,@type, new @type,id,formTitle,name,email,status,note,answers,version,created (D5 key order, 8.3)

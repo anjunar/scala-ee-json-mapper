@@ -157,3 +157,6 @@ empty it.
   ignored and noted.
 * **Comparing `changes` to `{}`.** The root's identity and `always` are in every difference; ask `isChanged`.
 * **Expecting `$access` to be enforced.** It informs a form; the server's access control decides on input.
+* **A value that may be absent in a plain holder.** A document's `null` for a `Property[String]` is the problem
+  `null-not-allowed`; it clears a `Property[Option[String]]`. When porting a JPA entity, a column without
+  `nullable = false` becomes `Property[Option[T]]`, which is also how the ORM maps it (F-J7-2).

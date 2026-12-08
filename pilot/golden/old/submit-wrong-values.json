@@ -1,0 +1,1 @@
+{"errors":[{"path":["name"],"message":"This field expects a string."},{"path":["privacyConsent"],"message":"This field expects true or false."},{"path":["answers"],"message":"This field expects an array."}]}

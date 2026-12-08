@@ -1,0 +1,6 @@
+problem /note constraint
+new: {"errors":[{"path":["note"],"code":"constraint","message":"size must be between 0 and 2000","template":"{scalaee.validation.Size.message}","constraint":"com.anjunar.scalaee.validation.constraints.Size","parameters":{"max":2000,"min":0}}]}
+accepted added /errors/0/code: "constraint" (D1 the problem form adds fields, 14.3)
+accepted added /errors/0/template: "{scalaee.validation.Size.message}" (D1 the problem form adds fields, 14.3)
+accepted added /errors/0/constraint: "com.anjunar.scalaee.validation.constraints.Size" (D1 the problem form adds fields, 14.3)
+accepted added /errors/0/parameters: {"max":2000,"min":0} (D1 the problem form adds fields, 14.3)

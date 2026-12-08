@@ -1,0 +1,35 @@
+J7, 2026-12-08: Scala 3.10.1 (SCALA_EE_SCALA_VERSION=3.10.1, SCALA_EE_SKIP_NATIVE_IMAGE=1), HotSpot and Node.js
+
+sbt testFull (every suite, none from the cache):
+  passed: total 7, failed 0, errors 0, passed 7, cached 0 (also on 3.9.0)
+
+sbt "test; conformanceCheck; mapperConformanceCheck; cdiConformanceCheck; policyConformanceCheck; pilotCheck":
+  java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0
+  jvm: 11 scenarios (0 with per-platform golden files), 339 lines, identical to the golden files
+  js-fastLinkJS: 11 scenarios (0 with per-platform golden files), 339 lines, identical to the golden files
+  js-fullLinkJS: 11 scenarios (0 with per-platform golden files), 339 lines, identical to the golden files
+  raw output identical to the JVM's: js-fastLinkJS, js-fullLinkJS (the [per-platform] scenarios differ by design)
+  result: PASS
+  java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0
+  jvm: 47 scenarios (0 with per-platform golden files), 955 lines, identical to the golden files
+  js-fastLinkJS: 47 scenarios (0 with per-platform golden files), 955 lines, identical to the golden files
+  js-fullLinkJS: 47 scenarios (0 with per-platform golden files), 955 lines, identical to the golden files
+  raw output identical to the JVM's: js-fastLinkJS, js-fullLinkJS (the [per-platform] scenarios differ by design)
+  result: PASS
+  java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0
+  jvm: 7 scenarios (0 with per-platform golden files), 54 lines, identical to the golden files
+  js-fastLinkJS: 7 scenarios (0 with per-platform golden files), 54 lines, identical to the golden files
+  js-fullLinkJS: 7 scenarios (0 with per-platform golden files), 54 lines, identical to the golden files
+  raw output identical to the JVM's: js-fastLinkJS, js-fullLinkJS (the [per-platform] scenarios differ by design)
+  result: PASS
+  java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0
+  jvm: 7 scenarios (0 with per-platform golden files), 178 lines, identical to the golden files
+  js-fastLinkJS: 7 scenarios (0 with per-platform golden files), 178 lines, identical to the golden files
+  js-fullLinkJS: 7 scenarios (0 with per-platform golden files), 178 lines, identical to the golden files
+  raw output identical to the JVM's: js-fastLinkJS, js-fullLinkJS (the [per-platform] scenarios differ by design)
+  result: PASS
+  java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0
+  jvm: 15 scenarios (0 with per-platform golden files), 106 lines, identical to the golden files
+  js-fastLinkJS: 15 scenarios (0 with per-platform golden files), 106 lines, identical to the golden files
+  raw output identical to the JVM's: js-fastLinkJS (the [per-platform] scenarios differ by design)
+  result: PASS

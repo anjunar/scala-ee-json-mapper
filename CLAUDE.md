@@ -7,13 +7,13 @@ classes described by Scala EE Reflection to JSON, reads documents into existing 
 properties, validates with Scala EE Validation and asks an access-control SPI (the Property Policy) per property. It
 runs on the JVM, in a GraalVM native image and on Scala.js.
 
-State (2026-12-07): architecture draft 0.14; J6 is done (`docs/j6/report.md`): `track`, the access field as an opt-in, input through an inlined map, the API frozen with `apiCheck`, the guide `docs/guide.md`. Draft 0.13 decided Scala EE UI's XR-UI11 (`InputRules.unknownType`, 6.7, 9.2). J0, the proof of concept, is done (`docs/j0/report.md`, code in `j0/`,
+State (2026-12-08): architecture draft 0.15; J7 is done (`docs/j7/report.md`): no migration aid (Q-J5 recommended no), a pilot on the application's feature "requests" in `pilot/` (`pilotCheck`; old documents from `json-mapper` 1.2.0 via `pilot/old-documents.ps1` in a git-ignored clone), five deviations D1 to D5 for Q-J7. 1.0 is prepared as in the siblings: `docs/release.md`, `scripts/publish-central.ps1`, `publishAllLocal` and `publishAllSigned`; the version stays `1.0.0-SNAPSHOT` until the owner's release commit. Asked on 2026-12-08, unanswered: Q-J1, Q-J2, Q-J5, Q-J7, B-J7, the bundle costs, and the ORM's XR-O1 and XR-O3, which wait for his word. J6 is done (`docs/j6/report.md`): `track`, the access field as an opt-in, input through an inlined map, the API frozen with `apiCheck`, the guide `docs/guide.md`. Draft 0.13 decided Scala EE UI's XR-UI11 (`InputRules.unknownType`, 6.7, 9.2). J0, the proof of concept, is done (`docs/j0/report.md`, code in `j0/`,
 throwaway, its own build). J1, `scala-ee-json`, J2, the mapper's bindings, views, `write` and schemas, J3, `read`,
 `prepare`, `apply`, the resolver's rounds and `Patch`, J4, validation per object (`mapper-validation/`) and the
 `java.time` codecs (`mapper-time/`), J5a, the CDI modules (`mapper-cdi/`, `mapper-validation-cdi/`), and J5b, the
 Property Policy's bridge (`mapper-policy/`, program `mapper-policy-tests/`) with write-only properties, the turn after
 each resolver round and `reach` in the core, are implemented and verified (`docs/j1/report.md` to `docs/j5/report.md`,
-`docs/j5b/report.md`); B-J2 is met. Next in the roadmap is J7, which waits for Q-J5 and the ORM. Open
+`docs/j5b/report.md`); B-J2 is met. Open
 owner questions: Q-J1, Q-J2 (20.3), the B-J7 budget, the validator's bundle cost (F-J3 of the J0 report), the SPI descriptors'
 3.9 kB gzip (F-J5-2) and what J5b adds through `Found`'s descriptor (F-J5b-1). Decided by the owner: Q-J8, Q-J13 and Q-J14 and the API freeze, with the access field an opt-in ("alle mit ja beantwortet", 2026-12-07; Q-J13 and Q-J14 read as recommended); Q-J3, the order above; Q-J17, a nested object changes only under a writable holder, and Q-J18, write-only properties are written without comparison, in J5b (11.6); Q-J4, the client uses `JsonMapper.permitAll` and links
 no policy, which gets no such mode (11.4); mapper annotations on private members stay unsupported, public members only
@@ -59,6 +59,9 @@ Everything starts from `docs/ARCHITECTURE.md`. Cite its sections, records (ADR-J
 * Conformance programs are `main` programs whose logs, ASCII only, are compared with golden files on HotSpot, in a native
   image and on Node.js (fastLinkJS, fullLinkJS). `SCALA_EE_UPDATE_GOLDEN=1` writes missing golden files; review them by
   hand. The sbt server reads environment variables when it starts: `sbt shutdown` first.
+* J7's pilot (`pilot/`, `pilotCheck`) is evidence, not product: not aggregated, not published. Its old documents come
+  from a git-ignored clone of the application (`pilot/anjunar-stack`, `pilot/old-documents.ps1`); the application's
+  own repository is only read. Every difference from an old document is a listed deviation (`Deviations`) or `FAIL`.
 * The public API is frozen (J6): run `apiCheck` after changing a public signature; `api-check/exclusions.txt` says what
   is not API. `SCALA_EE_API_BASELINE` names the release to compare with once 1.0 exists.
 * Documents and code are in English. The owner writes German; answer him in German.

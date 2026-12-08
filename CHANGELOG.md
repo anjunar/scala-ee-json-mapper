@@ -61,3 +61,10 @@
   the declared class if that class is concrete, and noted with the code `Refuse` reports (`unknown-subtype`,
   `missing-type`); the check of a typed partial document follows it. What `scalajs-ui-json` did, for a client that
   reads a projection of a server's hierarchy. No class is looked up by a name from a document.
+* Phase J7 (`docs/j7/report.md`) changes no published module. Its pilot ports the application's feature "requests" to
+  Scala EE Property, a view, the Property Policy and the mapper, and compares every document with the one
+  `json-mapper` 1.2.0 gives on the application's own classes (`pilot/`, `sbt pilotCheck`, not published): each
+  difference is one of five listed deviations (key order, the problem form's added fields, messages, a local time's
+  seconds, no type key outside a hierarchy).
+* The release (`docs/release.md`): `scripts/publish-central.ps1` and the command aliases `publishAllLocal` and
+  `publishAllSigned` for the fourteen published artifacts, as in the siblings.

@@ -1,0 +1,3 @@
+bound: Inquiry, InquiryAnswer, InquirySubmission, SubmissionAnswer
+covered: every bound class has a section of the policy
+Inquiry.full reaches: Reach(Inquiry: formTitle, name, email, status, note, answers.position, answers.key, answers.label, answers.kind, answers.value, answers.id, id, version, created)

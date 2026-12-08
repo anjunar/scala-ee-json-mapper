@@ -7,3 +7,6 @@ target/
 .vscode/
 *.exe
 *.jar
+
+# J7: the application cloned for the pilot (pilot/README.md), never committed.
+pilot/anjunar-stack/

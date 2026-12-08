@@ -1,0 +1,1 @@
+{"errors":[{"path":["status"],"message":"This value is not one of the allowed options."},{"path":["note"],"message":"This field expects a string."}]}

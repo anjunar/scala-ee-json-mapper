@@ -1,0 +1,4 @@
+new: {"name":"Ada Lovelace","email":"ada@example.org","privacyConsent":true,"answers":[{"key":"topic","value":"Business"},{"key":"hope","value":"More clarity"}]}
+accepted missing /answers/0/@type (old "Answer") (D4 no type key on a class outside a hierarchy, 6.7)
+accepted missing /answers/1/@type (old "Answer") (D4 no type key on a class outside a hierarchy, 6.7)
+accepted missing /@type (old "InquirySubmission") (D4 no type key on a class outside a hierarchy, 6.7)
