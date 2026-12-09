@@ -16,11 +16,12 @@ import com.anjunar.scalaee.validation.spi.{PropertyNameProvider, TraversalPolicy
 // mapper through its `ObjectValidator` SPI.
 //
 //   val builder = JsonMapper.builder.access(access)
-//   val factory = ValidatorFactory.builder.forMapper(builder).build()   // names, holders as values, NoCascade
+//   val factory = ValidatorFactory.builder.forMapper(builder).build()   // JSON names, holders as values
 //   val mapper  = builder.validation(factory).build()
 
 /** The traversal policy without cascades (10.3): the mapper's walk of the document is the cascade, so that each object
-  * is validated once, by a call of its own. Install it on the mapper's factory: `traversal(NoCascade)`.
+  * is validated once, by a call of its own. Install it on a factory that serves the mapper alone, to save the cascade's
+  * work: `forMapper(builder).traversal(NoCascade)`. `forMapper` installed it until 1.1 and no longer does (F-C4-7).
   */
 object NoCascade extends TraversalPolicy:
   def isReachable(owner: AnyRef, property: String): Boolean  = true
@@ -29,8 +30,9 @@ object NoCascade extends TraversalPolicy:
 
 extension (b: JsonMapper.Builder)
   /** Validates every object a document writes into or creates with `factory`'s validator, and gives schemas the
-    * constraints of `factory.constraintsOf` (10, 13.1). The factory is built with `traversal(NoCascade)`; with a
-    * cascading one, a violation the cascade finds in another object is dropped (10.3).
+    * constraints of `factory.constraintsOf` (10, 13.1). Each object is validated by a call of its own; of a call on a
+    * factory that cascades, the mapper keeps the violations of that object and drops those the cascade finds in
+    * others, which their own calls report if the document touches them (10.3). `traversal(NoCascade)` saves that work.
     */
   def validation(factory: ValidatorFactory): JsonMapper.Builder = b.validator(new FactoryValidator(factory))
 
@@ -44,12 +46,16 @@ extension (b: JsonMapper.Builder)
       override def toString: String                                 = "PropertyNameProvider(mapper)"
 
 extension (b: ValidatorFactory.Builder)
-  /** The three settings of the mapper's factory (15.2): its JSON names, holders read as logical values
-    * (`PropertyValueAccess.default`, Val. 9.3) and no cascades. An application whose models share a resolver of its own
-    * sets `valueAccess(new PropertyValueAccess(resolver))` after it.
+  /** The settings of the mapper's factory (15.2): its JSON names and holders read as logical values
+    * (`PropertyValueAccess.default`, Val. 9.3). Its validator cascades along `@Valid` as any factory's does, so that it
+    * also serves calls outside the mapper, a test's or a tool's (since 1.1, the stack move's F-C4-7: until then it was
+    * built with `traversal(NoCascade)`, and such a call missed the violations of nested objects without a word). The
+    * mapper's results are the same either way (10.3). An application whose models share a resolver of its own sets
+    * `valueAccess(new PropertyValueAccess(resolver))` after it; one whose models are an ORM's sets the ORM's traversal
+    * policy, which never loads; a factory that serves the mapper alone may add `traversal(NoCascade)`.
     */
   def forMapper(mapper: JsonMapper.Builder): ValidatorFactory.Builder =
-    b.names(mapper.propertyNames).valueAccess(PropertyValueAccess.default).traversal(NoCascade)
+    b.names(mapper.propertyNames).valueAccess(PropertyValueAccess.default)
 
 extension (p: Problem)
   /** The violation a problem with the code `constraint` was made from (14.1). */

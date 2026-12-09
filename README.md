@@ -55,7 +55,7 @@ import com.anjunar.scalaee.json.mapper.time.*         // javaTime()
 import com.anjunar.scalaee.validation.ValidatorFactory
 
 val builder = JsonMapper.builder.access(access)
-val factory = ValidatorFactory.builder.forMapper(builder).build()   // JSON names, holders as values, no cascades
+val factory = ValidatorFactory.builder.forMapper(builder).build()   // JSON names, holders as values
 val mapper  = builder.validation(factory).javaTime().build()
 ```
 

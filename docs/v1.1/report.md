@@ -2,7 +2,7 @@
 
 One section per item of the Anjunar Stack plan (`IdeaProjects/ANJUNAR-STACK-PLAN.md`, section 3), in the order they
 were built on `master`: A-J1, references and owner pointers, in sections 1 to 5; A-J2, the JDK types, in section 6; A-J3, names and
-exclusions on the builder, in section 7; A-J4, views by name, by default and mounted, in section 8; A-J5, parameters and messages, in section 9; A-J6, the documents, in section 10; JAX-RS's XR-RS3 rest and the ORM's F-W7-1 in section 11; A-J7, an object's identity, in section 12; a tracked model's views in section 13; the ORM's version in section 14; Property's XR-PP-C2, the access control's turn before a call, in section 15; its XR-PP-C1, the policy's CDI module, in section 16; JAX-RS's F-ER-1, whether one view covers another, in section 17; the stack move's F-C4-3, the builder's names before `build()`, in section 18.
+exclusions on the builder, in section 7; A-J4, views by name, by default and mounted, in section 8; A-J5, parameters and messages, in section 9; A-J6, the documents, in section 10; JAX-RS's XR-RS3 rest and the ORM's F-W7-1 in section 11; A-J7, an object's identity, in section 12; a tracked model's views in section 13; the ORM's version in section 14; Property's XR-PP-C2, the access control's turn before a call, in section 15; its XR-PP-C1, the policy's CDI module, in section 16; JAX-RS's F-ER-1, whether one view covers another, in section 17; the stack move's F-C4-3, the builder's names before `build()`, in section 18; its F-C4-5 and F-C4-7, the builder's declarations under `BindingMode.Annotated` and `forMapper` without `NoCascade`, in section 19.
 
 | | |
 |---|---|
@@ -667,5 +667,57 @@ Decisions taken in the work:
 | `forbiddenApiCheck`, `apiCheck` against 1.0.0, `pilotCheck` | PASS; `apiCheck` without a problem in any module, against 1.0.0 and against itself (`evidence/checks-cn-3.9.0.txt`) |
 | Scala 3.10.1 | `testFull` and the five programs without the native image: PASS (`evidence/checks-cn-3.10.1.txt`) |
 | Bundle | the conformance program after `fullLinkJS`: 7,292,512 bytes, 907,422 with `gzip -9`, against 7,289,791 and 907,028 after section 17 (+2,721, +394): the preview's code and the scenario's new line |
+
+Both runs used all cores.
+
+## 19. Two findings of the stack move: F-C4-5 and F-C4-7
+
+Built on 2026-12-09, draft 0.34 (E-J27, E-J28). Both came from the Anjunar Stack's move through the coordinator; both
+change behaviour without a change of signature.
+
+**F-C4-5.** The stack binds annotated members only (`BindingMode.Annotated`, its S10). The ORM's base classes carry no
+mapper annotation, and its JSON module declares their identity and version on the builder
+(`identity[Entity](_.id)`, `version[Root](_.version)`, `ownerPointer[Owner]`). Under `Annotated` neither was bound: an
+entity's JSON had no `id` and no `version`, and no reference to one could be read ("no identity"). The stack named both
+on the builder itself (its S30) to get on.
+
+```scala
+JsonMapper.builder.binding(BindingMode.Annotated)
+  .identity[Keyed](_.key).version[Entity](_.version).ownerPointer[OwnerMark]   // each binds its member now
+```
+
+1. **A declaration on the builder opts a member in, as `@JsonId` does.** The builder's identity is the annotation's
+   stand-in for classes that do not carry one (6.8), and a version and an owner pointer's annotation say as much of a
+   member. A name on the builder (`bind`) already opted in; the three now do too. So `OrmJson.configure` suffices
+   under either mode, and the ORM needs no change; the stack's own names for `id` and `version` do no harm.
+2. **The exclusions still hold.** A declared member that is not public, that Reflection cannot read, or that
+   `@JsonIgnore` excludes both ways stays unbound, as under `BindingMode.All`.
+3. **Under `BindingMode.All` nothing changes**: the members were bound there already.
+
+**F-C4-7.** `forMapper` installed `traversal(NoCascade)`, the right setting for the mapper's own calls. The stack also
+used its factory's validator outside the mapper, in tests and tools (`ContentLab`), where it missed the violations of
+nested objects, `items[0].question`, without a word. Validation's thread proposed to drop `NoCascade` from `forMapper`,
+as the factory under CDI never had it.
+
+1. **`forMapper` no longer installs `NoCascade`**; the object stays, for a factory that serves the mapper alone
+   (`forMapper(builder).traversal(NoCascade)`).
+2. **The mapper's results are the same.** Of each call the mapper keeps the violations of the object it validates
+   (10.3, F-J4-2); the scenario `validation-findings` compares the four documents of the findings between the two
+   factories, now plain `forMapper` against one with `NoCascade`, and they agree.
+3. **The cost is the cascade's work**: an object the document creates is also validated by the call on each created
+   object above it along `@Valid`, and an object a created one refers to along `@Valid` is validated whole, its
+   violations dropped. A server whose models are the ORM's sets the ORM's traversal policy after `forMapper`
+   (`traversal(OrmValidation.traversal)`), which never loads a collection and never follows a `Ref`; a server that
+   wants none of the work adds `NoCascade`. A validator derived without cascades from any factory, Validation's XR-J1
+   (1), which it declined as not needed, would let the mapper save the work whatever the factory; it is not asked
+   again here.
+
+| What | Result |
+|---|---|
+| Unit tests | `MapperSuite`: one test for F-C4-5 (the builder's identity, its version in a subclass, a member with an owner pointer's annotation, the output, 1.0's rule without the declarations); on the JVM and Scala.js rows |
+| The programs | `validation-findings` gains two lines, `forMapper`'s validator outside the mapper on an order with an invalid line (`lines[0].quantity @Min`) and a factory with `NoCascade` on the same order (`no violation`); its four documents give the same problems with both factories; 60 scenarios, 1,542 lines, identical on HotSpot, in a native image and on Node.js after `fastLinkJS` and `fullLinkJS`; the pilot program, which builds its factory with `forMapper`, and every other program unchanged |
+| `forbiddenApiCheck`, `apiCheck` against 1.0.0, `pilotCheck` | PASS; `apiCheck` without a problem in any module, against 1.0.0 and against itself (`evidence/checks-c4-3.9.0.txt`) |
+| Scala 3.10.1 | `testFull` and the five programs without the native image: PASS (`evidence/checks-c4-3.10.1.txt`) |
+| Bundle | the conformance program after `fullLinkJS`: 7,294,437 bytes, 907,589 with `gzip -9`, against 7,292,512 and 907,422 after section 18 (+1,925, +167): the scenario's two lines and the check of the builder's declarations in `Bindings` |
 
 Both runs used all cores.

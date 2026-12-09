@@ -16,7 +16,10 @@ enum BindingMode:
   /** State is bound, code opts in with `@JsonProperty` (the proposal). */
   case All
 
-  /** Only members that carry a mapper annotation, the old mapper's rule. */
+  /** Only members that carry a mapper annotation, the old mapper's rule, and, since 1.1, those the builder names or
+    * declares: a name (`bind`), an identity (`identity`), a version (`version`) and a member with an owner pointer's
+    * annotation (`ownerPointer`).
+    */
   case Annotated
 
 /** Which documents a schema describes (13.1). */

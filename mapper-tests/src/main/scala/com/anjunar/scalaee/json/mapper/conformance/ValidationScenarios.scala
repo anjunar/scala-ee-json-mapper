@@ -10,7 +10,6 @@ import com.anjunar.scalaee.json.mapper.spi.{AccessControl, NamingStrategy}
 import com.anjunar.scalaee.json.mapper.time.*
 import com.anjunar.scalaee.json.mapper.validation.*
 import com.anjunar.scalaee.validation.{Change, ChangeScope, ValidatorFactory, Violations}
-import com.anjunar.scalaee.validation.property.PropertyValueAccess
 
 /** J4's scenarios (docs/ARCHITECTURE.md 21.2): validation per object (10), the findings of 10.3 as tests, violations
   * with document paths and JSON names (10.4), constraints in schemas (13.1) and the codecs of `-time` (6.4).
@@ -18,11 +17,12 @@ import com.anjunar.scalaee.validation.property.PropertyValueAccess
 object ValidationScenarios:
   // The factory is built first: its names answer from the builder once the mapper is built (15.2).
   private val builder = JsonMapper.builder.properties(resolver).access(AccessControl.permitAll)
-  private val factory = ValidatorFactory.builder.forMapper(builder).build()
+  // A factory that serves the mapper alone, without cascades (10.3).
+  private val factory = ValidatorFactory.builder.forMapper(builder).traversal(NoCascade).build()
   private val mapper  = builder.validation(factory).build()
 
-  /** A factory as an application has it for other uses: it cascades along `@Valid`. */
-  private val cascading = ValidatorFactory.builder.names(builder.propertyNames).valueAccess(PropertyValueAccess.default).build()
+  /** `forMapper` as it is since 1.1 (F-C4-7): it cascades along `@Valid`, so that it serves other uses too. */
+  private val cascading = ValidatorFactory.builder.forMapper(builder).build()
   private val cascadingMapper = JsonMapper.builder.properties(resolver).access(AccessControl.permitAll).validation(cascading).build()
 
   private def vs(v: Violations): String =
@@ -100,6 +100,11 @@ object ValidationScenarios:
       val fallback = problems(cascadingMapper.withResolver(b.store).prepare(j(d), b.order))
       line(s"  $d: $fallback")
       check("  the same problems as with NoCascade", exact == fallback)
+
+    // F-C4-7: forMapper's validator outside the mapper, on an order whose line is invalid; until 1.1 it did not cascade.
+    val s7 = Shop(); s7.line.quantity.set(0)
+    line(s"forMapper's validator outside the mapper (F-C4-7): ${vs(cascading.validator.validate(s7.order))}")
+    line(s"a factory with NoCascade, for the mapper alone: ${vs(factory.validator.validate(s7.order))}")
   }
 
   private def objects(): Unit = section("validation-objects") {

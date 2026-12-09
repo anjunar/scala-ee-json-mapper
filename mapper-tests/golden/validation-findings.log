@@ -22,3 +22,5 @@ ok     the same problems as with NoCascade
 ok     the same problems as with NoCascade
   {'lines':[{'id':100,'quantity':0},{'id':101,'quantity':-1}]}: /lines/0/quantity constraint @Min; /lines/1/quantity constraint @Min
 ok     the same problems as with NoCascade
+forMapper's validator outside the mapper (F-C4-7): lines[0].quantity @Min
+a factory with NoCascade, for the mapper alone: no violation

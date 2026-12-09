@@ -508,12 +508,20 @@ private[mapper] final class Bindings(val config: BindingConfig):
     val noOut   = ignore.exists(_.output) || own.exists(_.ignoreOutput)
     val noIn    = ignore.exists(_.input) || own.exists(_.ignoreInput)
     val marker  = hasMapperAnnotation(p).orElse(renamed.map(_ => "a name on the builder (bind)"))
+    // 1.1 (6.2, the stack move's F-C4-5): what the builder declares of a member, an identity, a version or an owner
+    // pointer's annotation, opts it in under BindingMode.Annotated as @JsonId does.
+    def ofBuilder(declared: Vector[(ClassDescriptor[?], String)]) =
+      declared.exists((d, member) => member == p.name && (owner.id == d.id || owner.isSubclassOf(d)))
+    val builderIdentity = ofBuilder(config.identities)
+    val isVersion       = ofBuilder(config.versions)
+    val ownerPointer    = config.ownerMarks.exists(t => m.isAnnotated[Any](using t))
+    val declared        = builderIdentity || isVersion || ownerPointer
     val code    = m.kind == PropertyKind.LazyVal || m.kind == PropertyKind.Def
     val exclusion: Option[String] =
       if p.visibility != Visibility.Public then Some("it is not public")
       else if !p.isReadable then Some("Reflection cannot read it")
       else if code && named.isEmpty && renamed.isEmpty then Some(s"a ${if m.kind == PropertyKind.Def then "def" else "lazy val"} is bound only with @JsonProperty")
-      else if config.mode == BindingMode.Annotated && marker.isEmpty then Some("the mapper binds annotated members only")
+      else if config.mode == BindingMode.Annotated && marker.isEmpty && !declared then Some("the mapper binds annotated members only")
       else if ignore.exists(i => i.output && i.input) then Some("@JsonIgnore excludes it from output and input")
       else if noOut && noIn then
         Some(if own.exists(r => r.ignoreOutput && r.ignoreInput) then "the builder's bind excludes it from output and input"
@@ -547,9 +555,7 @@ private[mapper] final class Bindings(val config: BindingConfig):
                 case mf: Form.MapF => mf.key == Form.Str
                 case _             => false
           if !stringKeys then throw BindingException(s"$where: @JsonInline needs a map with String keys, not ${valueForm.label} (6.9)")
-        val isIdentity = m.isAnnotated[JsonId] || config.identities.exists((d, member) => member == p.name && (owner.id == d.id || owner.isSubclassOf(d)))
-        val isVersion  = config.versions.exists((d, member) => member == p.name && (owner.id == d.id || owner.isSubclassOf(d)))
-        val ownerPointer = config.ownerMarks.exists(t => m.isAnnotated[Any](using t))
+        val isIdentity = m.isAnnotated[JsonId] || builderIdentity
         if ownerPointer then
           def notOwner(why: String) = throw BindingException(s"$where: an owner pointer $why (8.5, XR-O6)")
           if isIdentity then notOwner("is no identity")

@@ -96,6 +96,14 @@
   also for a builder that is never built (10.4, the Anjunar Stack's F-C4-3). 1.0 answered there with the members' own
   names, so a validator that ran before `build()`, or a factory given a builder that was never built, named members in
   violation paths. Once a mapper is built the names are its own, until the builder builds the next.
+* `scala-ee-json-mapper`: under `BindingMode.Annotated` the builder's `identity`, `version` and `ownerPointer` opt
+  their members in, as `@JsonId` does (6.2, the Anjunar Stack's F-C4-5): the ORM's `Entity.id` and `Root.version`,
+  which `OrmJson.configure` declares on the builder and its base classes do not annotate, were not bound before, so an
+  entity's JSON had no identity and no version and a reference to one could not be read.
+* `scala-ee-json-mapper-validation`: `forMapper` no longer installs `traversal(NoCascade)` (10.3, the Anjunar Stack's
+  F-C4-7), so that its factory's validator, used outside the mapper by a test or a tool, reports the violations of
+  nested objects along `@Valid`; the mapper's results are unchanged, at the cost of the cascade's work. `NoCascade`
+  stays for a factory that serves the mapper alone: `forMapper(builder).traversal(NoCascade)`.
 
 ## 1.0.0 (2026-12-08)
 

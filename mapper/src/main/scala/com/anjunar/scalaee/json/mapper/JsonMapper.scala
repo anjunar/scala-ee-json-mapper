@@ -260,7 +260,9 @@ object JsonMapper:
     def codec[T](c: JsonCodec[T])(using t: TypeToken[T]): Builder =
       codecs = codecs.updated(t.tpe, c.asInstanceOf[JsonCodec[Any]]); this
 
-    /** `.identity[Entity](_.id)`: `id` is the identity of `E` and of every subclass, without an annotation (6.8). */
+    /** `.identity[Entity](_.id)`: `id` is the identity of `E` and of every subclass, without an annotation (6.8). Like
+      * `@JsonId`, it binds the member also under `BindingMode.Annotated` (since 1.1).
+      */
     inline def identity[E](inline selector: E => Any)(using t: TypeToken[E]): Builder =
       identityOf(t, PropertyPath.all[E](selector).head)
 
@@ -274,8 +276,8 @@ object JsonMapper:
       * 2026-12-08). A document never writes a version; one that carries a version other than the current one of an
       * existing object it writes into was written against an older state, and is `stale` under every input rule, so that
       * a server's `prepare` refuses it before anything is planned. A missing version or `null` asks nothing; a new object
-      * keeps its own. Its JSON form is a string or a number; output is unchanged, a view selects it as any property.
-      * Since 1.1.
+      * keeps its own. Its JSON form is a string or a number; output is unchanged, a view selects it as any property. It
+      * binds the member also under `BindingMode.Annotated`. Since 1.1.
       */
     inline def version[E](inline selector: E => Any)(using t: TypeToken[E]): Builder =
       versionOf(t, PropertyPath.all[E](selector).head)
@@ -298,7 +300,8 @@ object JsonMapper:
       * which the owner's side keeps (the ORM's `@Owner`, set through a hook of Scala EE Property 1.1). The mapper never
       * reads one from a document, which is 9.2's read-only case, and writes one only where a view names it, as the
       * owner's identity, never as a nested object, so that an owner and its children make no cycle. Its value is a
-      * described object with an identity or an `Option` of one. Since 1.1.
+      * described object with an identity or an `Option` of one. A marked member is bound also under
+      * `BindingMode.Annotated`. Since 1.1.
       */
     def ownerPointer[A](using t: TypeToken[A]): Builder =
       owners = owners :+ t.asInstanceOf[TypeToken[Any]]; this

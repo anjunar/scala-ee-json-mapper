@@ -502,6 +502,22 @@ class MapperSuite extends munit.FunSuite:
     assertEquals(names.name(account, "accountNumber"), "accountNumber", "the next build's")
   }
 
+  test("6.2 (1.1, the stack move's F-C4-5): under BindingMode.Annotated the builder's identity, version and owner pointers bind their members") {
+    val m = JsonMapper.builder.access(AccessControl.permitAll).binding(BindingMode.Annotated)
+      .identity[Keyed](_.key).version[Entity](_.version).ownerPointer[OwnerMark].build()
+    def bound(b: Binding[?]) = b.properties.map(_.memberName).toSet
+    assertEquals(bound(m.bindingOf[Document]), Set("key"), "the builder's identity, as @JsonId")
+    assert(m.bindingOf[Document].properties.forall(_.isIdentity))
+    assertEquals(bound(m.bindingOf[Tag]), Set("id", "version"), "the builder's version, in a subclass")
+    assertEquals(bound(m.bindingOf[InvoiceLine]), Set("id", "invoice"), "a member with the owner pointer's annotation")
+    assert(m.bindingOf[InvoiceLine].properties.exists(p => p.memberName == "invoice" && p.ownerPointer))
+    val tag = Tag(); tag.label.set("x")
+    assertEquals(keys(m.write(tag)), Vector("id", "version"))
+    val plain = JsonMapper.builder.access(AccessControl.permitAll).binding(BindingMode.Annotated).build()
+    assertEquals(bound(plain.bindingOf[Tag]), Set("id"), "1.0's rule without the builder's declarations")
+    assertEquals(bound(plain.bindingOf[Document]), Set.empty[String])
+  }
+
   // XR-UI11 of Scala EE UI, decided by the owner on 2026-12-07: a client that reads a projection of a server's hierarchy
   // takes the declared class for a type it does not know. Image is concrete and has a subtype, Photo; Media is abstract.
   private val declaring = MergeOptions.default.withRules(InputRules.lenient.withUnknownType(UnknownType.Declared))
