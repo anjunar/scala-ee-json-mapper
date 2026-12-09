@@ -25,7 +25,9 @@ import com.anjunar.scalaee.reflection.{Type, TypeToken}
   * `mapper.prepareAsync` before the call. The objects the resolver finds during a merge are prepared by `found`, one
   * `prepare` per reach, in the mapper's turn after each round (11.6, point 2); this needs synchronous loaders. A document
   * that only creates objects needs no facts: `managed` and `asks` are no on an object being created, without a fact
-  * (PP 8.2).
+  * (PP 8.2). A reach without a property, a string's, a JSON tree's or a value's with a codec of its own, needs none
+  * either, and is not taken to the session at all (since 1.1, the stack move's F-C4-14): a request whose answer is such
+  * a value, a 404's problem, needs no caller for it.
   *
   * **Startup.** [[PolicyAccess.check]] compares the classes the mapper binds with the policy's coverage, and the two
   * resolvers (11.3, row 8, and 11.6, point 7).
@@ -41,23 +43,24 @@ final class PolicyAccess private (val session: PolicySession, mapper: JsonMapper
   override def found(objects: Seq[Found]): Unit =
     val groups = scala.collection.mutable.LinkedHashMap.empty[Reach, Vector[AnyRef]]
     objects.foreach(f => groups.updateWith(f.reach)(g => Some(g.getOrElse(Vector.empty) :+ f.value)))
-    groups.foreach((reach, values) => session.prepare(values, PolicyAccess.bounds(reach), Mode.Input, State.Existing))
+    groups.foreach((reach, values) => if PolicyAccess.asks(reach) then session.prepare(values, PolicyAccess.bounds(reach), Mode.Input, State.Existing))
 
   /** The mapper's turn before a call (11.6, point 9; since 1.1): the session's `prepare` on the call's root within its
     * reach, `Mode.Read` and `State.Existing` for a write, `Mode.Input` for a merge, and `Mode.Input` with `State.New` for
     * a merge into a target declared new. A creation without a target loads nothing: an object being created asks no
     * fact (PP 8.2), and the objects its document names are prepared by `found`. With asynchronous loaders the glue
     * awaits `prepareAsync` first; this one then finds nothing open, and fails as the session's `prepare` does where
-    * something still is.
+    * something still is. A reach without a property is not taken to the session (F-C4-14).
     */
   override def prepare(root: Any, reach: Reach, call: CallKind): Unit =
-    if root != null then session.prepare(root, PolicyAccess.bounds(reach), PolicyAccess.modeOf(call), PolicyAccess.stateOf(call))
+    if root != null && PolicyAccess.asks(reach) then
+      session.prepare(root, PolicyAccess.bounds(reach), PolicyAccess.modeOf(call), PolicyAccess.stateOf(call))
 
   /** As `prepare`, with loaders of either kind (PP 7.4): the session's `prepareAsync`. Its failure is the session's or the
     * loader's own exception.
     */
   override def prepareAsync(root: Any, reach: Reach, call: CallKind): Future[Unit] =
-    if root == null then Future.unit
+    if root == null || !PolicyAccess.asks(reach) then Future.unit
     else session.prepareAsync(root, PolicyAccess.bounds(reach), PolicyAccess.modeOf(call), PolicyAccess.stateOf(call))
 
   /** Always: whether the session's loaders answer through a `Future` is not known here. With synchronous loaders the
@@ -68,16 +71,17 @@ final class PolicyAccess private (val session: PolicySession, mapper: JsonMapper
   /** Loads the facts that a call with `view` on `root` needs (PP 7.2): `Mode.Read` for `write`, `Mode.Input` for a merge.
     * `root` is an object, or a collection of them (a page).
     */
-  def prepare[T](root: Any, view: View[T], mode: Mode)(using t: TypeToken[T]): Unit =
-    session.prepare(root, PolicyAccess.bounds(mapper.reach(t.tpe, view)), mode, State.Existing)
+  def prepare[T](root: Any, view: View[T], mode: Mode)(using t: TypeToken[T]): Unit = prepare(root, t.tpe, view, mode)
 
   /** As `prepare`, for glue that learns its types at run time; `null` for the view that selects everything. */
   def prepare(root: Any, tpe: Type, view: View[?] | Null, mode: Mode): Unit =
-    session.prepare(root, PolicyAccess.bounds(mapper.reach(tpe, view)), mode, State.Existing)
+    val reach = mapper.reach(tpe, view)
+    if PolicyAccess.asks(reach) then session.prepare(root, PolicyAccess.bounds(reach), mode, State.Existing)
 
   /** As `prepare`, with loaders of either kind (PP 7.4): on Node.js the glue awaits the future before the call. */
   def prepareAsync[T](root: Any, view: View[T], mode: Mode)(using t: TypeToken[T]): Future[Unit] =
-    session.prepareAsync(root, PolicyAccess.bounds(mapper.reach(t.tpe, view)), mode, State.Existing)
+    val reach = mapper.reach(t.tpe, view)
+    if PolicyAccess.asks(reach) then session.prepareAsync(root, PolicyAccess.bounds(reach), mode, State.Existing) else Future.unit
 
   override def toString: String = "PolicyAccess"
 
@@ -110,6 +114,12 @@ object PolicyAccess:
     else
       val root = new TypeToken[Any](reach.root)
       Bounds(reach.paths.map(p => PropertyPath.fromSteps(root, p.map(PathStep.Member(_))*))*)
+
+  /** Whether a reach asks the session anything (F-C4-14): one without a property, a string's, a JSON tree's or a value's
+    * with a codec of its own, selects no property the policy could rule, so `prepare` would walk nothing and load
+    * nothing; the session, and with it the request's caller, is not needed for it.
+    */
+  private def asks(reach: Reach): Boolean = reach.everything || reach.paths.nonEmpty
 
   private[policy] def state(s: ObjectState): State = s match
     case ObjectState.Existing => State.Existing

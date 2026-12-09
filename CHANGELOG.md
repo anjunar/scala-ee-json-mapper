@@ -104,6 +104,11 @@
   F-C4-7), so that its factory's validator, used outside the mapper by a test or a tool, reports the violations of
   nested objects along `@Valid`; the mapper's results are unchanged, at the cost of the cascade's work. `NoCascade`
   stays for a factory that serves the mapper alone: `forMapper(builder).traversal(NoCascade)`.
+* `scala-ee-json-mapper-policy`: `PolicyAccess` takes a reach without a property, a string's, a JSON tree's or a codec
+  value's, not to the policy session (11.6 point 9, the Anjunar Stack's F-C4-14): the mapper's turn before a call,
+  `prepareAsync`, `found` and the glue's `prepare` skip it, since the session would walk nothing and load nothing.
+  Under CDI the session needs the request's caller, so a 404's problem failed with "no caller is set for this
+  request" where the caller was set only after matching.
 
 ## 1.0.0 (2026-12-08)
 

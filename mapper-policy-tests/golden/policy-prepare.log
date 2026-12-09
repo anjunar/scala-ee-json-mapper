@@ -31,3 +31,9 @@ prepareAsync with an asynchronous loader, as on Node.js:
   then the call, no load:
   note /nickName denied
   a loader that fails: failed, java.lang.IllegalStateException: the store is down
+a call that reaches no property, on a request without a caller (F-C4-14):
+  the reach of a JSON tree: Reach(Json: )
+  prepareAsync of a 404's problem: completed
+  then its write: {"status":404,"title":"Not Found"}
+  a string: "not found"
+  a call that reaches a property still asks the session: IllegalStateException: no caller is set for this request (a stand-in)

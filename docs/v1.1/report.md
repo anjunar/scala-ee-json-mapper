@@ -2,7 +2,7 @@
 
 One section per item of the Anjunar Stack plan (`IdeaProjects/ANJUNAR-STACK-PLAN.md`, section 3), in the order they
 were built on `master`: A-J1, references and owner pointers, in sections 1 to 5; A-J2, the JDK types, in section 6; A-J3, names and
-exclusions on the builder, in section 7; A-J4, views by name, by default and mounted, in section 8; A-J5, parameters and messages, in section 9; A-J6, the documents, in section 10; JAX-RS's XR-RS3 rest and the ORM's F-W7-1 in section 11; A-J7, an object's identity, in section 12; a tracked model's views in section 13; the ORM's version in section 14; Property's XR-PP-C2, the access control's turn before a call, in section 15; its XR-PP-C1, the policy's CDI module, in section 16; JAX-RS's F-ER-1, whether one view covers another, in section 17; the stack move's F-C4-3, the builder's names before `build()`, in section 18; its F-C4-5 and F-C4-7, the builder's declarations under `BindingMode.Annotated` and `forMapper` without `NoCascade`, in section 19.
+exclusions on the builder, in section 7; A-J4, views by name, by default and mounted, in section 8; A-J5, parameters and messages, in section 9; A-J6, the documents, in section 10; JAX-RS's XR-RS3 rest and the ORM's F-W7-1 in section 11; A-J7, an object's identity, in section 12; a tracked model's views in section 13; the ORM's version in section 14; Property's XR-PP-C2, the access control's turn before a call, in section 15; its XR-PP-C1, the policy's CDI module, in section 16; JAX-RS's F-ER-1, whether one view covers another, in section 17; the stack move's F-C4-3, the builder's names before `build()`, in section 18; its F-C4-5 and F-C4-7, the builder's declarations under `BindingMode.Annotated` and `forMapper` without `NoCascade`, in section 19; its F-C4-14, a reach without a property kept from the policy session, in section 20.
 
 | | |
 |---|---|
@@ -719,5 +719,35 @@ as the factory under CDI never had it.
 | `forbiddenApiCheck`, `apiCheck` against 1.0.0, `pilotCheck` | PASS; `apiCheck` without a problem in any module, against 1.0.0 and against itself (`evidence/checks-c4-3.9.0.txt`) |
 | Scala 3.10.1 | `testFull` and the five programs without the native image: PASS (`evidence/checks-c4-3.10.1.txt`) |
 | Bundle | the conformance program after `fullLinkJS`: 7,294,437 bytes, 907,589 with `gzip -9`, against 7,292,512 and 907,422 after section 18 (+1,925, +167): the scenario's two lines and the check of the builder's declarations in `Bindings` |
+
+Both runs used all cores.
+
+## 20. A reach without a property, for the stack move's F-C4-14
+
+Built on 2026-12-09, draft 0.35 (E-J29). The stack found that the answer of a request no resource matched, a 404 with
+its problem document, failed with "[scala-ee-property-policy-cdi] no caller is set for this request". Scala EE
+JAX-RS's JSON feature gives every JSON answer the mapper's turn before the call (`prepareAsync`), and `PolicyAccess`
+took the call's reach to the request's policy session, whose CDI producer needs the caller; the stack set it only
+after matching. Its problem document is a JSON tree, whose reach selects no property: `Reach(Json: )`. The stack now
+sets the caller before matching (its S76); the coordinator asked, at low priority, that such a reach not go to the
+session at all.
+
+Decisions taken in the work:
+
+1. **A reach that selects nothing is not taken to the session**: one that is not `everything` and has no path, a
+   string's, a JSON tree's, a value's with a codec of its own, or an object's whose view selects nothing of a class
+   without an identity. The session's `prepare` would walk such a root without selecting a property, collect no
+   question and load nothing (Property's `SessionImpl.collectAll`, 1.0.0), so skipping it changes no decision.
+2. **Everywhere the bridge prepares**: the mapper's turn (`prepare`, `prepareAsync`), the rounds' `found`, and the
+   glue's `prepare(root, view, mode)` and `prepareAsync` of 1.0. A call whose reach selects a property still asks the
+   session, and fails as before where it has no caller: the scenario shows both.
+3. **Decisions are untouched.** `root` and `nested` still go to the session; a JSON tree, a string or a codec value is
+   no object the mapper asks about, so such an answer needs no session at all.
+
+| What | Result |
+|---|---|
+| The programs | `policy-prepare` gains six lines, with a session that fails on every use as one without a caller does: a JSON tree's reach, `Reach(Json: )`; its `prepareAsync`, completed; its write; a string's write; and a write of a user, which still asks the session and fails; identical on HotSpot, in a native image and on Node.js after `fastLinkJS` and `fullLinkJS`; every other program unchanged |
+| `forbiddenApiCheck`, `apiCheck` against 1.0.0, `pilotCheck` | PASS; `apiCheck` without a problem in any module, against 1.0.0 and against itself (`evidence/checks-c414-3.9.0.txt`) |
+| Scala 3.10.1 | `testFull` and the five programs without the native image: PASS (`evidence/checks-c414-3.10.1.txt`) |
 
 Both runs used all cores.

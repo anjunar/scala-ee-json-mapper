@@ -9,9 +9,9 @@ import com.anjunar.scalaee.json.mapper.{InputRules, JsonMapper, JsonMappingExcep
 import com.anjunar.scalaee.json.mapper.policy.PolicyAccess
 import com.anjunar.scalaee.json.mapper.policy.tests.model.*
 import com.anjunar.scalaee.json.mapper.spi.{AccessControl, CallKind, EntityResolver, Found, ObjectAccess, ObjectState, ReferenceRequest, Resolution}
-import com.anjunar.scalaee.property.path.each
-import com.anjunar.scalaee.property.policy.{AsyncFactLoader, FactLoader, FactNotLoaded, Mode, PolicyException, PolicySession, Sharing, SharingKey}
-import com.anjunar.scalaee.property.resolution.{PropertyModel, PropertyResolver}
+import com.anjunar.scalaee.property.path.{each, PropertyPath}
+import com.anjunar.scalaee.property.policy.{AsyncFactLoader, Bounds, Condition, Fact, FactLoader, FactNotLoaded, Mode, ObjectDecisions, OnMissing, PolicyException, PolicySession, PropertyAccess, Sharing, SharingKey, State}
+import com.anjunar.scalaee.property.resolution.{LogicalProperty, PropertyModel, PropertyResolver}
 import com.anjunar.scalaee.reflection.{Reflection, TypeToken}
 
 /** The policy bridge's conformance program (docs/ARCHITECTURE.md 11.6, 21.3, A-J11): the mapper with a real Property
@@ -377,4 +377,35 @@ object Main:
       (_: Set[SharingKey[String]]) => Future.failed(IllegalStateException("the store is down"))
     val down = base.withAccess(PolicyAccess(policy.session(asBob).using(Access.sharing, failing), base))
     line(s"  a loader that fails: ${settled(down.prepareAsync(ann, View.all[User], CallKind.Write))}")
+
+    line("a call that reaches no property, on a request without a caller (F-C4-14):")
+    val noCaller = base.withAccess(PolicyAccess(NoCaller, base))
+    val problem  = j("{'status':404,'title':'Not Found'}")
+    line(s"  the reach of a JSON tree: ${base.reach(summon[TypeToken[Json]].tpe, null)}")
+    line(s"  prepareAsync of a 404's problem: ${settled(noCaller.prepareAsync(problem, summon[TypeToken[Json]].tpe, null, CallKind.Write))}")
+    line(s"  then its write: ${noCaller.write(problem).render}")
+    line(s"  a string: ${noCaller.write("not found").render}")
+    line(s"  a call that reaches a property still asks the session: ${
+        try noCaller.write(ann).render catch case e: IllegalStateException => s"IllegalStateException: ${e.getMessage}"
+      }")
   }
+
+  /** A request's session before its caller is known, as Property's CDI module gives one (F-C4-14): every use fails, as
+    * the session's producer does there.
+    */
+  private object NoCaller extends PolicySession:
+    private def refuse(): Nothing = throw IllegalStateException("no caller is set for this request (a stand-in)")
+    def root(target: AnyRef | Null, model: PropertyModel[?], state: State, owner: Option[Any]): ObjectDecisions = refuse()
+    def on(target: AnyRef, state: State, owner: Option[Any]): ObjectDecisions                                     = refuse()
+    def explain(decisions: ObjectDecisions, property: LogicalProperty[?]): String                                  = refuse()
+    def using[Q, A](fact: Fact[Q, A], loader: FactLoader[Q, A]): PolicySession                                    = refuse()
+    def using[Q, A](fact: Fact[Q, A], loader: AsyncFactLoader[Q, A]): PolicySession                               = refuse()
+    def onMissing(mode: OnMissing): PolicySession                                                                  = refuse()
+    def prepare(root: Any, within: Bounds, mode: Mode, state: State, owner: Option[Any]): Unit                     = refuse()
+    def prepareAsync(root: Any, within: Bounds, mode: Mode, state: State, owner: Option[Any]): Future[Unit]        = refuse()
+    def load[Q, A](fact: Fact[Q, A], questions: Iterable[Q]): Unit                                                 = refuse()
+    def loadAsync[Q, A](fact: Fact[Q, A], questions: Iterable[Q]): Future[Unit]                                    = refuse()
+    def forget(fact: Fact[?, ?]): Unit                                                                             = refuse()
+    def describe(target: AnyRef, state: State, owner: Option[Any]): Seq[PropertyAccess]                           = refuse()
+    def misses: Int                                                                                                = refuse()
+    def condition[E, V](path: PropertyPath[E, V], mode: Mode): Condition[E]                                        = refuse()
