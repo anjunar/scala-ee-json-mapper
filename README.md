@@ -15,20 +15,20 @@ in Scala 3, where it stands in for JSON Binding and Jackson.
 
 ```scala
 // project/plugins.sbt
-addSbtPlugin("com.anjunar" % "sbt-scala-ee-reflection" % "1.0.1")
+addSbtPlugin("com.anjunar" % "sbt-scala-ee-reflection" % "1.1.0")
 
 // build.sbt
 lazy val app = project
   .enablePlugins(ScalaEeReflectionPlugin) // describes the classes the mapper binds
-  .settings(libraryDependencies += "com.anjunar" %% "scala-ee-json-mapper" % "1.0.0")
+  .settings(libraryDependencies += "com.anjunar" %% "scala-ee-json-mapper" % "1.1.0")
 ```
 
 `scala-ee-json-mapper` brings `scala-ee-json`, the tree with its reader and writer, which depends on the Scala
 library only and needs no plug-in. It needs sbt 2.1 and Scala 3.9.0 or later; the family is built and checked on
 JDK 25.
 
-1.0.0 is the current release, on Maven Central under `com.anjunar`. The branch `master` builds 1.1.0-SNAPSHOT, which
-is not published: `sbt publishAllLocal` puts it into the local Ivy repository.
+1.1.0 is the current release, on Maven Central under `com.anjunar`. The branch `master` builds the next version's
+snapshot, which is not published: `sbt publishAllLocal` puts it into the local Ivy repository.
 
 ## A first example
 

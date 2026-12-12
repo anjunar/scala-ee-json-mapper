@@ -91,13 +91,11 @@ lazy val jsonTests = projectMatrix
   .jvmPlatform(scalaVersions = Seq(scalaV), settings = Seq(run / fork := true))
   .jsPlatform(scalaVersions = Seq(scalaV), settings = Seq(scalaJSUseMainModuleInitializer := true))
 
-// The mapper (phase J2 on): Scala EE Reflection 1.0.1 and Property 1.0.0-SNAPSHOT from the local Ivy repository until
-// the family is on Maven Central (4.4). Reflection's plugin describes only the classes that carry @reflect here: the
-// mapper's annotation classes (6.9), so that a member's annotation is read as a typed instance. Reflection: since
-// 2026-12-08 the family's 1.0.1 (the owner's decision, docs/release.md section 3), its snapshot until Reflection's
-// release commit, which drops "-SNAPSHOT" here and in project/plugins.sbt.
-lazy val reflectionV = "1.0.1"
-lazy val propertyV   = "1.0.0"
+// The mapper (phase J2 on), on Scala EE Reflection and Property (4.4). Reflection's plugin describes only the classes
+// that carry @reflect here: the mapper's annotation classes (6.9), so that a member's annotation is read as a typed
+// instance; it has the same version in project/plugins.sbt.
+lazy val reflectionV = "1.1.0"
+lazy val propertyV   = "1.1.0"
 
 lazy val mapper = projectMatrix
   .in(file("mapper"))
@@ -118,9 +116,9 @@ lazy val mapper = projectMatrix
   .jsPlatform(scalaVersions = Seq(scalaV), settings = testSettings)
 
 // Validation per object on Scala EE Validation (phase J4; 4.1, 10, 13.1): the non-cascading policy, JSON names for
-// violation paths, violations as problems, constraints in schemas. Validation 1.0.0-SNAPSHOT, core and -property, from
-// the local Ivy repository until the family is on Maven Central (published there with the owner's OK, 2026-12-06).
-lazy val validationV = "1.0.0"
+// violation paths, violations as problems, constraints in schemas. Validation's core
+// and -property.
+lazy val validationV = "1.1.0"
 
 lazy val mapperValidation = projectMatrix
   .in(file("mapper-validation"))
@@ -175,10 +173,9 @@ lazy val mapperTests = projectMatrix
     )
   )
 
-// The CDI modules (phase J5; 4.1, 16.3): Scala EE CDI 1.0.0-SNAPSHOT from the local Ivy repository until the family is
-// published together (4.4). -cdi makes the mapper a bean built from beans; -validation-cdi adds the validator from
+// The CDI modules (phase J5; 4.1, 16.3), on Scala EE CDI. -cdi makes the mapper a bean built from beans; -validation-cdi adds the validator from
 // Validation's factory and the JSON names for it, without depending on scala-ee-validation-cdi.
-lazy val cdiV = "1.0.0"
+lazy val cdiV = "1.1.0"
 
 lazy val mapperCdi = projectMatrix
   .in(file("mapper-cdi"))
@@ -213,8 +210,8 @@ lazy val mapperValidationCdi = projectMatrix
   .jvmPlatform(scalaVersions = Seq(scalaV), settings = apiBaselineSettings)
   .jsPlatform(scalaVersions = Seq(scalaV))
 
-// The CDI modules' conformance program (21.3, A-J9): deployments in CDI's test kit, with scala-ee-validation-cdi (published
-// to ~/.ivy2/local from Validation's master with the owner's OK, 2026-12-06); golden logs in mapper-cdi-tests/golden/.
+// The CDI modules' conformance program (21.3, A-J9): deployments in CDI's test kit, with scala-ee-validation-cdi;
+// golden logs in mapper-cdi-tests/golden/.
 // Every class is described (CDI 4.8: test suites run under ReflectionScope.All). Not published.
 lazy val mapperCdiTests = projectMatrix
   .in(file("mapper-cdi-tests"))
@@ -244,8 +241,7 @@ lazy val mapperCdiTests = projectMatrix
   .jsPlatform(scalaVersions = Seq(scalaV), settings = Seq(scalaJSUseMainModuleInitializer := true))
 
 // The Property Policy's bridge (phase J5b; 11.6, PP 11.2): AccessControl on a policy session. The policy
-// (scala-ee-property-policy 1.0.0-SNAPSHOT, a module of scala-ee-property) from the local Ivy repository, published from
-// Property's 6307966 with the owner's OK (2026-12-06).
+// is scala-ee-property-policy, a module of scala-ee-property.
 lazy val mapperPolicy = projectMatrix
   .in(file("mapper-policy"))
   .withId("scalaEeJsonMapperPolicy")
