@@ -8,8 +8,8 @@
   * `scala-ee-json-mapper`: a plain `Set` or `Map` member, the places of one identity and the keys beside a reference's
     identity are read in linear time. The `Set` a document makes keeps the document's order as before and is no longer
     a `ListSet`.
-  * `scala-ee-json-mapper`: a document with thousands of different values of one hash code in one set, map or among its
-    identities ends with the new problem `hash-collisions`.
+  * `scala-ee-json-mapper`: a document with thousands of different values of one hash code, or of hash codes that share
+    one slot of a hash table, in one set, map or among its identities ends with the new problem `hash-collisions`.
   * `scala-ee-json-mapper`: a decimal whose exponent stands for more than 1,000 zeros (`1e300000000`) is a
     `type-mismatch`, and one beyond the range of `Int`, which threw a `NumberFormatException`, too. A decimal with more
     than 100 such zeros is written with its exponent (`1E+300`) instead of in plain notation. A decimal or an integer

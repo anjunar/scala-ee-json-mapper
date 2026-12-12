@@ -774,7 +774,10 @@ Decisions taken in the work:
    comparisons of different values that share one hash code; after ten million the call ends with `hash-collisions`. A
    limit on the number of elements would refuse documents that are only large. An application's class with a constant
    `hashCode`, which some applications give their entities, stays usable up to some 4,000 new instances in one
-   set. The bound holds for the application's own hash tables too, which meet the same values next.
+   set. The bound holds for the application's own hash tables too, which meet the same values next. Found after the
+   review: those tables, the one of a set or map holder among them, have no random factor, so values of 32,768
+   different hash codes can share one slot. 65,536 such texts (1.2 MB) took a `SetProperty` 4.2 s. `ValueIndex.settle`
+   counts the steps that such a table takes past them and spends them from the same budget, eight for one comparison.
 4. **Three relatives found while fixing**: the places of one identity were compared with each other, so an order of
    40,000 lines that name one article cost 800 million comparisons (`Given` merges what the places give); the names a
    place had already given were searched in a list of documents; the keys beside a reference's identity each searched
@@ -786,7 +789,7 @@ Decisions taken in the work:
 
 | What | Result |
 |---|---|
-| Unit tests | `CostSuite` (nine tests) and two in `JsonSuite`, on the JVM and Scala.js rows; each bound is far above what the call takes and far below what it took |
+| Unit tests | `CostSuite` (ten tests) and two in `JsonSuite`, on the JVM and Scala.js rows; each bound is far above what the call takes and far below what it took |
 | The programs | 60 scenarios, 1,542 lines, identical on HotSpot, in a native image and on Node.js after `fastLinkJS` and `fullLinkJS`, without a changed golden file; the CDI, policy and pilot programs too |
 | `forbiddenApiCheck`, `apiCheck` against 1.0.0, `pilotCheck` | PASS; `apiCheck` without a problem in any module |
 | `ReadBench`, one run | creating 0.92 times json-mapper 1.2.0's time (holders 1.08), merging 0.67; J5b's three runs gave 0.83 to 0.91 (0.95 to 1.00) and 0.75 to 0.83; allocation unchanged |

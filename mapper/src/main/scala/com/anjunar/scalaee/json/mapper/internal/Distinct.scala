@@ -12,17 +12,24 @@ import com.anjunar.scalaee.json.Json
 // (docs/ARCHITECTURE.md 9.5).
 
 /** The comparisons of different values of one hash code that a call may spend. Values that nobody made for it need
-  * none; 4,000 of one hash code in one collection need 8 million. A hash table that the application fills with the
-  * same values afterwards costs as many, so the budget also bounds that. Exceeded, the call ends with the problem
+  * none; 4,000 of one hash code in one collection need 8 million. A hash table that the application or a holder fills
+  * with the same values afterwards costs as many, and more where different hash codes share its slots
+  * ([[ValueIndex.settle]]), so the budget bounds that too. Exceeded, the call ends with the problem
   * `hash-collisions` ([[Reader.guarded]]).
   */
 private[mapper] final class Budget(private var left: Int = Budget.Comparisons):
-  def spend(): Unit =
-    left -= 1
+  def spend(): Unit = spend(1)
+  def spend(comparisons: Long): Unit =
+    left = math.max(-1L, left - comparisons).toInt
     if left < 0 then throw Budget.Exhausted()
 
 private[mapper] object Budget:
   final val Comparisons = 10000000
+
+  /** The steps along the chain of a hash table's slot, past values of other hash codes, that cost as much as one
+    * comparison of two values.
+    */
+  final val StepsPerComparison = 8
 
   /** Ends the call; carries nothing, the reader knows where it is. */
   final class Exhausted extends RuntimeException("the document's values share too few hash codes", null, false, false)
@@ -67,6 +74,26 @@ private[mapper] final class ValueIndex(budget: Budget):
       e = next(i)
     -1
 
+  /** Spends what the values found here cost a hash table that has no random factor, such as the one of a set holder
+    * (Property's `SetProperty`) or of the application: Scala's and Java's take a slot from the low bits of
+    * `h ^ (h >>> 16)` and follow the values in it one by one, also those of other hash codes. 65,536 short texts made
+    * for one slot took a set holder 4 s.
+    */
+  def settle(): Unit =
+    if count >= ValueIndex.Many then
+      var slots = 2 * Integer.highestOneBit(count) // three quarters of them full at most
+      if count >= slots / 4 * 3 then slots *= 2
+      val in    = new Array[Int](slots)
+      var steps = 0L
+      var i     = 0
+      while i < count do
+        val h = hashes(i)
+        val s = (h ^ (h >>> 16)) & (slots - 1)
+        steps += in(s)
+        in(s) += 1
+        i += 1
+      budget.spend(steps / Budget.StepsPerComparison)
+
   private def slot(h: Int): Int = (h * ValueIndex.factor) >>> shift
 
   private def link(i: Int): Unit =
@@ -92,6 +119,9 @@ private[mapper] object ValueIndex:
   /** Below this, values are compared with each other. */
   final val Few = 8
 
+  /** Below this, values that share a slot of a hash table cost it little ([[ValueIndex.settle]]). */
+  final val Many = 1024
+
   /** Which of `values` equal an earlier one, which a set leaves out; `null` for none. */
   def repeated(values: IndexedSeq[Any], budget: Budget): java.util.BitSet | Null =
     var out: java.util.BitSet | Null = null
@@ -110,6 +140,7 @@ private[mapper] object ValueIndex:
         if out == null then out = new java.util.BitSet(values.size)
         out.nn.set(i)
       i += 1
+    if index != null then index.nn.settle()
     out
 
   /** Which of `keys` a later one equals, whose value a map keeps; `null` for none. */
@@ -128,6 +159,7 @@ private[mapper] object ValueIndex:
         if at < before then mark(last(at))
         last(at) = i
         i += 1
+      index.settle()
     else
       var i = 0
       while i < keys.length do

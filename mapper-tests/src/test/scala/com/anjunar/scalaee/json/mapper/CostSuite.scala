@@ -27,6 +27,25 @@ class CostSuite extends munit.FunSuite:
     val k = 32 - Integer.numberOfLeadingZeros(n - 1)
     Vector.tabulate(n)(i => (0 until k).map(b => if ((i >> b) & 1) == 0 then "Aa" else "BB").mkString)
 
+  /** `n` strings of many hash codes that share one slot of a hash table of Scala's or Java's with up to 2^bits slots:
+    * such a table takes the low bits of `h ^ (h >>> 16)`. Each is the five digits to the base 31 of its hash code.
+    */
+  private def crowded(n: Int, bits: Int): Vector[String] =
+    val least  = 0x100L * (923521 + 29791 + 961 + 31 + 1)
+    val high   = 1 << (32 - bits) // the upper halves whose low bits, which the slot takes too, are zero
+    Vector.tabulate(n) { i =>
+      val upper = (i % high) << (bits - 16)
+      val hash  = ((upper << 16) | upper) & 0xffffffffL
+      var rest  = ((hash - least) & 0xffffffffL) + ((i / high).toLong << 32)
+      val text  = Vector(923521, 29791, 961, 31, 1).map { p =>
+        val digit = rest / p
+        rest %= p
+        (0x100 + digit).toChar
+      }.mkString
+      assertEquals(text.hashCode, hash.toInt)
+      text
+    }
+
   test("a set and a map of many ordinary values") {
     val texts = Vector.tabulate(100000)(i => s"t$i")
     val set   = within(5, "a set")(mapper.read[Collected](Json.parse(s"""{"tags":[${texts.map(quoted).mkString(",")}]}"""))).tags
@@ -93,6 +112,21 @@ class CostSuite extends munit.FunSuite:
       val change = within(5, what)(mapper.prepareNew[Collected](json))
       assertEquals(change.problems.all.map(_.code), Vector("hash-collisions"), what)
       assertEquals(change.problems.in(ProblemMessages.german).all.head.message, "Das Dokument enthält zu viele verschiedene Werte mit demselben Hashcode")
+  }
+
+  test("values of many hash codes that share a slot of a hash table end the call with the same problem") {
+    val few = crowded(2000, 17)
+    assertEquals(mapper.read[Collected](Json.parse(few.map(quoted).mkString("""{"names":[""", ",", "]}"))).names.size, 2000)
+    val many = crowded(65536, 17)
+    assertEquals(many.toSet.size, many.size)
+    for (what, text) <- Seq(
+        "a set holder" -> many.map(quoted).mkString("""{"names":[""", ",", "]}"),
+        "a map"        -> many.map(t => s"""${quoted(t)}:"v"""").mkString("""{"labels":{""", ",", "}}")
+      )
+    do
+      val json   = within(5, s"parsing $what")(Json.parse(text))
+      val change = within(5, what)(mapper.prepareNew[Collected](json))
+      assertEquals(change.problems.all.map(_.code), Vector("hash-collisions"), what)
   }
 
   test("one object named at many places") {
