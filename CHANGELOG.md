@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0 (unreleased)
+## 1.1.0 (2026-12-13)
 
 * Security, also for 1.0.1 (`docs/ARCHITECTURE.md` 5.1, 6.4, 9.4, 9.5, E-J30): a document can no longer choose that
   reading it costs the square of its length, or that writing it back fills the memory.
