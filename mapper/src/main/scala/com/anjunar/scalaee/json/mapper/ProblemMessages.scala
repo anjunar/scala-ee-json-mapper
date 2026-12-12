@@ -88,6 +88,7 @@ object ProblemMessages:
         case "identity-conflict" =>
           if has("id", "first") then s"${p("id")} widerspricht der Angabe bei ${p("first")}: eine Identität ist ein Objekt"
           else "Eine Identität ist ein Objekt: zwei Angaben widersprechen sich"
+        case "hash-collisions"     => "Das Dokument enthält zu viele verschiedene Werte mit demselben Hashcode"
         case "reference-refused"   => "Die Referenz wurde abgelehnt"
         case "reference-not-found" =>
           if has("class") then s"Kein Objekt vom Typ ${p("class")} mit dieser Identität" else "Kein Objekt mit dieser Identität"

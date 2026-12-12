@@ -80,7 +80,8 @@ object Json:
   /** An object: its fields in document order.
     *
     * `get` answers in constant time: an object of more than eight fields builds an index when it is created (small
-    * objects are searched). Where a name occurs more than once (only if the reader was told to accept duplicate keys,
+    * objects are searched); names that a sender chose so that their hash codes fall together are found in logarithmic
+    * time. Where a name occurs more than once (only if the reader was told to accept duplicate keys,
     * [[Limits.rejectDuplicateKeys]], or the object was built so), `get` answers the last occurrence, as JavaScript's
     * `JSON.parse` does.
     *
@@ -88,7 +89,8 @@ object Json:
     */
   final class Obj private[json] (val fields: Vector[(String, Json)], namesChecked: Boolean) extends Json:
     // An open-addressing table of field positions plus one (0 is empty), built eagerly so that the object stays
-    // immutable and safely shared without a lazy val or a lock; null for small objects.
+    // immutable and safely shared without a lazy val or a lock; null for small objects. Where the names' hash codes
+    // fall together, which a sender can arrange, the positions in the order of the names instead (`Obj.sorted`).
     private val table: Array[Int] = if fields.size > Obj.linearLimit then Obj.index(fields) else null
 
     /** An object of these fields, in this order. */
@@ -99,7 +101,7 @@ object Json:
       */
     def distinctNames: Boolean =
       if namesChecked || fields.size < 2 then true
-      else if table != null then table.count(_ != 0) == fields.size
+      else if table != null then (if Obj.isSorted(table) then table.length - 1 else table.count(_ != 0)) == fields.size
       else
         var i = 1
         while i < fields.size do
@@ -126,12 +128,24 @@ object Json:
     def size: Int                       = fields.size
     def isEmpty: Boolean                = fields.isEmpty
 
+    /** Whether the field at `i` is the last one of its name, which `get` answers. */
+    private[json] def isLast(i: Int): Boolean = namesChecked || indexOf(fields(i)._1) == i
+
     private def indexOf(name: String): Int =
       if table == null then
         var i = fields.size - 1
         while i >= 0 do
           if fields(i)._1 == name then return i
           i -= 1
+        -1
+      else if Obj.isSorted(table) then
+        var low  = 1
+        var high = table.length - 1
+        while low <= high do
+          val mid = (low + high) >>> 1
+          val c   = fields(table(mid))._1.compareTo(name)
+          if c == 0 then return table(mid)
+          if c < 0 then low = mid + 1 else high = mid - 1
         -1
       else
         val mask = table.length - 1
@@ -148,7 +162,7 @@ object Json:
       case _      => false
 
     private def sameFields(o: Obj): Boolean =
-      if fields.forall((k, v) => o.get(k).contains(v)) && distinctNames && o.distinctNames then true
+      if distinctNames && o.distinctNames then fields.forall((k, v) => o.get(k).contains(v))
       else
         // Duplicate names: the same pairs, counted (rare; quadratic).
         fields.forall { f =>
@@ -172,20 +186,55 @@ object Json:
 
     private[json] def spread(h: Int): Int = h ^ (h >>> 16)
 
+    /** The probes a name may take on average before the table is given up. Names not made for it take about a half,
+      * since the table is at most half full.
+      */
+    private val probesPerName = 8
+
     private def index(fields: Vector[(String, Json)]): Array[Int] =
       var capacity = 16
       while capacity < fields.size * 2 do capacity *= 2
-      val table = new Array[Int](capacity)
-      val mask  = capacity - 1
-      var i     = 0
+      val table  = new Array[Int](capacity)
+      val mask   = capacity - 1
+      val budget = fields.size.toLong * probesPerName
+      var probes = 0L
+      var i      = 0
       while i < fields.size do
         val name = fields(i)._1
         var slot = spread(name.hashCode) & mask
         // A later occurrence of a name replaces the earlier one: the last wins.
-        while table(slot) != 0 && fields(table(slot) - 1)._1 != name do slot = (slot + 1) & mask
+        while table(slot) != 0 && fields(table(slot) - 1)._1 != name do
+          slot = (slot + 1) & mask
+          probes += 1
+        if probes > budget then return sorted(fields)
         table(slot) = i + 1
         i += 1
       table
+
+    /** The index for names whose hash codes fall together: -1, which no table holds, then the last position of each
+      * name, in the order of the names. It costs n log n comparisons whatever the names are. The table costs n²/2 for
+      * names of one hash code, and a sender can write as many of those as it likes (docs/ARCHITECTURE.md 5.1).
+      */
+    private def sorted(fields: Vector[(String, Json)]): Array[Int] =
+      val order = new Array[Integer](fields.size)
+      var i     = 0
+      while i < order.length do
+        order(i) = i
+        i += 1
+      java.util.Arrays.sort[Integer](order, (a: Integer, b: Integer) => fields(a)._1.compareTo(fields(b)._1))
+      // The sort is stable: the occurrences of one name stand in document order, and the last is kept.
+      val out = new Array[Int](order.length + 1)
+      out(0) = -1
+      var n = 0
+      i = 0
+      while i < order.length do
+        if i + 1 == order.length || fields(order(i))._1 != fields(order(i + 1))._1 then
+          n += 1
+          out(n) = order(i)
+        i += 1
+      if n + 1 == out.length then out else java.util.Arrays.copyOf(out, n + 1)
+
+    private def isSorted(table: Array[Int]): Boolean = table(0) == -1
 
   /** The shared `true`. */
   val True: Bool = Bool(true)

@@ -751,3 +751,42 @@ Decisions taken in the work:
 | Scala 3.10.1 | `testFull` and the five programs without the native image: PASS (`evidence/checks-c414-3.10.1.txt`) |
 
 Both runs used all cores.
+
+## 21. What a document may cost, for the security review
+
+Built on 2026-12-12, draft 0.36 (E-J30), on the owner's word ("Bitte alles beheben"), after the family's security
+review of the same day (`IdeaProjects/SCALA-EE-SECURITY-REVIEW.md`, its JS-1, JS-2 and JS-3). A document of about a
+megabyte kept a server busy for seconds, and one of 33 characters filled its memory. The same code is in 1.0.0, so the
+fix also goes to `1.0.x`.
+
+Decisions taken in the work:
+
+1. **An object's index does not depend on its names' hash codes** (JS-1). The open-addressing table stays, since it is
+   the faster one for every name nobody made for it. It counts its probes; beyond eight per name on average the index
+   is the positions in the order of the names, built with n log n comparisons and searched in log n. While it reads,
+   the reader finds duplicate keys through the JDK's `HashSet`, which keeps names of one hash code in a tree, and on
+   Scala.js through a JavaScript `Map`, whose hash is seeded per process.
+2. **`ListSet` is gone** (JS-3): `OrderedSet` keeps the document's order as it did and is built in linear time.
+   Elements that are values are found by hash code. Objects are searched, as in a `ListSet`, since the plan may still
+   write into one of them after the set exists.
+3. **A budget instead of a limit on elements.** The mapper compares a document's values with each other for sets, map
+   keys and identities. It uses one table for that, `ValueIndex`, whose slots depend on a random factor, and counts the
+   comparisons of different values that share one hash code; after ten million the call ends with `hash-collisions`. A
+   limit on the number of elements would refuse documents that are only large. An application's class with a constant
+   `hashCode`, which some applications give their entities, stays usable up to some 4,000 new instances in one
+   set. The bound holds for the application's own hash tables too, which meet the same values next.
+4. **Three relatives found while fixing**: the places of one identity were compared with each other, so an order of
+   40,000 lines that name one article cost 800 million comparisons (`Given` merges what the places give); the names a
+   place had already given were searched in a list of documents; the keys beside a reference's identity each searched
+   all later ones.
+5. **Decimals** (JS-2): an exponent may stand for 1,000 zeros when a decimal is read and for 100 when it is written in
+   plain notation. Refusing on reading protects the application too: `setScale` or an addition on `1e300000000`
+   allocates what writing it did. A number in a string has at most 4,096 characters, since the JDK converts n digits in
+   n² steps and only a number's own lexeme was bounded.
+
+| What | Result |
+|---|---|
+| Unit tests | `CostSuite` (nine tests) and two in `JsonSuite`, on the JVM and Scala.js rows; each bound is far above what the call takes and far below what it took |
+| The programs | 60 scenarios, 1,542 lines, identical on HotSpot, in a native image and on Node.js after `fastLinkJS` and `fullLinkJS`, without a changed golden file; the CDI, policy and pilot programs too |
+| `forbiddenApiCheck`, `apiCheck` against 1.0.0, `pilotCheck` | PASS; `apiCheck` without a problem in any module |
+| `ReadBench`, one run | creating 0.92 times json-mapper 1.2.0's time (holders 1.08), merging 0.67; J5b's three runs gave 0.83 to 0.91 (0.95 to 1.00) and 0.75 to 0.83; allocation unchanged |

@@ -2,6 +2,18 @@
 
 ## 1.1.0 (unreleased)
 
+* Security, also for 1.0.1 (`docs/ARCHITECTURE.md` 5.1, 6.4, 9.4, 9.5, E-J30): a document can no longer choose that
+  reading it costs the square of its length, or that writing it back fills the memory.
+  * `scala-ee-json`: an object whose names share their hash codes is indexed by the order of its names.
+  * `scala-ee-json-mapper`: a plain `Set` or `Map` member, the places of one identity and the keys beside a reference's
+    identity are read in linear time. The `Set` a document makes keeps the document's order as before and is no longer
+    a `ListSet`.
+  * `scala-ee-json-mapper`: a document with thousands of different values of one hash code in one set, map or among its
+    identities ends with the new problem `hash-collisions`.
+  * `scala-ee-json-mapper`: a decimal whose exponent stands for more than 1,000 zeros (`1e300000000`) is a
+    `type-mismatch`, and one beyond the range of `Int`, which threw a `NumberFormatException`, too. A decimal with more
+    than 100 such zeros is written with its exponent (`1E+300`) instead of in plain notation. A decimal or an integer
+    in a string has at most 4,096 characters.
 * `scala-ee-json-mapper`: reference types (the ORM's XR-O4, `docs/ARCHITECTURE.md` 8.4). The builder's
   `reference(adapter)` names a reference class such as the ORM's `Ref[T]` through the new SPI
   `spi.ReferenceAdapter[R]` (`referenceClass`, `target`, `id`, `loaded`, `empty`, `of`, `targetMember`). A reference is

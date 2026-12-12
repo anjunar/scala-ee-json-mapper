@@ -37,6 +37,39 @@ class JsonSuite extends munit.FunSuite:
     for i <- 0 until 10 do assertEquals(c((if i % 2 == 0 then "Aa" else "BB") + i / 2), Json.Num(i))
   }
 
+  /** `n` strings of one `String.hashCode`: the words over the blocks `Aa` and `BB`, which hash alike. */
+  private def colliding(n: Int): Vector[String] =
+    val k = 32 - Integer.numberOfLeadingZeros(n - 1)
+    Vector.tabulate(n)(i => (0 until k).map(b => if ((i >> b) & 1) == 0 then "Aa" else "BB").mkString)
+
+  test("names of one hash code cost no more than others (the security review of 2026-12-12, JS-1)") {
+    val names = colliding(65536)
+    assertEquals(names.map(_.hashCode).distinct.size, 1)
+    val text  = names.zipWithIndex.map((n, i) => s"\"$n\":$i").mkString("{", ",", "}")
+    val start = System.nanoTime()
+    val o     = Json.parse(text).asInstanceOf[Json.Obj]
+    val took  = (System.nanoTime() - start) / 1000000L
+    assert(took < 5000, s"$took ms, where 10,000 to 18,000 were usual and other names take 10")
+    for i <- Seq(0, 1, 4711, 65535) do assertEquals(o.get(names(i)), Some(Json.Num(i)))
+    assertEquals(o.get("missing"), None)
+    assert(!o.contains(names(0) + "Aa"))
+    assert(o.distinctNames)
+    assertEquals(o.fields.map(_._1), names)
+    // Equal to the same fields in another order, and unequal where the last one differs, without a comparison of all pairs.
+    assertEquals(Json.Obj(o.fields.reverse*), o)
+    assertNotEquals(Json.Obj((o.fields.init :+ (names.last -> Json.Null))*), o)
+  }
+
+  test("names of one hash code, some of them twice: the last occurrence counts") {
+    val names  = colliding(1024)
+    val fields = (names ++ names.take(300)).zipWithIndex.map((n, i) => s"\"$n\":$i")
+    val o      = Json.parse(fields.mkString("{", ",", "}"), Limits(rejectDuplicateKeys = false)).asInstanceOf[Json.Obj]
+    assert(!o.distinctNames)
+    for (n, i) <- names.zipWithIndex do assertEquals(o(n), Json.Num(if i < 300 then 1024 + i else i))
+    val e = intercept[JsonSyntaxException](Json.parse(fields.mkString("{", ",", "}")))
+    assertEquals(e.reason, "duplicate key")
+  }
+
   test("objects are equal whatever the order of their fields, with agreeing hashes") {
     val a = Json.parse("""{"a":1,"b":{"x":[1,2],"y":null},"c":"s"}""")
     val b = Json.parse("""{"c":"s","b":{"y":null,"x":[1.0,2e0]},"a":10e-1}""")

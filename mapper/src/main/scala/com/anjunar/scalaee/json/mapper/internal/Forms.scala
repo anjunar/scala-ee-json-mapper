@@ -132,34 +132,69 @@ private[mapper] object Form:
       case n: Json.Num => Right(java.lang.Float.parseFloat(n.lexeme))
       case _           => mismatch("a number", "number", j)
 
-  /** Plain notation, as the old mapper writes it. */
+  /** The longest number read from a string, in characters. A number's own lexeme is bounded by the reader
+    * (`Limits.maxNumberLength`), a string's content is not, and converting n digits costs n² steps.
+    */
+  final val MaxDigits = 4096
+
+  /** The most zeros that a decimal's exponent may stand for when it is read (6.4): `1e1000` has that many. The ten
+    * characters `1e99999999` are a number like any other until something writes it out, rounds it or adds to it.
+    */
+  final val MaxZerosRead = 1000
+
+  /** The most such zeros that are written out; beyond, the number is written with its exponent (6.4). */
+  final val MaxZerosWritten = 100
+
+  /** The zeros plain notation puts before or after the digits of `d`. */
+  private def zeros(d: java.math.BigDecimal): Long =
+    val scale = d.scale.toLong
+    if scale < 0 then -scale else math.max(0L, scale - d.precision)
+
+  /** A decimal in plain notation, as the old mapper writes it, unless its exponent is large. */
+  def decimalText(d: java.math.BigDecimal): String = if zeros(d) > MaxZerosWritten then d.toString else d.toPlainString
+
+  private def decimal(j: Json, tpe: String): Either[Refusal, java.math.BigDecimal] =
+    def read(lexeme: String): Either[Refusal, java.math.BigDecimal] =
+      val d =
+        try new java.math.BigDecimal(lexeme)
+        catch case _: NumberFormatException => null // an exponent beyond Int
+      if d == null || zeros(d) > MaxZerosRead then
+        Left(new Refusal("type-mismatch", s"the exponent of ${valueText(lexeme)} is too large: a $tpe is read with at most $MaxZerosRead zeros before or after its digits (6.4)",
+          mismatchParameters("decimal", j).updated("type", tpe)))
+      else Right(d)
+    j match
+      case n: Json.Num                                 => read(n.lexeme)
+      case Json.Str(s) if s.length > MaxDigits         => tooLong(s, "decimal", j, tpe)
+      case Json.Str(s) if Numbers.isValidLexeme(s)     => read(s)
+      case _                                           => mismatch("a decimal number", "decimal", j)
+
+  private def tooLong(s: String, token: String, j: Json, tpe: String): Left[Refusal, Nothing] =
+    Left(new Refusal("type-mismatch", s"a $tpe is read from a string of at most $MaxDigits characters, not ${s.length} (6.4)",
+      mismatchParameters(token, j).updated("type", tpe)))
+
   object BigD extends Leaf("BigDecimal"):
-    def encode(v: Any): Json = Json.Num(v.asInstanceOf[BigDecimal].bigDecimal.toPlainString)
-    def decode(j: Json) = j match
-      case n: Json.Num => Right(BigDecimal(new java.math.BigDecimal(n.lexeme)))
-      case Json.Str(s) if Numbers.isValidLexeme(s) => Right(BigDecimal(new java.math.BigDecimal(s)))
-      case _ => mismatch("a decimal number", "decimal", j)
+    def encode(v: Any): Json = Json.Num(decimalText(v.asInstanceOf[BigDecimal].bigDecimal))
+    def decode(j: Json)      = decimal(j, "BigDecimal").map(d => BigDecimal(d))
 
   object BigI extends Leaf("BigInt"):
     def encode(v: Any): Json = Json.Num(v.toString)
     def decode(j: Json) = j match
       case n: Json.Num if n.isIntegerLexeme => Right(BigInt(n.lexeme))
+      case Json.Str(s) if s.length > MaxDigits => tooLong(s, "integer", j, "BigInt")
       case Json.Str(s) if Numbers.isValidLexeme(s) && Numbers.isIntegerLexeme(s) => Right(BigInt(s))
       case _ => mismatch("an integer", "integer", j, "type" -> "BigInt")
 
-  /** `java.math.BigDecimal` (1.1): as `BigDecimal`, in plain notation. */
+  /** `java.math.BigDecimal` (1.1): as `BigDecimal`. */
   object JBigD extends Leaf("java.math.BigDecimal"):
-    def encode(v: Any): Json = Json.Num(v.asInstanceOf[java.math.BigDecimal].toPlainString)
-    def decode(j: Json) = j match
-      case n: Json.Num => Right(new java.math.BigDecimal(n.lexeme))
-      case Json.Str(s) if Numbers.isValidLexeme(s) => Right(new java.math.BigDecimal(s))
-      case _ => mismatch("a decimal number", "decimal", j)
+    def encode(v: Any): Json = Json.Num(decimalText(v.asInstanceOf[java.math.BigDecimal]))
+    def decode(j: Json)      = decimal(j, "BigDecimal")
 
   /** `java.math.BigInteger` (1.1): as `BigInt`. */
   object JBigI extends Leaf("java.math.BigInteger"):
     def encode(v: Any): Json = Json.Num(v.toString)
     def decode(j: Json) = j match
       case n: Json.Num if n.isIntegerLexeme => Right(new java.math.BigInteger(n.lexeme))
+      case Json.Str(s) if s.length > MaxDigits => tooLong(s, "integer", j, "BigInteger")
       case Json.Str(s) if Numbers.isValidLexeme(s) && Numbers.isIntegerLexeme(s) => Right(new java.math.BigInteger(s))
       case _ => mismatch("an integer", "integer", j, "type" -> "BigInteger")
 
@@ -283,10 +318,12 @@ private[mapper] object Form:
   enum CollKind:
     case List, Vector, Seq, IndexedSeq, Iterable, Set, Array
 
-  /** A plain collection of this kind from decoded elements, in the document's order (9.5). */
-  def build(kind: CollKind, elements: Vector[Any]): Any = kind match
+  /** A plain collection of this kind from decoded elements, in the document's order (9.5). A set's are distinct
+    * ([[ValueIndex.repeated]]); `values` says whether they are values rather than objects.
+    */
+  def build(kind: CollKind, elements: Vector[Any], values: Boolean): Any = kind match
     case CollKind.List => elements.toList
-    case CollKind.Set  => scala.collection.immutable.ListSet.from(elements)
+    case CollKind.Set  => OrderedSet.of(elements, values)
     case _             => elements
 
   /** A plain collection (`var tags: Seq[String]`); since 1.1 also an array other than bytes, which `newArray` creates
@@ -297,7 +334,7 @@ private[mapper] object Form:
 
     /** A value of this collection from decoded elements, in the document's order (9.5). */
     def build(elements: Vector[Any]): Any =
-      if kind != CollKind.Array then Form.build(kind, elements)
+      if kind != CollKind.Array then Form.build(kind, elements, element.isInstanceOf[Leaf])
       else
         val a = newArray.nn(elements.size)
         var i = 0

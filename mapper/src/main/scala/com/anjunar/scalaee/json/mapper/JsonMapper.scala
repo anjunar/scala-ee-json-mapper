@@ -621,9 +621,11 @@ object JsonMapper:
       val node = nodeOf(view, tpe)
       prepareCall(null, tpe, node, CallKind.Create)
       val r    = reader(options)
-      val d    = r.createRoot(json, form, node)
-      r.resolveRounds()
-      r.finish(() => r.realizeRoot(d))
+      r.guarded {
+        val d = r.createRoot(json, form, node)
+        r.resolveRounds()
+        r.finish(() => r.realizeRoot(d))
+      }
 
     // merging (9)
 
@@ -647,9 +649,11 @@ object JsonMapper:
       val node = nodeOf(view, tpe)
       prepareCall(target, tpe, node, if options.target == ObjectState.New then CallKind.Create else CallKind.Merge)
       val r = reader(options)
-      r.mergeRoot(json, target.asInstanceOf[AnyRef], form, node, options.target)
-      r.resolveRounds()
-      r.finish(() => target)
+      r.guarded {
+        r.mergeRoot(json, target.asInstanceOf[AnyRef], form, node, options.target)
+        r.resolveRounds()
+        r.finish(() => target)
+      }
 
     // patches (9.8)
 

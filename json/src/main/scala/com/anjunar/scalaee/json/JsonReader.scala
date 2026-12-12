@@ -64,9 +64,9 @@ private[json] final class JsonReader private (text: String, limits: Limits):
     if pos < text.length && text.charAt(pos) == '}' then
       pos += 1
       return Json.Obj.empty
-    val fields                          = new VectorBuilder[(String, Json)]
-    var seen: java.util.HashSet[String] = null
-    var more                            = true
+    val fields        = new VectorBuilder[(String, Json)]
+    var seen: NameSet = null
+    var more          = true
     while more do
       skipWs()
       if pos >= text.length then fail("unexpected end of input in an object")
@@ -74,7 +74,7 @@ private[json] final class JsonReader private (text: String, limits: Limits):
       val keyAt = pos
       val key   = string()
       if limits.rejectDuplicateKeys then
-        if seen == null then seen = new java.util.HashSet[String]()
+        if seen == null then seen = new NameSet
         if !seen.add(key) then fail("duplicate key", keyAt)
       skipWs()
       if pos >= text.length || text.charAt(pos) != ':' then fail("expected ':'")

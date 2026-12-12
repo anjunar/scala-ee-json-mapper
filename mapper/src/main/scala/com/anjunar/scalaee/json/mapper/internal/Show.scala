@@ -22,7 +22,7 @@ private[mapper] final class Show(bindings: Bindings) extends (Any => String):
     case b: Array[Byte]                 => b.mkString("bytes[", ",", "]")
     case a: Array[?]                    => scala.collection.mutable.ArraySeq.make(a).iterator.map(apply).mkString("array[", ", ", "]")
     case o: java.util.Optional[?]       => if o.isPresent then s"Optional(${apply(o.get)})" else "Optional.empty"
-    case d: java.math.BigDecimal        => d.toPlainString
+    case d: java.math.BigDecimal        => Form.decimalText(d)
     case m: scala.collection.Map[?, ?] => m.iterator.map((k, x) => s"${apply(k)}: ${apply(x)}").mkString("{", ", ", "}")
     case s: scala.collection.Set[?]    => s.iterator.map(apply).toVector.sorted.mkString("{", ", ", "}")
     case s: Iterable[?]                 => s.iterator.map(apply).mkString("[", ", ", "]")
