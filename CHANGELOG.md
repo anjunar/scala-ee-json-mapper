@@ -2,8 +2,9 @@
 
 ## 1.1.0 (2026-12-13)
 
-* Security, also for 1.0.1 (`docs/ARCHITECTURE.md` 5.1, 6.4, 9.4, 9.5, E-J30): a document can no longer choose that
-  reading it costs the square of its length, or that writing it back fills the memory.
+* Security (`docs/ARCHITECTURE.md` 5.1, 6.4, 9.4, 9.5, E-J30): a document can no longer choose that reading it costs
+  the square of its length, or that writing it back fills the memory. 1.0.0 is affected, and there is no 1.0.1: update
+  to this release.
   * `scala-ee-json`: an object whose names share their hash codes is indexed by the order of its names.
   * `scala-ee-json-mapper`: a plain `Set` or `Map` member, the places of one identity and the keys beside a reference's
     identity are read in linear time. The `Set` a document makes keeps the document's order as before and is no longer
