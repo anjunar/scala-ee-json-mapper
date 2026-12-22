@@ -11,6 +11,8 @@ in Scala 3, where it stands in for JSON Binding and Jackson.
 
 **Documentation: [docs.anjunar.com/en/guides/json-mapper](https://docs.anjunar.com/en/guides/json-mapper)**
 
+The family's entry on GitHub, with a link to every library: [anjunar/scala-ee](https://github.com/anjunar/scala-ee)
+
 ## Adding it to a build
 
 ```scala
