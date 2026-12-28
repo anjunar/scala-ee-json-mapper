@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.0 (2026-12-28)
+
+- Release the case-class JSON mapping and constructor-default support with Scala EE 2.0.
+
 ## 1.1.0 (2026-12-13)
 
 * Security (`docs/ARCHITECTURE.md` 5.1, 6.4, 9.4, 9.5, E-J30): a document can no longer choose that reading it costs

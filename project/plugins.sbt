@@ -5,6 +5,6 @@ addSbtPlugin("org.scala-js" % "sbt-scalajs" % "1.23.0")
 // Signing for Maven Central, as in the siblings. The keys stay with the owner; nothing in this build signs or publishes
 // on its own.
 addSbtPlugin("com.github.sbt" % "sbt-pgp" % "2.4.0")
-addSbtPlugin("com.anjunar" % "sbt-scala-ee-reflection" % "1.1.0")
+addSbtPlugin("com.anjunar" % "sbt-scala-ee-reflection" % "2.0.0")
 // J6 (21): MiMa's plug-in resolves the published release the API is compared with (project/ApiCheck.scala).
 addSbtPlugin("com.typesafe" % "sbt-mima-plugin" % "1.2.1")

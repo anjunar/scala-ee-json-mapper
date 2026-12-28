@@ -94,8 +94,8 @@ lazy val jsonTests = projectMatrix
 // The mapper (phase J2 on), on Scala EE Reflection and Property (4.4). Reflection's plugin describes only the classes
 // that carry @reflect here: the mapper's annotation classes (6.9), so that a member's annotation is read as a typed
 // instance; it has the same version in project/plugins.sbt.
-lazy val reflectionV = "1.1.0"
-lazy val propertyV   = "1.1.0"
+lazy val reflectionV = "2.0.0"
+lazy val propertyV   = "2.0.0"
 
 lazy val mapper = projectMatrix
   .in(file("mapper"))
@@ -118,7 +118,7 @@ lazy val mapper = projectMatrix
 // Validation per object on Scala EE Validation (phase J4; 4.1, 10, 13.1): the non-cascading policy, JSON names for
 // violation paths, violations as problems, constraints in schemas. Validation's core
 // and -property.
-lazy val validationV = "1.1.0"
+lazy val validationV = "2.0.0"
 
 lazy val mapperValidation = projectMatrix
   .in(file("mapper-validation"))
@@ -175,7 +175,7 @@ lazy val mapperTests = projectMatrix
 
 // The CDI modules (phase J5; 4.1, 16.3), on Scala EE CDI. -cdi makes the mapper a bean built from beans; -validation-cdi adds the validator from
 // Validation's factory and the JSON names for it, without depending on scala-ee-validation-cdi.
-lazy val cdiV = "1.1.0"
+lazy val cdiV = "2.0.0"
 
 lazy val mapperCdi = projectMatrix
   .in(file("mapper-cdi"))
